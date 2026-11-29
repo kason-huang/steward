@@ -27,19 +27,20 @@ JAW_OPEN = 1.15
 STOW_LIFT = 0.82
 STOW_REACH = 0.13
 MODEL_REVISION = "0d60421c6cd8b16525695f32d2f8c5ba1329d45d"
-DEFAULT_MODEL = (Path(__file__).resolve().parents[3] / "var/xlerobot/mujoco-gs-web"
-                 / MODEL_REVISION / "xlerobot.xml")
+_WHEEL_MODELS = Path(__file__).resolve().parent / "xlerobot"
+_CHECKOUT_MODELS = Path(__file__).resolve().parents[3] / "assets/xlerobot"
+DEFAULT_MODEL = (_WHEEL_MODELS if _WHEEL_MODELS.is_dir() else _CHECKOUT_MODELS) / "xlerobot.xml"
 MODEL_FILE = "steward-xlerobot.xml"
 _CART = "raskog_cart"
 _CART_PAN = {"Rotation_L": math.pi / 2, "Rotation_R": -math.pi / 2}
 
 
 def model_path() -> Path:
-    """Resolve the locally installed upstream MJCF and its sibling meshes."""
+    """Resolve the bundled upstream MJCF or an explicit local model override."""
     path = Path(os.environ.get("STEWARD_XLEROBOT_MJCF", str(DEFAULT_MODEL))).expanduser().resolve()
     if not path.is_file():
-        raise ValueError(f"XLeRobot MJCF missing at {path}; run scripts/install_xlerobot_assets.py "
-                         "or set STEWARD_XLEROBOT_MJCF")
+        raise ValueError(f"XLeRobot MJCF missing at {path}. Restore the bundled model or set STEWARD_XLEROBOT_MJCF "
+                         "to an existing MJCF with its referenced meshes.")
     return path
 
 

@@ -12,7 +12,7 @@ import mujoco
 import pytest
 
 from steward.assets.generators import TEMPLATE_ID
-from steward.assets.xlerobot import DEFAULT_MODEL, GRIPPER
+from steward.assets.xlerobot import GRIPPER
 from steward.ego.bodies import prepare_body
 from steward.ego.kinematics import _link_pose
 from steward.ego.skills import Job, SkillExecutor, SkillFailed
@@ -99,7 +99,6 @@ def test_place_does_not_open_or_record_a_release_after_losing_the_load(monkeypat
     assert "releasedAt" not in plan
 
 
-@pytest.mark.skipif(not DEFAULT_MODEL.is_file(), reason="requires the MuJoCo-GS-Web XLeRobot assets")
 def test_the_world_model_shows_the_upstream_cart_and_head_meshes(monkeypatch):
     monkeypatch.delenv("STEWARD_XLEROBOT_MJCF", raising=False)
     entity = Entity.from_dict(prepare_body("xlerobot").model)
@@ -113,8 +112,6 @@ def test_the_world_model_shows_the_upstream_cart_and_head_meshes(monkeypatch):
         assert any(model.geom_group[gid] == 2 and model.geom_rgba[gid, 3] > 0.9 for gid in geoms), mesh
 
 
-@pytest.mark.skipif(not DEFAULT_MODEL.is_file() and not os.environ.get("STEWARD_XLEROBOT_MJCF"),
-                    reason="requires the XLeRobot MJCF and meshes")
 def test_encoder_kinematics_match_the_native_gripper():
     setup = prepare_body("xlerobot")
     entity = Entity.from_dict(setup.model)
@@ -143,7 +140,6 @@ def test_encoder_kinematics_match_the_native_gripper():
             {"lift": lift, "reach": reach, "wrist_pitch": pitch, "wrist_yaw": 0, "wrist_roll": 0}, abs=1e-5)
 
 
-@pytest.mark.skipif(not DEFAULT_MODEL.is_file(), reason="requires the MuJoCo-GS-Web XLeRobot assets")
 def test_direct_pose_reports_measured_tcp_and_requires_task_control(tmp_path):
     from steward.authoring.service import AuthoringService, build_default_kitchen
     from steward.ego.runtime import EgoRuntime, RobotLink

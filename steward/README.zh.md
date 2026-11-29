@@ -165,10 +165,9 @@ Phase 0 从盒沿抓取可倾倒容器；空心中心不能与盒内拼图竞争
 
 ## 在厨房使用 XLeRobot
 
-在 Steward 目录中安装固定版本的 [MuJoCo-GS-Web XLeRobot 模型](https://github.com/Vector-Wangel/MuJoCo-GS-Web/tree/0d60421c6cd8b16525695f32d2f8c5ba1329d45d/assets/robots/xlerobot)，并启动现有的 Phase 0 厨房。
+在 Steward 目录中使用随仓库提供的 XLeRobot 模型启动 Phase 0 厨房。MJCF 和 STL 网格来自 [MuJoCo-GS-Web](https://github.com/Vector-Wangel/MuJoCo-GS-Web/tree/0d60421c6cd8b16525695f32d2f8c5ba1329d45d/assets/robots/xlerobot)。[上游许可证](assets/xlerobot/LICENSE) 与模型一起保存。
 
 ```sh
-.venv/bin/python scripts/install_xlerobot_assets.py
 .venv/bin/steward up --scenario phase0-kitchen --body xlerobot --phase phase0 --no-dispatch-task
 ```
 

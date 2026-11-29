@@ -165,10 +165,9 @@ The same asset opt-in enables [`test_agilex_physics.py`](tests/test_agilex_physi
 
 ## XLeRobot in the kitchen
 
-From the Steward directory, install the pinned [MuJoCo-GS-Web XLeRobot model](https://github.com/Vector-Wangel/MuJoCo-GS-Web/tree/0d60421c6cd8b16525695f32d2f8c5ba1329d45d/assets/robots/xlerobot) and launch the existing Phase 0 kitchen.
+From the Steward directory, launch the Phase 0 kitchen with the bundled XLeRobot model. The [MuJoCo-GS-Web source](https://github.com/Vector-Wangel/MuJoCo-GS-Web/tree/0d60421c6cd8b16525695f32d2f8c5ba1329d45d/assets/robots/xlerobot) supplies the MJCF and its STL meshes. The [upstream license](assets/xlerobot/LICENSE) lives beside the model.
 
 ```sh
-.venv/bin/python scripts/install_xlerobot_assets.py
 .venv/bin/steward up --scenario phase0-kitchen --body xlerobot --phase phase0 --no-dispatch-task
 ```
 
