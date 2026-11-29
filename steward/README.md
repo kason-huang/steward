@@ -195,6 +195,16 @@ Run the kitchen regression below to test a small bottle on the cabinet, apples f
 STEWARD_TEST_XLEROBOT=1 .venv/bin/python -m pytest -q tests/test_xlerobot.py
 ```
 
+## PiPER workstation
+
+From the Steward directory, launch the PiPER workstation with the bundled model and meshes from PhyAgentOS `robot-control-sim` 0.1.3. See the [skill registry entry](https://paos-resource-platform.dev.x-era.com/v1/skills/robot-control-sim) and the [PiPER asset license](assets/piper/LICENSE).
+
+```sh
+.venv/bin/steward up --scenario piper-workstation --no-dispatch-task
+```
+
+Set `STEWARD_PIPER_MJCF` to use a local model and keep its meshes at the paths referenced in the MJCF.
+
 ## Run with DeepSeek Harness
 
 ```sh

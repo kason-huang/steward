@@ -3,6 +3,7 @@ display: PhyAgentOS PiPER
 reference:
   skill: robot-control-sim
   validated_version: 0.1.3
+  archive_sha256: c435103d8fd0d8945261a985e37818c52e6545768f64444e882176e5c2920e37
   model: assets/robots/piper/mjcf/PIPER.xml
   model_path_env: STEWARD_PIPER_MJCF
 mechanical:

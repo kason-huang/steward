@@ -35,6 +35,7 @@ build-backend = "hatchling.build"
 packages = ["src/steward"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"assets/piper" = "steward/assets/piper"
 "assets/xlerobot" = "steward/assets/xlerobot"
 
 [tool.pytest.ini_options]

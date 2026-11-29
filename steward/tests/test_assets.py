@@ -2,10 +2,18 @@ from __future__ import annotations
 
 import copy
 
+import mujoco
 import pytest
 
 from steward.assets.generators import cup
+from steward.assets.piper import model_path
 from steward.authoring.service import AuthoringError, AuthoringService, kitchen_spec
+
+
+def test_bundled_piper_model_compiles_without_a_local_override(monkeypatch):
+    monkeypatch.delenv("STEWARD_PIPER_MJCF", raising=False)
+    model = mujoco.MjModel.from_xml_path(str(model_path()))
+    assert model.nmesh == 82
 
 
 def test_publishing_the_same_template_is_idempotent(tmp_path):

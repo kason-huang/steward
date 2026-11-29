@@ -195,6 +195,16 @@ S1 根据检测到的尺寸为台面上的小型紧凑物体选择近侧夹取�
 STEWARD_TEST_XLEROBOT=1 .venv/bin/python -m pytest -q tests/test_xlerobot.py
 ```
 
+## PiPER 工作台
+
+在 Steward 目录中使用随包提供的模型和网格启动 PiPER 工作台。资产来自 PhyAgentOS `robot-control-sim` 0.1.3，详见 [Skill 登记条目](https://paos-resource-platform.dev.x-era.com/v1/skills/robot-control-sim)和 [PiPER 资产许可证](assets/piper/LICENSE)。
+
+```sh
+.venv/bin/steward up --scenario piper-workstation --no-dispatch-task
+```
+
+如需使用本地模型，请设置 `STEWARD_PIPER_MJCF`，并按 MJCF 中的引用保留网格路径。
+
 ## 与 DeepSeek Harness 一起运行
 
 ```sh

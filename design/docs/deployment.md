@@ -48,14 +48,11 @@ Console 在机器人启动一轮后显示「S2 可调用的 S1 技能」和「S0
 
 ## 运行 B：PiPER 工作台
 
-从 PhyAgentOS 的 `robot-control-sim` Skill 解包官方 PiPER 资产，保留 `mjcf` 目录下的网格文件。已用版本 `0.1.3` 验证。在 Steward Python 环境中运行下面的命令。[PhyAgentOS 仿真包说明](https://github.com/PhyAgentOS/PhyAgentOS-core/blob/main/docs/quickstart-mujoco_zh.md)
+在 Steward Python 环境中运行以下命令。资产来源和本地模型配置见 [PiPER 工作台](../../steward/README.zh.md#piper-工作台)。
 
 ```bash
-export STEWARD_PIPER_MJCF=/path/to/robot-control-sim/assets/robots/piper/mjcf/PIPER.xml
 steward up --scenario piper-workstation --no-pause-on-perception-fault
 ```
-
-本工作区已把这套资产放在 `steward/var/phyagentos/robot-control-sim/0.1.3/assets/robots/piper/mjcf/PIPER.xml`。本地启动时可直接运行 `steward up` 命令，环境变量用于选择其他安装位置。版本库只记录适配代码。
 
 要让 S2 直接设置关节角和开合夹爪，在 PiPER 仿真专用的 `robot-1/profiles/ego/cordis.patch.yml` 中加入以下配置。发起下一轮机器人会话后，在 Console 的「S0 本体接口 · S2 直调」查看 `body_set_joints` 和 `body_set_gripper`。
 

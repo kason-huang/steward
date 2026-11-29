@@ -19,20 +19,18 @@ ARM_JOINTS = tuple(f"joint{i}" for i in range(1, 7))
 WRIST_LINK = "link6"
 WRIST_CAMERA = "wrist_cam"
 WORKSPACE_CAMERA = "workspace_rgbd"
-_LOCAL_MODEL = (Path(__file__).resolve().parents[3] / "var/phyagentos/robot-control-sim/0.1.3"
-                / "assets/robots/piper/mjcf/PIPER.xml")
+_WHEEL_MODELS = Path(__file__).resolve().parent / "piper"
+_CHECKOUT_MODELS = Path(__file__).resolve().parents[3] / "assets/piper"
+_DEFAULT_MODEL = (_WHEEL_MODELS if _WHEEL_MODELS.is_dir() else _CHECKOUT_MODELS) / "PIPER.xml"
 _MOUNT_TO_CAMERA = quat_from_matrix(np.array([[0.0, 0.0, -1.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]))
 
 
 def model_path() -> Path:
-    configured = os.environ.get("STEWARD_PIPER_MJCF")
-    if not configured:
-        if _LOCAL_MODEL.is_file():
-            return _LOCAL_MODEL
-        raise ValueError("set STEWARD_PIPER_MJCF to the PhyAgentOS skill's piper/mjcf/PIPER.xml")
-    path = Path(configured).expanduser().resolve()
+    """Resolve the bundled PiPER MJCF or an explicit local override."""
+    path = Path(os.environ.get("STEWARD_PIPER_MJCF") or _DEFAULT_MODEL).expanduser().resolve()
     if not path.is_file():
-        raise ValueError(f"PiPER MJCF does not exist: {path}")
+        raise ValueError(f"PiPER MJCF missing at {path}. Restore the bundled model or set STEWARD_PIPER_MJCF "
+                         "to an existing MJCF with its referenced meshes.")
     return path
 
 
