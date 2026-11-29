@@ -171,7 +171,9 @@ From the Steward directory, launch the Phase 0 kitchen with the bundled XLeRobot
 .venv/bin/steward up --scenario phase0-kitchen --body xlerobot --phase phase0 --no-dispatch-task
 ```
 
-The model includes the RÅSKOG cart, wheel assemblies, head, and both arms. Set `STEWARD_XLEROBOT_MJCF` to select a local copy of this model or the PhyAgentOS variant, and keep the meshes in their original paths relative to the MJCF. The [body profile](embodiments/xlerobot.yaml) uses the right arm, two simulated RGB-D cameras, and planar position control for the base. The jaw holds objects through MuJoCo contact and friction. A grasp is reported when both fingers load the same movable object.
+The model includes the RÅSKOG cart, wheel assemblies, head, and both arms. Set `STEWARD_XLEROBOT_MJCF` to select a local copy of this model or the PhyAgentOS variant, and keep the meshes in their original paths relative to the MJCF. The [body profile](embodiments/xlerobot.yaml) uses the right arm, two simulated RGB-D cameras, and planar position control for the base. The jaw holds objects through MuJoCo contact and friction. A grasp is reported when both fingers load the same movable object or drawer handle.
+
+XLeRobot's `open` and `close` skills plan a tilted approach to the handle and monitor two-finger contact and drawer travel during the slide. See the [kitchen drawer trial](docs/drawer-opening/README.md).
 
 In a controlled Ego Harness task, S2 can call `body_set_pose` with the right gripper TCP's forward position `x` and height `z` in metres relative to the base, and `pitch` in radians from pointing down toward the front. The lateral offset and wrist roll are fixed. S0 checks reachability and returns the encoder-measured pose. For direct gripper actuation, call `body_set_gripper` with `open` or `close`. Direct commands use joint limits and motion protection. Use the S1 skills for collision-aware paths.
 
@@ -258,6 +260,8 @@ uv sync
 The desktop launcher writes its logs to `%LOCALAPPDATA%\Steward\Logs`; on macOS they go to `~/Library/Logs/Steward`.
 
 The robot `ego` profile observes and acts through the Ego API; general shell, file and web tools are disabled. The `world` and `world-task` profiles use the World Control API for assets, scenes and episodes. Robot and World Harnesses use separate `DSH_HOME` directories.
+
+See [Kitchen drawer opening and observation](docs/drawer-opening/README.md) for observed results and checks to carry into another scene or body.
 
 ## Layout
 

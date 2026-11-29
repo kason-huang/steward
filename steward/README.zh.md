@@ -171,7 +171,9 @@ Phase 0 从盒沿抓取可倾倒容器；空心中心不能与盒内拼图竞争
 .venv/bin/steward up --scenario phase0-kitchen --body xlerobot --phase phase0 --no-dispatch-task
 ```
 
-模型包含 RÅSKOG 车架、轮组、头部和两只机械臂。可设置 `STEWARD_XLEROBOT_MJCF` 来选择该模型或 PhyAgentOS 版本的本地副本，并保留网格相对于 MJCF 的原始路径。[本体配置](embodiments/xlerobot.yaml)使用右臂、两台仿真 RGB-D 相机和平面底盘位置控制。夹爪依靠 MuJoCo 接触和摩擦保持物体。双指同时对同一可移动物体施力时报告已夹持。
+模型包含 RÅSKOG 车架、轮组、头部和两只机械臂。可设置 `STEWARD_XLEROBOT_MJCF` 来选择该模型或 PhyAgentOS 版本的本地副本，并保留网格相对于 MJCF 的原始路径。[本体配置](embodiments/xlerobot.yaml)使用右臂、两台仿真 RGB-D 相机和平面底盘位置控制。夹爪依靠 MuJoCo 接触和摩擦保持物体。双指同时对同一可移动物体或抽屉把手施力时报告已夹持。
+
+XLeRobot 的 `open` 和 `close` 技能会规划倾斜接近把手的轨迹，并在滑动过程中监测双指接触和抽屉行程。见[厨房抽屉场景](docs/drawer-opening/README.zh.md)。
 
 在持有控制权的 Ego Harness 任务中，S2 可调用 `body_set_pose` 设置右夹爪 TCP 位姿。`x` 和 `z` 分别表示相对于底盘的前向距离和高度，单位为米。`pitch` 从夹爪朝下开始向前计角，单位为弧度。横向偏移和腕部滚转固定。S0 检查目标可达并返回由编码器测得的位姿。`body_set_gripper` 接收 `open` 或 `close`，直接开合夹爪。直调受关节限位和运动保护约束。有避障要求时使用 S1 技能。
 
@@ -258,6 +260,8 @@ uv sync
 桌面启动器的日志写在 `%LOCALAPPDATA%\Steward\Logs`；macOS 上写在 `~/Library/Logs/Steward`。
 
 `ego` profile 是机器人的 Ego Harness，只能经 Ego API 感知与行动，shell、文件、网页等通用工具已禁用；`world` 与 `world-task` profile 是 World Harness，经世界控制接口构建资产、组合场景、控制 Episode。机器人与世界使用不同的 `DSH_HOME`。
+
+[厨房开抽屉与观察](docs/drawer-opening/README.zh.md)记录了实测结果和换场景或构型时可参考的检查点。
 
 ## 目录
 

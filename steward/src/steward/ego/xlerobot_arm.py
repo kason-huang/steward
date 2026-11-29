@@ -23,6 +23,17 @@ PITCH_MAX = 1.25
 PLACE_APPROACH_CLEARANCE = 0.025
 LOADED_JAW_OPEN_SPEED = 0.015  # rad/s until the fingers lose contact on a shallow support
 EMPTY_JAW_OPEN_SPEED = 0.35
+HANDLE_REACH = 0.24
+HANDLE_PITCH = 1.15
+HANDLE_ENTRY_REACH = 0.18
+HANDLE_ENTRY_PITCH = 0.8
+HANDLE_SETTLE_S = 0.32
+HANDLE_POSE_SETTLE_S = 0.18
+HANDLE_PROBE_OFFSETS = ((0.0, 0.0), (0.015, 0.0), (-0.015, 0.0), (0.0, 0.018),
+                        (0.015, 0.018), (-0.015, 0.018), (0.0, -0.018), (0.015, -0.018),
+                        (-0.015, -0.018), (0.03, 0.0), (-0.03, 0.0))
+HANDLE_PULL_SPEED = 0.075
+HANDLE_TRAJECTORY_S = 0.55
 
 
 def _rotate(vector: np.ndarray, angle: float) -> np.ndarray:
@@ -193,8 +204,87 @@ class XLeRobotMotionPolicy(PlanarMotionPolicy):
         super().__init__(MotionPolicyConfig(approach_floor=STOW_LIFT, intermediate_reaches=(0.15, 0.18, 0.22)))
         self.arm = arm
 
+    @staticmethod
+    def _handle_joints(reach: float, lift: float, pitch: float) -> dict[str, float]:
+        return {"reach": reach, "lift": lift, "wrist_pitch": pitch}
+
+    def _handle_segment_fits(self, start: dict, end: dict) -> bool:
+        return self.arm.reachable_path([{k: start[k] + fraction * (end[k] - start[k]) for k in end}
+                                        for fraction in np.linspace(0.0, 1.0, 9)])
+
+    def _handle_waypoints(self, lift: float, reach: float) -> tuple[dict, dict, dict, dict]:
+        return (self._handle_joints(STOW_REACH, STOW_LIFT, 0.0),
+                self._handle_joints(HANDLE_ENTRY_REACH, STOW_LIFT, HANDLE_ENTRY_PITCH),
+                self._handle_joints(HANDLE_ENTRY_REACH, lift, HANDLE_ENTRY_PITCH),
+                self._handle_joints(reach, lift, HANDLE_PITCH))
+
+    def plan_handle_approach(self, height: float, *, observed_front: bool = False) -> dict:
+        """Check a bounded set of native-IK approaches relative to the perceived drawer face."""
+        # The ideal box includes the handle. A front inferred from RGB-D can extend past the metal.
+        # The hinged jaw approaches the upper outer edge of a directly observed handle.
+        reach_bias, lift_bias = (-0.012, 0.01) if observed_front else (0.015, -0.012)
+        probes = []
+        for dr, dz in HANDLE_PROBE_OFFSETS:
+            dr += reach_bias
+            lift = height + lift_bias + dz
+            reach = HANDLE_REACH + dr
+            path = self._handle_waypoints(lift, reach)
+            if all(self._handle_segment_fits(a, b) for a, b in zip(path, path[1:])):
+                probes.append([dr, lift])
+        if not probes:
+            raise OutOfReach(f"XLeRobot has no contact approach at handle height {height:.2f} m")
+        return {"standoffReach": HANDLE_REACH, "probes": probes, "pullSpeedMps": HANDLE_PULL_SPEED}
+
+    def grasp_contact_handle(self, driver: SkillExecutor, job: Job, plan: dict) -> None:
+        """Close only at checked approach endpoints and require measured dual-finger contact."""
+        contact = plan["contactHandlePath"]
+        target = plan["handle"][:2]
+        driver._align_lateral(target, tol=0.005)
+        driver._check_receipt_dock(plan, driver._state()["odometry"])
+        reach = driver._reach_to(target, clamp=False)
+        for dr, lift in contact["probes"]:
+            path = self._handle_waypoints(lift, reach + dr)
+            joints = driver._state()["joints"]
+            current = {key: float(joints[key]) for key in path[0]}
+            # Leave the face at the current height before moving vertically to the next probe.
+            entry = self._handle_joints(HANDLE_ENTRY_REACH, current["lift"], HANDLE_ENTRY_PITCH)
+            waypoints = (path[1], path[2], path[3]) if current["wrist_pitch"] < 0.4 else (entry, path[2], path[3])
+            if not all(self._handle_segment_fits(a, b) for a, b in zip((current, *waypoints), waypoints)):
+                continue
+            for pose in waypoints:
+                driver._ramp_joints(pose, HANDLE_TRAJECTORY_S)
+            driver._wait(HANDLE_POSE_SETTLE_S)
+            driver._command({"gripper": "close"})
+            driver._wait(HANDLE_SETTLE_S)
+            if "handleTravelM" in driver._state()["gripper"]:
+                job.log.append(f"confirmed contact on the handle of {plan['drawer']}")
+                return
+            driver._command({"gripper": "open"})
+            driver._wait(HANDLE_SETTLE_S)
+        raise SkillFailed(f"no sustained two-finger contact on the handle of {plan['drawer']}")
+
+    def after_handle(self, driver: SkillExecutor, plan: dict) -> None:
+        """Withdraw along the approach before lifting outside the drawer front."""
+        joints = driver._state()["joints"]
+        path = self._handle_waypoints(float(joints["lift"]), float(joints["reach"]))
+        for pose in (path[2], path[1], path[0]):
+            driver._ramp_joints(pose, HANDLE_TRAJECTORY_S)
+        driver._translate_to(*plan["viewing"], plan["yaw"])
+
     def stage_before_dock(self, driver: SkillExecutor, plan: dict) -> None:
-        """Raise the held object above the destination before driving up to it."""
+        """Stow before a drawer dock or raise a held object above its destination."""
+        if "contactHandlePath" in plan:
+            home, clear, *_ = self._handle_waypoints(STOW_LIFT, HANDLE_REACH)
+            joints = driver._state()["joints"]
+            current = {key: float(joints[key]) for key in home}
+            if self._handle_segment_fits(current, home):
+                driver._ramp_joints(home, HANDLE_TRAJECTORY_S)
+            elif self._handle_segment_fits(current, clear) and self._handle_segment_fits(clear, home):
+                driver._ramp_joints(clear, HANDLE_TRAJECTORY_S)
+                driver._ramp_joints(home, HANDLE_TRAJECTORY_S)
+            else:
+                raise OutOfReach("stow the XLeRobot arm before approaching the drawer")
+            return
         if "supportBox" not in plan or "object" not in plan or not driver._state()["gripper"]["holding"]:
             return
         driver._retract(plan)

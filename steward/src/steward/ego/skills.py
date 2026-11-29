@@ -1048,7 +1048,8 @@ class SkillExecutor:
     if _assembly_enabled():
         @timed("translation")
         def _translate_to(self, x1: float, y1: float, yaw: float, speed: float | None = None,
-                          tol: float | None = None, *, command_start: dict | None = None) -> None:
+                          tol: float | None = None, *, command_start: dict | None = None,
+                          monitor: Callable[[dict], None] | None = None) -> None:
             tol = self.config.position_tol if tol is None else tol
             st = self._state()
             if command_start is None:
@@ -1081,6 +1082,8 @@ class SkillExecutor:
                 st = self._tick()
                 if command_start is not None and not ledger.matches(expected):
                     raise SkillFailed('precision base hold invalidated during translation')
+                if monitor is not None:
+                    monitor(st)
                 frac = self._profile(1.0 if duration == 0 else min(1.0, (st["stamp"] - t0) / duration))
                 self._command({"base": [x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac, yaw]})
                 if command_start is not None:
@@ -1096,7 +1099,8 @@ class SkillExecutor:
                     raise SkillFailed(f"base did not reach the waypoint (error {err:.2f} m)")
     else:
         def _translate_to(self, x1: float, y1: float, yaw: float, speed: float | None = None,
-                          tol: float | None = None) -> None:
+                          tol: float | None = None, *,
+                          monitor: Callable[[dict], None] | None = None) -> None:
             tol = self.config.position_tol if tol is None else tol
             st = self._state()
             x0, y0 = st["odometry"]["x"], st["odometry"]["y"]
@@ -1117,6 +1121,8 @@ class SkillExecutor:
             self._primitive_deadline = time.monotonic() + 3600
             while True:
                 st = self._tick()
+                if monitor is not None:
+                    monitor(st)
                 frac = self._profile(1.0 if duration == 0 else min(1.0, (st["stamp"] - t0) / duration))
                 self._command({"base": [x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac, yaw]})
                 err = math.hypot(x1 - st["odometry"]["x"], y1 - st["odometry"]["y"])
@@ -1703,7 +1709,7 @@ class SkillExecutor:
         try:
             opened = self._drawer(job, plan)
             self._remember_pull(plan, opened)
-            if not self.config.look_into_opened_drawers:
+            if "contactHandlePath" in plan or not self.config.look_into_opened_drawers:
                 return
             message = job.message
             try:
@@ -2784,9 +2790,67 @@ class SkillExecutor:
                 break
         self._set_joint("wrist_roll", roll1)
 
+    def _pull_contact_handle(self, plan: dict) -> float:
+        """Measure drawer travel and stop the base immediately when grasp feedback is lost."""
+        def travel(state: dict) -> float:
+            grip = state["gripper"]
+            if "handleTravelM" not in grip:
+                raise SkillFailed(f"lost two-finger contact with the handle of {plan['drawer']}")
+            return float(grip["handleTravelM"])
+
+        start = self._state()
+        origin = travel(start)
+        x, y = (start["odometry"][key] for key in ("x", "y"))
+        direction = plan["direction"]
+        goal = plan["distance"]
+        dx, dy = (direction * goal * v for v in plan["axis"])
+        tol = self.config.dock_position_tol
+        try:
+            self._translate_to(x + dx, y + dy, plan["yaw"],
+                               min(self.config.drawer_speed, plan["contactHandlePath"]["pullSpeedMps"]),
+                               tol=tol, monitor=travel)
+            moved = travel(self._state()) - origin
+            if direction * moved < max(goal - 3 * tol, goal / 2):
+                raise SkillFailed(f"handle of {plan['drawer']} moved only {abs(moved):.2f} m of {goal:.2f} m")
+        except SkillFailed:
+            odom = self._state()["odometry"]
+            self._command({"base": [odom["x"], odom["y"], odom["yaw"]], "gripper": "open"})
+            raise
+        return moved
+
     def _drawer(self, job: Job, plan: dict) -> float:
         """Grasp a drawer handle, move the base along the drawer axis to slide it, release and back away."""
         self._dock(job, plan)
+        if "contactHandlePath" in plan:
+            self.motion_policy.grasp_contact_handle(self, job, plan)
+            moved = self._pull_contact_handle(plan)
+        else:
+            self._grasp_ideal_handle(job, plan)
+            if plan.get("pullReach") is not None:
+                # A fixed root slides the drawer along the arm's line.
+                start = self._gripper_xy()
+                self._ramp_joint("reach", float(plan["pullReach"]), plan["distance"] / self.config.drawer_speed)
+                end = self._gripper_xy()
+                moved = float((end[0] - start[0]) * plan["axis"][0] + (end[1] - start[1]) * plan["axis"][1])
+            else:
+                start = self._state()["odometry"]
+                travel = plan['distance'] * plan['direction']
+                self._translate_to(start['x'] + travel * plan['axis'][0], start['y'] + travel * plan['axis'][1],
+                                   plan["yaw"], self.config.drawer_speed)
+                end = self._state()["odometry"]
+                moved = (end["x"] - start["x"]) * plan["axis"][0] + (end["y"] - start["y"]) * plan["axis"][1]
+        self._command({"gripper": "open"})
+        self._wait(self.config.handle_release_wait_s)
+        if self._shift is not None:
+            self._shift(plan["drawer"], [moved * plan["axis"][0], moved * plan["axis"][1], 0.0])
+        verb = "opened" if plan["direction"] > 0 else "closed"
+        job.log.append(f"{verb} {plan['drawer']} by {abs(moved) * 100:.0f} cm")
+        self.motion_policy.after_handle(self, plan)
+        job.message = f"{verb} {plan['drawer']}"
+        return moved
+
+    def _grasp_ideal_handle(self, job: Job, plan: dict) -> None:
+        """Find a handle using the legacy probes for ideal-grasp bodies."""
         handle = plan["handle"]
         grip_lift, tip_cap, reach = self.motion_policy.approach_handle(self, job, plan)
         # Brief pause so the USD TCP can catch the planar tip before attach (sim capture is 6 cm).
@@ -2883,30 +2947,6 @@ class SkillExecutor:
                 f"missed the handle of {plan['drawer']} at ({handle[0]:.2f}, {handle[1]:.2f}, {handle[2]:.2f}),"
                 f" gripper ({grip[0]:.2f}, {grip[1]:.2f})")
         job.log.append(f"grasped the handle of {plan['drawer']}")
-        if plan.get("pullReach") is not None:
-            # A fixed root pulls with the arm along its own line (``Esim._predict_drawer_in_place``).
-            g0 = self._gripper_xy()
-            self._ramp_joint("reach", float(plan["pullReach"]), plan["distance"] / self.config.drawer_speed)
-            g1 = self._gripper_xy()
-            self._command({"gripper": "open"})
-            self._wait(self.config.handle_release_wait_s)
-            moved = float((g1[0] - g0[0]) * plan["axis"][0] + (g1[1] - g0[1]) * plan["axis"][1])
-        else:
-            start = self._state()["odometry"]
-            travel = plan['distance'] * plan['direction']
-            self._translate_to(start['x'] + travel * plan['axis'][0], start['y'] + travel * plan['axis'][1],
-                               plan["yaw"], self.config.drawer_speed)
-            end = self._state()["odometry"]
-            self._command({"gripper": "open"})
-            self._wait(self.config.handle_release_wait_s)
-            moved = (end["x"] - start["x"]) * plan["axis"][0] + (end["y"] - start["y"]) * plan["axis"][1]
-        if self._shift is not None:
-            self._shift(plan["drawer"], [moved * plan["axis"][0], moved * plan["axis"][1], 0.0])
-        verb = "opened" if plan["direction"] > 0 else "closed"
-        job.log.append(f"{verb} {plan['drawer']} by {abs(moved) * 100:.0f} cm")
-        self.motion_policy.after_handle(self, plan)
-        job.message = f"{verb} {plan['drawer']}"
-        return moved
 
     def _place_floor(self, job: Job, plan: dict) -> None:
         """Drive in with the held object, lower it to just above the floor, release and back away.

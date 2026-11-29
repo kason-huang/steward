@@ -20,6 +20,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from steward.ego.arm import Arm, slide_arm
+from steward.ego.motion_errors import OutOfReach
 from steward.math3d import quat_from_yaw, wrap_angle, matrix_from_quat
 from steward.ego.planner import (
     FLOOR_LYING_M,
@@ -561,9 +562,15 @@ class Esim:
         return out
 
     def _front(self, es: SceneState, ent: Entity) -> Box2D:
-        """The entity's footprint with +x pointing out of its front (the face looking into the room)."""
+        """The estimated footprint in its observed front frame, or in the room-facing frame."""
+        box = entity_box(ent)[0]
+        observed = ent.state_vars.get("drawerFrontYawRad")
+        if observed is not None:
+            yaw = observed.value
+            if isinstance(yaw, (int, float)) and math.isfinite(yaw):
+                return front_box(box, (box.cx + math.cos(yaw), box.cy + math.sin(yaw)))
         boxes = [entity_box(e)[0] for e in es.entities if e.id != es.self_id]
-        return front_box(entity_box(ent)[0], room_centre(boxes))
+        return front_box(box, room_centre(boxes))
 
     def _drawer_furniture(self, es: SceneState, drawer: Entity) -> Entity | None:
         """The sideboard or cabinet the drawer sits in, or None when it is still an orphan box."""
@@ -4253,7 +4260,13 @@ class Esim:
             sign = -1.0
         if cfg.fixed_root:
             return self._predict_drawer_in_place(es, skill, params, drawer, handle, n, distance, sign)
-        standoff = self.tool_offset + cfg.handle_reach
+        # The body can supply a swept approach and dock distance for a contact grasp.
+        try:
+            contact_path = self.arm.motion_policy.plan_handle_approach(
+                handle[2], observed_front="drawerFrontYawRad" in drawer.state_vars)
+        except OutOfReach as exc:
+            raise PredictionError(str(exc)) from exc
+        standoff = self.tool_offset + (cfg.handle_reach if contact_path is None else contact_path["standoffReach"])
         yaw = math.atan2(-n[1], -n[0])
         right = (math.sin(yaw) * self.lateral, -math.cos(yaw) * self.lateral)  # the arm's own line on the handle
         dock = (handle[0] + n[0] * standoff + right[0], handle[1] + n[1] * standoff + right[1])
@@ -4287,6 +4300,15 @@ class Esim:
             blocked = self._footprint_blocked(stance, xy, yaw)
             if blocked:
                 raise PredictionError(f"{name} pose in front of {drawer.id} collides with {blocked}")
+        if contact_path is not None:
+            for start, stop in ((predock, dock), (dock, end), (end, clear)):
+                steps = math.ceil(math.dist(start, stop) / 0.025)
+                for step in range(1, steps):
+                    a = step / steps
+                    xy = (start[0] + a * (stop[0] - start[0]), start[1] + a * (stop[1] - start[1]))
+                    blocked = self._footprint_blocked(stance, xy, yaw)
+                    if blocked:
+                        raise PredictionError(f"drawer base trajectory collides with {blocked}")
         blocked = self._turn_blocked(obstacles, predock)
         if blocked:
             raise PredictionError(f"no room to turn in front of {drawer.id} ({blocked})")
@@ -4303,6 +4325,8 @@ class Esim:
                 "end": list(end), "viewing": list(clear), "handle": handle, "distance": distance, "direction": sign,
                 "axis": list(n), "drawer": drawer.id, "captureRadius": r, "pathLength": path_length(path),
                 "handleProbesAlong": list(cfg.handle_probes_along_m), "handleProbesSide": list(cfg.handle_probes_side_m)}
+        if contact_path is not None:
+            plan.update(contactHandlePath=contact_path, dockReachMarginM=min(0.012, r / 3))
         return self._receipt(es, skill, params, max(0.03, p_miss), issues, plan)
 
     def _predict_drawer_in_place(self, es: SceneState, skill: str, params: dict, drawer: Entity, handle: list[float],

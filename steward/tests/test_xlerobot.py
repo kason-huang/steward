@@ -9,12 +9,14 @@ import time
 from unittest.mock import Mock
 
 import mujoco
+import numpy as np
 import pytest
 
 from steward.assets.generators import TEMPLATE_ID
 from steward.assets.xlerobot import GRIPPER
 from steward.ego.bodies import prepare_body
 from steward.ego.kinematics import _link_pose
+from steward.ego.motion_errors import OutOfReach
 from steward.ego.skills import Job, SkillExecutor, SkillFailed
 from steward.ego.xlerobot_arm import XLeRobotArm, XLeRobotMotionPolicy
 from steward.math3d import pose_compose, quat_from_yaw
@@ -24,6 +26,87 @@ from steward.scene.schema import Entity, Link, RigidTree, SceneState, exact, pos
 ROBOT = "w:robot-1"
 OBJECT = "w:bottle-1"
 DESTINATION = "w:cabinet-1"
+
+
+@pytest.mark.parametrize(("yaw", "height"), [(0.0, 0.80), (0.42, 0.855)])
+def test_drawer_handle_moves_by_finger_contact(yaw, height):
+    from steward.assets.generators import building, cabinet_with_drawer
+    from steward.world.sim import PerceptionConfig, WorldSim
+    from test_flip_physics import SteppedClock
+
+    setup = prepare_body("xlerobot")
+    arm = setup.arm
+    room = building().to_dict()
+    room["id"] = "w:room"
+    cabinet = cabinet_with_drawer(height=height).to_dict()
+    cabinet["id"] = DESTINATION
+    cabinet["pose"]["value"] = pose([1.6, 0.6, 0.0], quat_from_yaw(yaw + math.pi))
+    drawer = next(link for link in cabinet["body"]["links"] if link["id"] == "drawer")
+    handle_geom = max(drawer["geometry"]["collision"], key=lambda geom: geom["pose"]["p"][0])
+    drawer_pose = pose_compose(cabinet["pose"]["value"], _link_pose(cabinet, {"drawer_slide": 0.0}, "drawer"))
+    handle = np.array(pose_compose(drawer_pose, handle_geom["pose"])["p"])
+    forward = np.array([math.cos(yaw), math.sin(yaw)])
+    lateral = np.array([-forward[1], forward[0]])
+    estimate = handle + np.r_[-0.035 * forward, 0.029]
+    trajectory = arm.motion_policy.plan_handle_approach(float(estimate[2]))
+    dock = estimate[:2] - forward * (arm.geometry.tool_offset + trajectory["standoffReach"]) - lateral * arm.geometry.lateral
+    robot = {**setup.model, "id": ROBOT,
+             "pose": exact(pose([*dock, 0.0], quat_from_yaw(yaw))).to_dict()}
+    sim = WorldSim({"mode": "world", "entities": [room, cabinet, robot]},
+                   perception=PerceptionConfig(odom_pos_sigma=0.0, odom_yaw_sigma=0.0))
+    try:
+        def state():
+            return arm.virtualize({**sim.proprioception(ROBOT), "odometry": sim.odometry(ROBOT)})
+
+        executor = SkillExecutor(lambda command: sim.command(ROBOT, arm.command(command)), state, lambda eid: eid,
+                                 config=setup.config.motion, clock=SteppedClock(sim), motion_policy=arm.motion_policy)
+        executor._dock = lambda job, plan: None  # The fixture starts at the receipt's stopped dock.
+        plan = {"handle": estimate.tolist(), "contactHandlePath": trajectory,
+                "drawer": "e:drawer", "distance": 0.22, "direction": 1.0,
+                "axis": (-forward).tolist(), "yaw": yaw, "viewing": (dock - forward * 0.5).tolist()}
+        slide_name = sim.build.names[DESTINATION].joints["drawer_slide"]
+        slide = sim.data.joint(slide_name)
+        slide_dof = sim.model.joint(slide_name).dofadr[0]
+        sim.command(ROBOT, {"gripper": "close"})
+        sim.step_seconds(0.35)
+        assert not state()["gripper"]["holdingHandle"]
+        assert slide.qpos[0] == pytest.approx(0.0, abs=0.002)
+        sim.command(ROBOT, {"gripper": "open"})
+        sim.step_seconds(0.35)
+        slide_forces = []
+        unsubscribe = sim.subscribe_steps(lambda: slide_forces.append(sim.data.qfrc_applied[slide_dof]))
+        try:
+            moved = executor._drawer(Job("drawer", "open", "receipt"), plan)
+        finally:
+            unsubscribe()
+        assert slide.qpos[0] == pytest.approx(moved, abs=0.015)
+        assert moved >= 0.19
+        assert not state()["gripper"]["holdingHandle"]
+        assert slide_forces and not any(slide_forces)
+        assert [event["type"] for event in sim.events if event["type"].startswith("grasp/")] == [
+            "grasp/handle", "grasp/handle-release"]
+    finally:
+        sim.stop()
+
+
+def test_contact_pull_stops_and_releases_after_losing_the_handle(monkeypatch):
+    states = [{"stamp": 1.0, "gripper": {"handleTravelM": 0.0}, "odometry": {"x": 0.0, "y": 0.0, "yaw": 0.0}},
+              {"stamp": 1.1, "gripper": {"holdingHandle": False}, "odometry": {"x": -0.04, "y": 0.0, "yaw": 0.0}}]
+    command = Mock()
+    executor = SkillExecutor(command, Mock(side_effect=states), lambda eid: eid)
+    monkeypatch.setattr(executor, "_translate_to",
+                        lambda *args, monitor, **kwargs: monitor(states[1]))
+    plan = {"drawer": "e:drawer", "direction": 1.0, "distance": 0.25, "axis": [-1.0, 0.0],
+            "yaw": 0.0, "contactHandlePath": {"pullSpeedMps": 0.075}}
+    with pytest.raises(SkillFailed, match="lost two-finger contact"):
+        executor._pull_contact_handle(plan)
+    command.assert_called_once_with({"base": [-0.04, 0.0, 0.0], "gripper": "open"})
+
+
+def test_unreachable_handle_height_has_no_contact_trajectory():
+    arm = prepare_body("xlerobot").arm
+    with pytest.raises(OutOfReach, match="no contact approach"):
+        arm.motion_policy.plan_handle_approach(0.45)
 
 
 def test_xlerobot_reports_the_measured_dock_without_moving_or_releasing(monkeypatch):

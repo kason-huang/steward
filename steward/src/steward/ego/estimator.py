@@ -173,6 +173,7 @@ class Track:
     pinned: bool = False  # an active manipulation protects this estimate from occluding masks
     pin_observed_age: float | None = None  # freshness when protection began, not a new observation
     front: np.ndarray | None = None  # drawers: map-frame xy of the front panel in the latest fused view
+    observed_drawer_yaw: float | None = None  # signed heading from the ideal detector
     front_seen: float = -1.0  # stamp of that view
     # A release prediction and the independent RGB-D measurement after it. Never fused into
     # geometry or copied across track merges: uncertain identity must remain unknown.
@@ -251,6 +252,8 @@ class _HandleHold:
     opening: float  # how far the drawer stuck out when the hold began
     pinned: set[str]  # tracks this hold pinned, to unpin when it ends
     front: np.ndarray | None  # the drawer's observed front panel (:attr:`Track.front`) when the hold began
+    measured_travel: float = 0.0
+    axis: np.ndarray | None = None  # outward unit vector recorded at physical handle acquisition
 
 
 @dataclass
@@ -5254,6 +5257,7 @@ class EgoEstimator:
                 last_seen=self.stamp,
                 color_counts={det["color"]: 1.0} if det.get("color") else {},
             )
+            self._note_drawer_yaw(track, det, yaw)
             self._remember_screw_holes(track, det, pos, yaw)
             self.tracks[track.id] = track
             return track
@@ -5277,6 +5281,7 @@ class EgoEstimator:
                 # silence fades it. A genuinely fallen part is re-confirmed in a look or two.
                 existence=self.config.floor_suspect_existence if suspect else 0.5,
             )
+            self._note_drawer_yaw(track, det, yaw)
             self._remember_screw_holes(track, det, pos, yaw)
             if quat is not None:
                 self._adopt_tip_roll(track, quat)
@@ -5429,6 +5434,7 @@ class EgoEstimator:
         @observation_wins
         @sr.guard_fusion
         def _fuse(self, track: Track, det: dict, pos: np.ndarray, yaw: float, sigma: float) -> None:
+            self._note_drawer_yaw(track, det, yaw)
             track.category_counts[det["category"]] = track.category_counts.get(det["category"], 0.0) + 1.0
             if det.get("color"):
                 track.color_counts[det["color"]] = track.color_counts.get(det["color"], 0.0) + 1.0
@@ -5474,6 +5480,7 @@ class EgoEstimator:
     else:
         def _fuse(self, track: Track, det: dict, pos: np.ndarray, yaw: float, sigma: float,
                   quat: list[float] | None = None) -> None:
+            self._note_drawer_yaw(track, det, yaw)
             track.category_counts[det["category"]] = track.category_counts.get(det["category"], 0.0) + 1.0
             if det.get("color"):
                 track.color_counts[det["color"]] = track.color_counts.get(det["color"], 0.0) + 1.0
@@ -5521,6 +5528,13 @@ class EgoEstimator:
             n = track.observations
             track.size = track.size + (np.asarray(det["size"], float) - track.size) / n
             self._remember_screw_holes(track, det, pos, yaw)
+
+    @staticmethod
+    def _note_drawer_yaw(track: Track, det: dict, yaw: float) -> None:
+        """Keep the signed opening direction when an ideal detection provides it."""
+        offset = det.get("drawerFrontYawOffsetRad")
+        if isinstance(offset, (int, float)) and math.isfinite(offset):
+            track.observed_drawer_yaw = wrap_angle(yaw + offset)
 
     def _observe_ideal_placement(self, track: Track, det: dict, pos: np.ndarray) -> None:
         """Keep the ideal detector's box for an associated free object after release."""
@@ -6101,6 +6115,7 @@ class EgoEstimator:
             self._release_handle()
             return
         grip = np.asarray(self.gripper_position(self.held_gripper), float)
+        measured = self.gripper.get("handleTravelM")
         hold = self._handle
         if hold is None:
             drawer = self._drawer_at(grip)
@@ -6110,11 +6125,22 @@ class EgoEstimator:
             self._shut_follow.pop(drawer.id, None)
             hold = self._handle = _HandleHold(drawer.id, grip.copy(), np.zeros(3), self.drawer_opening(drawer), set(),
                                               None if drawer.front is None else drawer.front.copy())
+            if measured is not None:
+                yaw = self.front(drawer).yaw
+                hold.axis = np.array([math.cos(yaw), math.sin(yaw), 0.0])
+                hold.measured_travel = float(measured)
         drawer = self.tracks.get(hold.drawer_id)
         if drawer is None:
             self._release_handle()
             return
-        step = np.array([grip[0] - hold.grip[0], grip[1] - hold.grip[1], 0.0])
+        if hold.axis is not None:
+            if measured is None:
+                self._release_handle()
+                return
+            step = (float(measured) - hold.measured_travel) * hold.axis
+            hold.measured_travel = float(measured)
+        else:
+            step = np.array([grip[0] - hold.grip[0], grip[1] - hold.grip[1], 0.0])
         hold.grip = grip.copy()
         hold.travel = hold.travel + step
         for tid in [drawer.id, *self._drawer_contents(drawer)]:
@@ -6475,8 +6501,12 @@ class EgoEstimator:
         return geometric
 
     def front(self, track: Track) -> Box2D:
-        """The track's footprint with +x pointing out of its front (towards the room centre)."""
-        return front_box(_box2d(track), room_centre([_box2d(t) for t in self.tracks.values()]))
+        """The track's footprint with +x pointing out of its observed or inferred front."""
+        box = _box2d(track)
+        if track.category == "drawer" and track.observed_drawer_yaw is not None:
+            yaw = track.observed_drawer_yaw
+            return front_box(box, (box.cx + math.cos(yaw), box.cy + math.sin(yaw)))
+        return front_box(box, room_centre([_box2d(t) for t in self.tracks.values()]))
 
     def relocate(self, track_id: str, pos: np.ndarray) -> bool:
         """Re-place a track from a fresh close look taken for an imminent action.
@@ -7632,6 +7662,8 @@ class EgoEstimator:
                                links=[link]),
                 existence=round(track.existence, 4),
                 state_vars={**({"color": Est(value=track.color, src=src)} if track.color else {}),
+                            **({"drawerFrontYawRad": Est(value=track.observed_drawer_yaw, src="observed", t=track.last_seen)}
+                               if track.category == "drawer" and track.observed_drawer_yaw is not None else {}),
                             **({"pulledOpen": Est(value=True, src="inferred")}
                                if track.category == "drawer" and track.id in self._pulled_open else {}),
                             **({"orientation": Est(value={

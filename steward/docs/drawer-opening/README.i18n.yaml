@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write steward/docs/drawer-opening/README.md
+/kitchen-drawer-opening-and-observation:
+  en: 3f886d063614014b
+  zh: 59ce59da6aa30fda
+/kitchen-drawer-opening-and-observation/scenario:
+  en: c57ada507bb7a7a2
+  zh: 7631241d39ee0087
+/kitchen-drawer-opening-and-observation/observed-results:
+  en: 2dc54b4f5894f1da
+  zh: 93cbe2f2891d16eb
+/kitchen-drawer-opening-and-observation/reuse-in-another-scene-or-body:
+  en: b9643d66700c9da2
+  zh: 25ed361db8cbb977

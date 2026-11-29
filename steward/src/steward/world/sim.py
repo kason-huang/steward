@@ -64,6 +64,9 @@ _EPISODES = itertools.count(1)
 # Simulated actuator velocities are measured in m/s or rad/s according to the joint.
 _HOLD_VELOCITY_LIMIT = 0.015
 _HOLD_SETTLE_SECONDS = 0.1
+_HANDLE_CONTACT_CONFIRM_S = 0.05
+_HANDLE_CONTACT_LOSS_S = 0.08
+_FINGER_LOAD_N = 0.01
 
 
 _COLOR_NAMES = {
@@ -208,6 +211,22 @@ class _Hold:
     seen: float = field(default_factory=time.monotonic)  # wall time its owner last waited or woke
 
 
+@dataclass(frozen=True)
+class _HandleContact:
+    entity: str
+    link: str
+    joint: int
+    qadr: int
+
+
+@dataclass
+class _ContactGrip:
+    handle: _HandleContact
+    since: float
+    last_seen: float
+    start: float | None = None
+
+
 @dataclass
 class _GripState:
     """Per-gripper state. Contact evidence never changes the object's dynamics."""
@@ -217,6 +236,7 @@ class _GripState:
     saved_contacts: dict[int, tuple[int, int]] = field(default_factory=dict)
     handle: dict | None = None  # articulated grasp: {"entity", "link", "dof", ..., "gripper": link id}
     contact_entity: str | None = None
+    contact_handle: _ContactGrip | None = None
     contact_fingers: tuple[str, str] | None = None
 
     @property
@@ -244,6 +264,8 @@ class _RobotState:
 
     def holding_any(self, entity_id: str) -> bool:
         return any(g.held == entity_id or (g.handle is not None and g.handle["entity"] == entity_id)
+                   or (g.contact_handle is not None and g.contact_handle.start is not None
+                       and g.contact_handle.handle.entity == entity_id)
                    for g in self.grippers.values())
 
     @property
@@ -438,11 +460,18 @@ class WorldSim:
     def _index_bodies(self) -> None:
         self._body_entity: dict[int, str] = {}
         self._body_link: dict[int, str] = {}
+        self._handle_geoms: dict[int, _HandleContact] = {}
         for eid, names in self.build.names.items():
             for bid in entity_body_ids(self.model, names):
                 self._body_entity[bid] = eid
             for link_id, body_name in names.bodies.items():
                 self._body_link[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, body_name)] = link_id
+            for link, joint in self._handle_links(self.template.entity(eid)):
+                bid = self.model.body(names.bodies[link.id]).id
+                jid = self.model.joint(names.joints[joint.id]).id
+                geom = self._handle_geom(bid, jid)
+                if geom is not None:
+                    self._handle_geoms[geom] = _HandleContact(eid, link.id, jid, int(self.model.jnt_qposadr[jid]))
 
     if _assembly_enabled():
         def _index_finger_display(self) -> None:
@@ -754,6 +783,7 @@ class WorldSim:
                 g.saved_contacts = {}
                 g.handle = None
                 g.contact_entity = None
+                g.contact_handle = None
                 if g.attached is not None and scene.find(g.attached) is None:
                     g.attached, g.rel = None, None
                 if g.attached is not None:
@@ -1208,36 +1238,80 @@ class WorldSim:
         return pose
 
     def _sample_contact_grasps(self) -> None:
-        """Report a physical grasp when the same free object loads both fingers."""
+        """Report loaded finger contacts without applying any grasp force to the scene."""
         for rs in self.robots.values():
             for grip in rs.grippers.values():
                 fingers = grip.contact_fingers
                 if fingers is not None and (grip.closed or grip.contact_entity is not None):
-                    grip.contact_entity = self._grasped_by(rs.entity_id, fingers)
+                    grip.contact_entity, handle = self._grasped_by(rs.entity_id, fingers)
+                    if grip.closed:
+                        self._track_handle_contact(rs, grip, handle)
 
-    def _grasped_by(self, robot_id: str, fingers: tuple[str, str]) -> str | None:
-        contacts: dict[str, set[str]] = {finger: set() for finger in fingers}
+    def _grasped_by(self, robot_id: str, fingers: tuple[str, str]) -> tuple[str | None, _HandleContact | None]:
+        objects: dict[str, set[str]] = {finger: set() for finger in fingers}
+        handles: dict[str, set[_HandleContact]] = {finger: set() for finger in fingers}
         force = np.zeros(6)
         for idx, contact in enumerate(self.data.contact):
             if contact.efc_address < 0:
                 continue
-            first, second = self.model.geom_bodyid[contact.geom]
-            if self._body_entity.get(second) == robot_id:
+            first, second = contact.geom
+            if self._body_entity.get(self.model.geom_bodyid[second]) == robot_id:
                 first, second = second, first
-            if self._body_entity.get(first) != robot_id:
+            first_body, second_body = self.model.geom_bodyid[first], self.model.geom_bodyid[second]
+            if self._body_entity.get(first_body) != robot_id:
                 continue
-            finger = self._body_link.get(first)
-            object_id = self._body_entity.get(second)
-            if finger not in contacts or object_id is None:
+            finger = self._body_link.get(first_body)
+            if finger not in objects:
                 continue
-            other = self.template.find(object_id)
-            if other is None or other.role != "object" or other.rigid.root.value != "free":
+            handle = self._handle_geoms.get(second)
+            object_id = self._body_entity.get(second_body)
+            other = self.template.find(object_id) if object_id is not None else None
+            free = other is not None and other.role == "object" and other.rigid.root.value == "free"
+            if handle is None and not free:
                 continue
             mujoco.mj_contactForce(self.model, self.data, idx, force)
-            if force[0] > 0.01:
-                contacts[finger].add(other.id)
-        both = contacts[fingers[0]] & contacts[fingers[1]]
-        return next(iter(both)) if len(both) == 1 else None
+            if force[0] > _FINGER_LOAD_N:
+                if handle is not None:
+                    handles[finger].add(handle)
+                elif free:
+                    objects[finger].add(object_id)
+        both_objects = objects[fingers[0]] & objects[fingers[1]]
+        both_handles = handles[fingers[0]] & handles[fingers[1]]
+        return (next(iter(both_objects)) if len(both_objects) == 1 else None,
+                next(iter(both_handles)) if len(both_handles) == 1 and not both_objects else None)
+
+    def _track_handle_contact(self, rs: _RobotState, grip: _GripState, handle: _HandleContact | None) -> None:
+        current = grip.contact_handle
+        if current is not None and handle != current.handle:
+            if current.start is not None and self.time - current.last_seen < _HANDLE_CONTACT_LOSS_S:
+                return
+            self._release_contact_handle(rs, grip)
+            current = None
+        if handle is None:
+            return
+        if current is None:
+            grip.contact_handle = _ContactGrip(handle, self.time, self.time)
+            return
+        current.last_seen = self.time
+        if current.start is None and self.time - current.since >= _HANDLE_CONTACT_CONFIRM_S:
+            current.start = float(self.data.qpos[handle.qadr])
+            self.events.append({"t": self.time, "type": "grasp/handle", "robot": rs.entity_id,
+                                "entity": handle.entity, "link": handle.link})
+
+    def _release_contact_handle(self, rs: _RobotState, grip: _GripState) -> None:
+        current = grip.contact_handle
+        if current is not None and current.start is not None:
+            self.events.append({"t": self.time, "type": "grasp/handle-release", "robot": rs.entity_id,
+                                "entity": current.handle.entity, "link": current.handle.link})
+        grip.contact_handle = None
+
+    def _grip_report(self, grip: _GripState) -> dict:
+        contact = grip.contact_handle
+        travel = {} if contact is None or contact.start is None else {
+            "handleTravelM": float(self.data.qpos[contact.handle.qadr]) - contact.start}
+        holding_handle = grip.handle is not None or bool(travel)
+        return {"state": "closed" if grip.closed else "open", "holding": grip.held is not None or holding_handle,
+                "holdingHandle": holding_handle, **travel}
 
     def _try_attach(self, rs: _RobotState, g: _GripState, gripper_link: str) -> None:
         """Ideal grasp: attach the nearest free object within capture range of the pinch point (inside
@@ -1335,25 +1409,26 @@ class WorldSim:
                     return True
         return False
 
+    def _handle_geom(self, body: int, joint: int) -> int | None:
+        """Return the collision geometry furthest out along the authored handle's slide axis."""
+        geoms = (g for g in range(self.model.ngeom)
+                 if self.model.geom_bodyid[g] == body and self.model.geom_contype[g] != 0)
+        return max(geoms, key=lambda g: float(self.model.geom_pos[g] @ self.model.jnt_axis[joint]), default=None)
+
     def _nearest_handle(self, grip: np.ndarray) -> dict | None:
-        """The drawer handle (front-most geom of a ``graspable-handle`` link) within capture range."""
+        """Find the declared drawer handle within capture range of an ideal gripper."""
         best, best_d = None, self.grasp.capture_radius
-        for ent in self.template.entities:
-            for link, joint in self._handle_links(ent):
-                bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, self.build.names[ent.id].bodies[link.id])
-                geoms = [g for g in range(self.model.ngeom) if self.model.geom_bodyid[g] == bid]
-                rot = self.data.xmat[bid].reshape(3, 3)
-                front = max(geoms, key=lambda g: float((rot.T @ (self.data.geom_xpos[g] - self.data.xpos[bid]))[0]))
-                d = float(np.linalg.norm(self.data.geom_xpos[front] - grip))
-                if d > best_d:
-                    continue
-                jid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, self.build.names[ent.id].joints[joint.id])
-                lo, hi = self.model.jnt_range[jid]
-                best_d = d
-                best = {"entity": ent.id, "link": link.id, "dof": int(self.model.jnt_dofadr[jid]),
-                        "qadr": int(self.model.jnt_qposadr[jid]), "axis": (rot @ np.asarray(joint.axis.value)).tolist(),
-                        "q0": float(self.data.qpos[self.model.jnt_qposadr[jid]]), "grip0": grip.tolist(),
-                        "lo": float(lo), "hi": float(hi), "d": d}
+        for geom, handle in self._handle_geoms.items():
+            d = float(np.linalg.norm(self.data.geom_xpos[geom] - grip))
+            if d > best_d:
+                continue
+            jid = handle.joint
+            lo, hi = self.model.jnt_range[jid]
+            best_d = d
+            best = {"entity": handle.entity, "link": handle.link, "dof": int(self.model.jnt_dofadr[jid]),
+                    "qadr": handle.qadr, "axis": self.data.xaxis[jid].tolist(),
+                    "q0": float(self.data.qpos[handle.qadr]), "grip0": grip.tolist(),
+                    "lo": float(lo), "hi": float(hi), "d": d}
         return best
 
     @staticmethod
@@ -1384,6 +1459,7 @@ class WorldSim:
         g.handle = None
 
     def _release(self, rs: _RobotState, g: _GripState) -> None:
+        self._release_contact_handle(rs, g)
         if g.handle is not None:
             self._release_handle(rs, g)
         if g.attached is None:
@@ -1548,10 +1624,7 @@ class WorldSim:
                 odom = self.odometry(robot_id)
                 joints = {jid: self._joint_q(jname) for jid, jname in names.joints.items()}
                 cameras = self.robot_cameras(robot_id)
-                grips = {lid: {"state": "closed" if g.closed else "open",
-                               "holding": g.held is not None or g.handle is not None,
-                               "holdingHandle": g.handle is not None}
-                         for lid, g in rs.grippers.items()}
+                grips = {lid: self._grip_report(g) for lid, g in rs.grippers.items()}
                 frame = {
                     "stamp": self.time,
                     "episode": self.episode,
@@ -1579,10 +1652,7 @@ class WorldSim:
                 odom = self.odometry(robot_id)
                 joints = {jid: self._joint_q(jname) for jid, jname in names.joints.items()}
                 cameras = self.robot_cameras(robot_id)
-                grips = {lid: {"state": "closed" if g.closed else "open",
-                               "holding": g.held is not None or g.handle is not None,
-                               "holdingHandle": g.handle is not None}
-                         for lid, g in rs.grippers.items()}
+                grips = {lid: self._grip_report(g) for lid, g in rs.grippers.items()}
                 frame = {
                     "stamp": self.time,
                     "episode": self.episode,
@@ -1609,15 +1679,13 @@ class WorldSim:
         This is what the Ego-State view's self part is built from, so it deliberately does not
         touch the perception noise stream: a console watching the robot must not change what the
         robot believes. ``gripper`` summarises both grippers of a dual-arm robot -- ``grippers``
-        carries them per link for anything that needs to tell the arms apart."""
+        carries them per link for anything that needs to tell the arms apart. A confirmed physical
+        handle grasp includes ``handleTravelM``, signed slide travel since contact was confirmed."""
         with self.lock:
             rs = self._robot(robot_id)
             names = self.build.names[robot_id]
             joints = {jid: self._joint_q(jname) for jid, jname in names.joints.items()}
-            grips = {lid: {"state": "closed" if g.closed else "open",
-                           "holding": g.held is not None or g.handle is not None,
-                           "holdingHandle": g.handle is not None}
-                     for lid, g in rs.grippers.items()}
+            grips = {lid: self._grip_report(g) for lid, g in rs.grippers.items()}
             frame = {"stamp": self.time, "episode": self.episode, "joints": joints, "grippers": grips}
             if len(grips) == 1:
                 frame["gripper"] = next(iter(grips.values()))
@@ -1860,6 +1928,11 @@ class WorldSim:
             det = {"category": label, "confidence": round(float(0.9 - 0.05 * rng_m / p.max_range), 3),
                    "pose": {"p": noisy_p, "q": noisy_q}, "size": size, "range": rng_m,
                    "color": "clear" if alpha < 0.5 else color, "camera": sensor["id"]}
+            if category == "drawer" and links:
+                handle = next((h for h in self._handle_geoms.values() if h.entity == ent.id and h.link in links), None)
+                if handle is not None:
+                    axis = matrix_from_quat(obb.quat).T @ self.data.xaxis[handle.joint]
+                    det["drawerFrontYawOffsetRad"] = math.atan2(float(axis[1]), float(axis[0]))
             holes = self._screw_holes(ent, links)
             if holes:
                 det["screwHoles"] = holes
