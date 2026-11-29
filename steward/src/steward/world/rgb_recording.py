@@ -48,6 +48,7 @@ class SensorRecording:
         with sim.lock:
             self.source, self.epoch = sim.model, sim._epoch
             self.model = copy.deepcopy(sim.model)
+            self.camera_names = {camera: sim.robot_camera_name(robot, camera) for camera in self.camera_ids}
             self.origin, self.first_step = sim.time, sim.step_count
             self.stride = round(1 / (fps * sim.timestep))
             _, sensor = sim.camera_pose(robot)
@@ -144,7 +145,7 @@ class SensorRecording:
                     renderer.data, packet = self.queue.get(timeout=0.1)
                 except queue.Empty:
                     continue  # no due sample yet; cancellation and timeout remain active
-                batch = renderer.render_data(self.robot, self.camera_ids, {"head_camera": self.intrinsics}, self.epoch)
+                batch = renderer.render_data(self.camera_names, {"head_camera": self.intrinsics})
                 images = {}
                 for camera in self.camera_ids:
                     view = batch["views"][camera]

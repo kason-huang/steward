@@ -2,22 +2,27 @@
 import threading
 
 import numpy as np
+import pytest
 
-from steward.assets.generators import steward_bot
+from steward.ego.bodies import prepare_body
 from steward.ego.runtime import EgoRuntime, RobotLink
+from steward.embodiments import with_body
 from steward.world.server import StewardHost
 from steward.world.sim import WorldSim
 from steward.world.sensor_cameras import SensorCameras
 
 
-def test_model_snapshot_uses_existing_cameras_with_their_own_intrinsics(kitchen_root):
-    host = StewardHost(kitchen_root, scenario="phase0-kitchen")
-    runtime = EgoRuntime(RobotLink(host.robot_servers["w:robot-1"].url), steward_bot().to_dict())
+@pytest.mark.parametrize("body", ["steward-bot", "xlerobot"])
+def test_model_snapshot_uses_existing_cameras_with_their_own_intrinsics(kitchen_root, body):
+    setup = prepare_body(body)
+    host = StewardHost(kitchen_root, scenario="phase0-kitchen", body=body)
     try:
+        runtime = EgoRuntime(RobotLink(host.robot_servers["w:robot-1"].url), setup.model, setup.config, arm=setup.arm)
         before = host.sim.sensors("w:robot-1")
         mounts = host.sim.model.cam_quat.copy()
         captured = runtime.capture_cameras()
         assert set(captured["views"]) == {"head_camera", "wide_camera"}
+        assert all(view["image"].startswith("data:image/jpeg;base64,") for view in captured["views"].values())
         assert set(captured["gripper_pose"]["gripper_to_camera"]) == {"head_camera", "wide_camera"}
         assert captured["views"]["head_camera"]["K"] != captured["views"]["wide_camera"]["K"]
         np.testing.assert_allclose(captured["views"]["head_camera"]["camera_to_reference"], np.eye(4))
@@ -28,8 +33,10 @@ def test_model_snapshot_uses_existing_cameras_with_their_own_intrinsics(kitchen_
         host.stop()
 
 
-def test_recording_advances_freeze_idle_clock_and_releases_its_clock_hold(kitchen_scene):
-    sim = WorldSim(kitchen_scene, freeze_idle=True)
+@pytest.mark.parametrize("body", ["steward-bot", "xlerobot"])
+def test_recording_advances_freeze_idle_clock_and_releases_its_clock_hold(kitchen_scene, body):
+    scenario = with_body({"robots": ["w:robot-1"], "sceneState": kitchen_scene}, body)
+    sim = WorldSim(scenario["sceneState"], freeze_idle=True)
     cameras = SensorCameras(lambda: sim)
     sim.start()
     try:

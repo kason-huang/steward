@@ -68,36 +68,29 @@ class CameraRenderer:
         self.renderers = {}
 
     def render(self, sim, robot):
-        if _assembly_enabled():
-            with sim.lock:
-                if self.source is not sim.model:
-                    self.close()
-                    self.source = sim.model
-                    self.model = copy.deepcopy(sim.model)
-                    self.data = mujoco.MjData(self.model)
-                mujoco.mj_copyData(self.data, self.model, sim.data)
+        with sim.lock:
+            if self.source is not sim.model:
+                self.close()
+                self.source = sim.model
+                self.model = copy.deepcopy(sim.model)
+                self.data = mujoco.MjData(self.model)
+            mujoco.mj_copyData(self.data, self.model, sim.data)
+            packet = _sensor_kinematics(sim, robot)
+            if _assembly_enabled():
                 calibration = {s["id"]: dict(s["intrinsics"], **{k:s[k] for k in ("renderNearM",) if k in s}) for s in sim.robot_cameras(robot)}
-                packet = _sensor_kinematics(sim, robot)
-        else:
-            with sim.lock:
-                if self.source is not sim.model:
-                    self.close()
-                    self.source = sim.model
-                    self.model = copy.deepcopy(sim.model)
-                    self.data = mujoco.MjData(self.model)
-                mujoco.mj_copyData(self.data, self.model, sim.data)
-                packet = _sensor_kinematics(sim, robot)
+            else:
                 # Match the fixed-rig packet: skip wrist (and any other non-head-body) cameras.
                 calibration = {s["id"]: dict(s["intrinsics"]) for s in sim.robot_cameras(robot)
                                if s["id"] in packet["views"]}
-        return {**packet, "images": self.render_data(robot, tuple(calibration), calibration)["views"]}
+            camera_names = {camera: sim.robot_camera_name(robot, camera) for camera in calibration}
+        return {**packet, "images": self.render_data(camera_names, calibration)["views"]}
 
-    def render_data(self, robot, ids, calibration, epoch=None):
-        """Render existing cameras at their own resolution and field of view from installed data."""
+    def render_data(self, camera_names, calibration):
+        """Render each sensor id using its compiled name in the installed model and data."""
         mujoco.mj_forward(self.model, self.data)
         views = {}
         if _assembly_enabled():
-            for camera in ids:
+            for camera, name in camera_names.items():
                 intrinsic = _intrinsics(calibration[camera])
                 key = (intrinsic["width"], intrinsic["height"])
                 if key not in self.renderers:
@@ -105,16 +98,16 @@ class CameraRenderer:
                 renderer = self.renderers[key]
                 from steward.world.camera_optics import clip_planes
                 with clip_planes(self.model, calibration[camera]):
-                    renderer.update_scene(self.data, camera=f"{robot}::{camera}")
+                    renderer.update_scene(self.data, camera=name)
                     views[camera] = intrinsic | {"rgb": renderer.render().copy()}
         else:
-            for camera in ids:
+            for camera, name in camera_names.items():
                 intrinsic = _intrinsics(calibration[camera])
                 key = (intrinsic["width"], intrinsic["height"])
                 if key not in self.renderers:
                     self.renderers[key] = mujoco.Renderer(self.model, key[1], key[0])
                 renderer = self.renderers[key]
-                renderer.update_scene(self.data, camera=f"{robot}::{camera}")
+                renderer.update_scene(self.data, camera=name)
                 views[camera] = intrinsic | {"rgb": renderer.render().copy()}
         return {"stamp": float(self.data.time), "views": views}
 
