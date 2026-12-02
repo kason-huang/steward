@@ -12,6 +12,8 @@
 
 Steward 是基于 DeepSeek Harness 的具身智能机器人系统。设计见仓库根目录的 [steward.md](../steward.md)，当前实现进度与运行命令见其中的「13. Implementation Progress」；Phase 1 感知如何从 RGB-D 得到几何与类别、以及泛化路线见 [13.7](../steward.md#137-phase-1-感知方法与泛化)。
 
+参与开发时，在[项目背景](docs/project-context.md)查找验收命令，在[工程规范](engineering-standards/README.zh.md)查看 OpenSpec 变更流程。
+
 Phase 1 会在漏检时保留高脚杯等可能透明的物体。至少两个相机位置分别多次确认物体原位置的全部探测点都有更远的有效背景深度后，存在概率才开始下降。相机位置默认水平相隔至少 0.3 米；默认累计 8 次确认后移除记录，同一位置最多计 4 次，计入的观测至少间隔 0.5 秒。遮挡、深度缺失或探测点未全部进入画面时不计入缺失证据。重新观测到物体会清空已累积的证据。
 
 Cobot 按物理夹爪分别跟踪持物。显式 `arm` 选择工作手，不会释放另一只手；`self.holdingByGripper` 列出两手的附着物，`self.holding` 表示工作手的持物。打开一个夹爪只释放该手的负载及其携带的内容物。抽屉把手跟踪仍限于一只工作手，换臂前需要释放已持有的把手。
@@ -46,7 +48,7 @@ open http://127.0.0.1:7400/console   # 浏览器控制台：斜视主视图、�
 
 Ego State 预览在同一坐标系中绘制机器人和感知到的物体。PiPER 等固定机械臂使用实际安装位姿，其中包含工作台高度。
 
-控制台的“当前思考”为每个分块标明模型步骤，用分隔线区分正文和后续工具调用，并突出最近一步。突出显示表示最近记录的步骤，不代表模型仍在生成。每段不超过2000字符时原样显示，超出时保留末尾2000字符、标明已截断，并提供展开／收起入口。全文通过 `GET /console/thinking?robot=<id>&entry=<id>` 按需读取；同一记录的展开状态在轮询刷新时保留，离开可见记录窗口后清除。读取失败保留预览并提供重试；场景重置后，旧会话也不能通过全文接口读取。 每步还会显示 `run_code` 中有记录的 S0 指令及目标和状态。控制器确认到达时，会同时显示编码器读数。
+控制台的“当前思考”为每个分块标明模型步骤，用分隔线区分正文和后续工具调用，并突出最近一步。突出显示表示最近记录的步骤，不代表模型仍在生成。每段不超过2000字符时原样显示，超出时保留末尾2000字符、标明已截断，并提供展开／收起入口。全文通过 `GET /console/thinking?robot=<id>&entry=<id>` 按需读取；同一记录的展开状态在轮询刷新时保留，离开可见记录窗口后清除。读取失败保留预览并提供重试；场景重置后，旧会话也不能通过全文接口读取。每步会列出 `run_code` 中通过 `capability_get` 成功读取的 Capability 名称，同一个名称只显示一次。每步还会显示 `run_code` 中有记录的 S0 指令及目标和状态。控制器确认到达时，会同时显示编码器读数。
 
 聊天回合预算包含向 Harness 进程发送提示词的时间。操作员取消机器人回合时，Steward 会先请求停止动作，再交还机器人控制权。
 
@@ -163,6 +165,56 @@ Phase 0 从盒沿抓取可倾倒容器；空心中心不能与盒内拼图竞争
 
 同一资产开关还会启用 [`test_agilex_physics.py`](tests/test_agilex_physics.py)，验证原生肩高、原始升降行程、相机外参、手指联动、多个姿态下的网格遮罩覆盖，以及从记录的释放姿态撤离后物体仍由桌面支撑、从记录的停靠姿态下降时避开柜体并实际拉开抽屉，以及存在小幅感知误差时仍抓住正确的抽屉物体。[`test_cobot_ego.py`](tests/test_cobot_ego.py) 经各本体的正式运行装配执行共享任务断言；未启用开关时会跳过真实 USD 参数。[`test_body_retreat.py`](tests/test_body_retreat.py) 为三种本体验证表面支撑、抽屉打开与关闭、最终收拢姿态和观察位置，以及释放保护。轻量 IK 对照使用相同物理肩高，原生初态检查则保留 USD 配置自身的初始升降位置。
 
+## 在厨房使用 AgiBot G1
+
+Steward 随附 G1 Omnipicker 原生 MJCF 归档。若要生成其他版本，从 [RobotAgentBench 资产发布版](https://huggingface.co/datasets/AetherLabs-AI/RobotAgentBench-assets) 获取源文件，保留 `robot.usda` 与 `configuration/` 的相对位置。机器人资源适用 CC BY-NC-SA 4.0。转换时在独立 Python 3.12 环境中执行 `pip install -e '.[usd]'`。
+
+```sh
+python scripts/prepare_agibot_g1.py /path/to/G1_omnipicker/robot.usda /path/to/g1.zip
+export STEWARD_AGIBOT_G1_MJCF=/path/to/g1.zip
+uv run --locked steward up --scenario phase0-kitchen --body agibot-g1
+```
+
+[G1 配置](embodiments/agibot-g1.yaml)使用 Steward 的平面底盘、仿真头部 RGB-D 和原生左夹爪。MJCF 保留左右夹爪的四连杆闭链。转换器恢复 USD 的机身分面配色，默认视图隐藏碰撞几何。每次转换请指定新的输出路径，包括重新生成旧版灰色归档。
+
+### 运行 RobotAgentBench 木托盘补货任务
+
+配置 G1 归档后，从 RobotAgentBench 资产 0.1.7 准备 `libraries/current_assets/all_assets/grapefruit_can/asset.usda`，保留相邻的 `_shared/` 依赖。罐体由 RobotAgentBench contributors / AetherLabsAI 提供，适用 CC BY 4.0。用独立的 USD 环境导入到新目录。导入保留罐体几何和漫反射色。
+
+```sh
+python -c 'import sys; from pathlib import Path; from steward.assets.usd import import_usd; import_usd(Path(sys.argv[1]), Path(sys.argv[2]))' \
+  /path/to/grapefruit_can/asset.usda var/steward/imports/rab-stock-wooden-tray/can
+export STEWARD_RAB_GRAPEFRUIT_CAN_TEMPLATE="$PWD/var/steward/imports/rab-stock-wooden-tray/can/template.json"
+uv run --locked steward demo --scenario phase0-stock-wooden-tray --seed 11
+```
+
+演示无需模型密钥，打印 `stockWoodenTray` 结果。世界侧检查离开货架后连续夹持 3 秒、在小木托盘内释放、最终由托盘支撑，并报告 Observer 的真值泄漏数。使用 `steward up --scenario phase0-stock-wooden-tray --body agibot-g1 --no-dispatch-task` 可在控制台打开同一场景。
+
+### 运行 RobotAgentBench 招待客人场景
+
+`phase0-rab-host-guests-original` 加载随项目提供的 `host_guests_seed001` 原版整屋，布局 ID 为 43。场景保留原版客厅、厨房、家具和物件的位置，G1 从保存的厨房位姿启动，并使用记录的左臂关节角。新 checkout 或 wheel 安装随附整屋资产和 G1 归档。换机器时使用新的 Steward 数据目录，让场景记录绑定到该机器的资产路径。
+
+```sh
+.venv/bin/steward up --scenario phase0-rab-host-guests-original --body agibot-g1 --seed 1 --no-dispatch-task --freeze-idle --world-harness '' --robot-harness ''
+```
+
+使用 `STEWARD_RAB_HOST_GUESTS_ORIGINAL` 可指定其他已转换的整屋目录，使用 `STEWARD_AGIBOT_G1_MJCF` 可指定其他 G1 归档。若要重新生成整屋，恢复 RobotAgentBench Episode 后在 USD 环境运行 `python scripts/prepare_rab_host_guests_original.py /path/to/restored.usda /path/to/new-bundle`。转换器也接受包含 `room.usdc`、`manifest.json` 和 `textures/` 的目录。
+
+使用 `steward demo --scenario phase0-rab-host-guests-original --seed 1` 运行免模型密钥的脚本，或使用 `--dispatch-task` 和已配置的 Harness 运行模型自主流程。`GET /wca/host-guests` 报告当前 Episode 的物理验收结果。
+
+`phase0-rab-host-guests` 是紧凑布局的回归场景。
+
+按上文配置 G1 归档。使用 RobotAgentBench 0.1.7 发布版的 `libraries/current_assets/all_assets` 和相邻的 `_shared/` 依赖。物件资产来自 RobotAgentBench contributors / AetherLabsAI，采用 CC BY 4.0。第一条命令在单独的 USD 环境运行，其余命令在 Steward 常用环境运行。转换器支持 `--oreo-pack /path/to/oreo_gf_pack/asset.usda`，可导入发布版的备用包装网格。
+
+```sh
+python scripts/prepare_rab_host_guests.py /path/to/all_assets var/steward/imports/rab-host-guests
+export STEWARD_RAB_HOST_GUESTS_ASSETS="$PWD/var/steward/imports/rab-host-guests"
+.venv/bin/steward demo --scenario phase0-rab-host-guests --seed 11
+.venv/bin/steward up --scenario phase0-rab-host-guests --body agibot-g1 --seed 11 --dispatch-task --freeze-idle --speed 4
+```
+
+无需模型密钥的演示打印 `hostGuests`。使用 `up` 时，已配置的 Ego Harness 会收到来访请求和家庭记忆。通过 World Control 端口的 `GET /wca/host-guests` 查看各项物理落点、干扰品是否仍在货架，以及可用的最近机器人回合终止原因。
+
 ## 在厨房使用 XLeRobot
 
 在 Steward 目录中使用随仓库提供的 XLeRobot 模型启动 Phase 0 厨房。MJCF 和 STL 网格来自 [MuJoCo-GS-Web](https://github.com/Vector-Wangel/MuJoCo-GS-Web/tree/0d60421c6cd8b16525695f32d2f8c5ba1329d45d/assets/robots/xlerobot)。[上游许可证](assets/xlerobot/LICENSE) 与模型一起保存。
@@ -208,6 +260,10 @@ STEWARD_TEST_XLEROBOT=1 .venv/bin/python -m pytest -q tests/test_xlerobot.py
 如需使用本地模型，请设置 `STEWARD_PIPER_MJCF`，并按 MJCF 中的引用保留网格路径。
 
 ## 与 DeepSeek Harness 一起运行
+
+在本机 Console 的 **World State** 旁可以切换「图像」和「Studio 3D」。Studio 打开时沿用当前视角的近侧墙剖切，随后使用独立镜头。图像视图提供物体标签和 World/Ego 共用镜头。Studio 预览需要 Chrome 或 Edge，以及 MuJoCo 4.0.1 的 Studio Web Viewer。在本目录运行 `uv pip install --python .venv/bin/python "mujoco==4.0.1"` 更新本机虚拟环境后，重新启动 Steward。
+
+下方「机器人相机」面板有独立的「图像 / Studio 3D」切换。Studio 一次显示一台已注册的相机，跟随它的实际位姿。切回「图像」可查看相机列表。上方 World Studio 与下方相机 Studio 可以同时显示。
 
 ```sh
 echo 'DEEPSEEK_API_KEY=sk-...' > .env     # 已被 Git 忽略，运行脚本自动加载

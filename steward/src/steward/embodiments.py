@@ -50,6 +50,11 @@ EMBODIMENTS: dict[str, dict] = {
         "runs_mission": False,
         "skills": True,
     },
+    "agibot-g1": {
+        "label": "AgiBot G1 Omnipicker",
+        "description": "Native MuJoCo G1 with planar drive, a working left arm and a head RGB-D camera",
+        "profile": "agibot-g1.yaml", "ego": "ego", "runs_mission": False, "skills": True,
+    },
     "xlerobot": {
         "label": "XLeRobot",
         "description": "平面移动底盘、单臂抓放和双视角仿真 RGB-D 相机",
@@ -148,6 +153,10 @@ def robot_entity(embodiment_id: str) -> dict:
         from steward.assets.piper import piper_entity
 
         return piper_entity().to_dict()
+    if embodiment_id == "agibot-g1":
+        from steward.assets.agibot_g1 import g1_entity
+
+        return g1_entity().to_dict()
     if embodiment_id == "xlerobot":
         from steward.assets.xlerobot import xlerobot_entity
 

@@ -36,6 +36,9 @@ import mujoco
 import numpy as np
 
 from steward.assets.piper import BODY_ID as PIPER_BODY, WRIST_LINK as PIPER_WRIST
+from steward.assets.agibot_g1 import (
+    BODY_ID as G1_BODY, FINGERS as G1_FINGERS, GRIPPER as G1_GRIPPER, TIMESTEP as G1_TIMESTEP,
+)
 from steward.assets.xlerobot import BODY_ID as XLEROBOT_BODY, FINGERS as XLEROBOT_FINGERS, GRIPPER as XLEROBOT_GRIPPER
 from steward.glrender import close_renderer, encode_image, free_camera
 from steward.math3d import matrix_from_quat, pose_compose, pose_inverse, quat_from_yaw, quat_mul, quat_normalize, yaw_from_quat
@@ -332,6 +335,7 @@ def _robot_state(ent) -> _RobotState:
     fingers = {
         PIPER_BODY: {PIPER_WRIST: ("link7", "link8")},
         XLEROBOT_BODY: {XLEROBOT_GRIPPER: XLEROBOT_FINGERS},
+        G1_BODY: {G1_GRIPPER: G1_FINGERS},
     }.get(ent.category.value, {})
     return _RobotState(ent.id, {lid: _GripState(contact_fingers=fingers.get(lid)) for lid in _gripper_links(ent)})
 
@@ -428,6 +432,8 @@ class WorldSim:
     def _load(self, scene_dict: dict) -> None:
         self.episode = next(_EPISODES)
         self.template = SceneState.from_dict(scene_dict)
+        if any(e.role == "robot" and e.category.value == G1_BODY for e in self.template.entities):
+            self.timestep = min(self.timestep, G1_TIMESTEP)
         cameras = [self._overview or self._default_overview()]
         self.build: MjcfBuild = build_mjcf(self.template, timestep=self.timestep, extra_cameras=cameras,
                                            appearance=self.appearance, fasteners=self.fasten.mode != "off")

@@ -441,6 +441,7 @@ class _Agent:
     session_tools: _SessionTools | None = None
     proc: subprocess.Popen | None = None
     cancelled: bool = False
+    termination_reason: str | None = None
     intent_revision: str | None = None
     revising: bool = False
     task: _RobotTask | None = None
@@ -606,6 +607,12 @@ class HarnessChat:
                 )
         return {"agents": agents, "messages": messages}
 
+    def robot_turn_termination(self) -> str | None:
+        """Return the last finished robot turn's result in the current conversation."""
+        with self._lock:
+            agent = self.agents.get("robot")
+            return agent.termination_reason if agent and not (agent.busy or agent.revising) else None
+
     def prompts(self, after: str = "") -> dict:
         """Inspect logged prompts for the current robot chat."""
         from steward.world.thinking import session_prompts
@@ -744,6 +751,7 @@ class HarnessChat:
             task = self._end_robot_task(agent)
             agent.session_id = None
             agent.session_tools = None
+            agent.termination_reason = None
             self._add(key, "system", f"已开始新的 {agent.label} 会话")
         if task is not None:
             self._stop_robot_job(agent, task)
@@ -759,6 +767,7 @@ class HarnessChat:
                 if not agent.busy:
                     agent.session_id = None
                     agent.session_tools = None
+                    agent.termination_reason = None
 
     def cancel(self, key: str) -> dict:
         """Stop the running turn of one harness; robot control is released when the turn ends."""
@@ -1025,6 +1034,7 @@ class HarnessChat:
             env["STEWARD_CONSOLE_SESSION_TOOLS"] = "1"
         stderr_tail: list[str] = []
         controlled = False
+        termination_reason = "harness-failed"
         try:
             if agent.before_turn is not None and not read_only:
                 agent.before_turn()
@@ -1071,6 +1081,7 @@ class HarnessChat:
                 timer.cancel()
             err_reader.join(2)
             if timed_out:
+                termination_reason = "turn-budget"
                 with self._lock:
                     self._add(agent.key, "system",
                               f"{agent.label} 回合预算（{cfg.timeout_s:.0f} 秒）到时，本轮已按设计结束，非异常")
@@ -1079,6 +1090,8 @@ class HarnessChat:
                 self._report(agent, f"{agent.label} 运行失败：{detail}")
                 if agent.on_failure is not None:
                     agent.on_failure(f"{agent.label} 运行失败：{detail[-400:]}")
+            elif code == 0:
+                termination_reason = "turn-ended"
         except HttpError as exc:
             self._report(agent, f"无法接管机器人：{exc}")
         except OSError as exc:
@@ -1096,6 +1109,7 @@ class HarnessChat:
                     self._report(agent, f"交还机器人控制失败：{exc}")
             with self._lock:
                 agent.busy = False
+                agent.termination_reason = "cancelled" if agent.cancelled else termination_reason
                 agent.read_only = False
                 agent.proc = None
                 self._clear_wait(agent)

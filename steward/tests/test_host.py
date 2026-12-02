@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import sys
 import threading
+import time
 
+import mujoco
+import numpy as np
 import pytest
 
-from steward.net import HttpError, call
+from steward.net import HttpError, call, fetch
 from steward.phases import PHASES
 from steward.world.server import StewardHost
+from steward.world.sim import HIDDEN_GROUP
 
 
 def _pump_while(host: StewardHost, work) -> dict:
@@ -63,6 +68,138 @@ def test_phase_switch_updates_the_robot_sensor_interface(kitchen_root, tmp_path,
             "phase1": ("rgbd", True, False),
             "phase1-sam": ("rgbd", False, False),
         }[level]
+    finally:
+        host.stop()
+
+
+def test_studio_stream_follows_world_motion_reset_and_scene_load(kitchen_root, tmp_path):
+    pytest.importorskip("mujoco_studio_wasm")
+    websocket = pytest.importorskip("websockets.sync.client")
+    from mujoco.studio.web import state_payload
+
+    host = StewardHost(kitchen_root, scenario="phase0-kitchen", freeze_idle=True).start()
+    try:
+        wca = host.wca.url
+        camera = {"lookat": [0, 0, 0.5], "distance": 8.1, "azimuth": 90, "elevation": -50}
+        host.set_view({"camera": camera, "fps": 5, "width": 160, "height": 120})
+        studio_url = _pump_while(host, lambda: call("POST", f"{wca}/console/studio", {}))["value"]["url"]
+        robot_url = host.robot_servers["w:robot-1"].url
+        with pytest.raises(HttpError) as rejected:
+            call("POST", f"{robot_url}/console/studio", {})
+        assert rejected.value.status == 404
+
+        def receive_current_state():
+            sim = host.sim
+            with sim.lock:
+                signature = mujoco.mjtState.mjSTATE_INTEGRATION
+                state = np.empty(mujoco.mj_stateSize(sim.model, signature))
+                mujoco.mj_getState(sim.model, sim.data, state, signature)
+                expected = state.tobytes()
+
+            def receive():
+                with websocket.connect(studio_url.replace("http:", "ws:") + "state", open_timeout=3) as stream:
+                    deadline = time.monotonic() + 3
+                    while time.monotonic() < deadline:
+                        packet = stream.recv(timeout=max(0, deadline - time.monotonic()))
+                        if isinstance(packet, bytes):
+                            if expected in packet:
+                                return True
+                            stream.send("state_ack")
+                return False
+
+            assert _pump_while(host, receive) == {"value": True}
+
+        receive_current_state()
+        original_model = fetch(studio_url + "model")[1]
+        sim = host.sim
+        near_walls = sim.cutaway_walls(camera)
+        assert near_walls
+        binary, _ = state_payload.parse_model_bundle(original_model)
+        model_path = tmp_path / "studio.mjb"
+        model_path.write_bytes(binary)
+        studio_model = mujoco.MjModel.from_binary_path(str(model_path))
+        expected_groups = sim.model.geom_group.copy()
+        assert all(expected_groups[gid] != HIDDEN_GROUP for gid in near_walls)
+        expected_groups[near_walls] = HIDDEN_GROUP
+        np.testing.assert_array_equal(studio_model.geom_group, expected_groups)
+        initial = sim.data.qpos.copy()
+        assert call("POST", f"{robot_url}/command", {"wrist_yaw": 0.35})["ok"]
+        sim.step_seconds(0.4)
+        assert np.max(np.abs(sim.data.qpos - initial)) > 0.05
+        receive_current_state()
+
+        assert _pump_while(host, lambda: call("POST", f"{wca}/wca/episode",
+                                            {"action": "reset"})) == {"value": {"reset": True}}
+        assert sim.time == 0
+        receive_current_state()
+
+        loaded = _pump_while(host, lambda: call("POST", f"{wca}/wca/episode",
+                                               {"action": "load", "scenario": "phase0-chores"}))
+        assert loaded["value"]["scenario"] == "phase0-chores"
+        receive_current_state()
+        assert fetch(studio_url + "model")[1] != original_model
+    finally:
+        host.stop()
+
+
+def test_missing_studio_keeps_the_console_available(kitchen_root, monkeypatch):
+    monkeypatch.setitem(sys.modules, "mujoco_studio_wasm", None)
+    host = StewardHost(kitchen_root, scenario="phase0-kitchen", freeze_idle=True).start()
+    try:
+        result = _pump_while(host, lambda: call("POST", f"{host.wca.url}/console/studio", {}))
+        assert result["error"].status == 503
+        assert "MuJoCo 4.0.1" in str(result["error"])
+        assert fetch(f"{host.wca.url}/console")[0] == 200
+    finally:
+        host.stop()
+
+
+def test_robot_camera_studio_selects_a_fixed_camera_independent_of_world(kitchen_root, monkeypatch):
+    pytest.importorskip("mujoco_studio_wasm")
+    from mujoco.studio.web import state_payload
+
+    frames = []
+    serialize = state_payload.serialize_state_payload
+
+    def capture(*args):
+        camera, viewer_input = args[3], args[-1]
+        frames.append((int(camera.type), camera.fixedcamid, viewer_input.camera_generation))
+        return serialize(*args)
+
+    monkeypatch.setattr(state_payload, "serialize_state_payload", capture)
+    host = StewardHost(kitchen_root, scenario="phase0-kitchen", freeze_idle=True).start()
+    try:
+        wca = host.wca.url
+        robot = "w:robot-1"
+        route = f"{wca}/console/camera/studio"
+        world = _pump_while(host, lambda: call("POST", f"{wca}/console/studio", {}))["value"]
+        world_frame = frames[-1]
+        assert world_frame[0] == mujoco.mjtCamera.mjCAMERA_FREE
+
+        def select(sensor):
+            return _pump_while(host, lambda: call("POST", route, {"robot": robot, "sensor": sensor}))
+
+        head = select("head_camera")["value"]
+        first = frames[-1]
+        assert head["url"] != world["url"] and head["aspect"] == 4 / 3
+        assert first[:2] == (mujoco.mjtCamera.mjCAMERA_FIXED, host.sim.model.camera(
+            host.sim.robot_camera_name(robot, "head_camera")).id)
+        assert select("wide_camera")["value"]["url"] == head["url"]
+        second = frames[-1]
+        assert second[:2] == (mujoco.mjtCamera.mjCAMERA_FIXED, host.sim.model.camera(
+            host.sim.robot_camera_name(robot, "wide_camera")).id)
+        assert second[2] > first[2]
+        assert select("missing_camera")["error"].status == 404
+        assert _pump_while(host, lambda: call("POST", f"{wca}/console/studio", {}))["value"] == world
+        assert frames[-1] == world_frame
+        assert _pump_while(host, lambda: call("POST", f"{wca}/wca/episode",
+                                            {"action": "reset"})) == {"value": {"reset": True}}
+        assert select("wide_camera")["value"] == head
+        assert frames[-1][:2] == second[:2] and frames[-1][2] > second[2]
+        with pytest.raises(HttpError) as rejected:
+            call("POST", f"{host.robot_servers[robot].url}/console/camera/studio",
+                 {"robot": robot, "sensor": "head_camera"})
+        assert rejected.value.status == 404
     finally:
         host.stop()
 

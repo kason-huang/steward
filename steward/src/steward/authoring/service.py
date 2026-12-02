@@ -26,8 +26,14 @@ from steward.assets.generators import GENERATORS
 from steward.assets.library import AssetLibrary, instantiate
 from steward.assets.preview import render_scene, render_template
 from steward.assets.validator import validate_template
+from steward.authoring.host_guests import SCENARIO as HOST_GUESTS_SCENARIO, TASK as HOST_GUESTS_TASK
+from steward.authoring.host_guests import build_host_guests, host_guests_spec
+from steward.authoring.host_guests_original import SCENARIO as HOST_GUESTS_ORIGINAL_SCENARIO
+from steward.authoring.host_guests_original import build_host_guests_original, host_guests_original_spec
 from steward.authoring.merom import build_merom_house, merom_house_spec
 from steward.authoring.robot_tests import RETIRED_ROBOT_TESTS, ROBOT_TESTS, TEST_ASSETS, RobotTest
+from steward.authoring.stock_wooden_tray import SCENARIO as STOCK_TRAY_SCENARIO, TASK as STOCK_TRAY_TASK
+from steward.authoring.stock_wooden_tray import build_stock_wooden_tray, stock_wooden_tray_spec
 from steward.embodiments import EMBODIMENTS, describe, scenario_embodiments
 from steward.math3d import pose_compose, quat_from_yaw, yaw_from_quat
 from steward.scene.extent import entity_obb
@@ -1307,6 +1313,11 @@ BUILTIN_SCENARIOS: dict[str, dict] = {
     "phase0-kitchen": {"build": build_default_kitchen, "spec": kitchen_spec, "task": KITCHEN_TASK},
     "phase0-shuttle": {"build": build_default_kitchen, "spec": shuttle_spec, "task": SHUTTLE_TASK},
     "phase0-chores": {"build": build_default_kitchen, "spec": chores_spec, "task": CHORES_TASK},
+    STOCK_TRAY_SCENARIO: {"build": build_stock_wooden_tray, "spec": stock_wooden_tray_spec,
+                          "task": STOCK_TRAY_TASK},
+    HOST_GUESTS_SCENARIO: {"build": build_host_guests, "spec": host_guests_spec, "task": HOST_GUESTS_TASK},
+    HOST_GUESTS_ORIGINAL_SCENARIO: {"build": build_host_guests_original, "spec": host_guests_original_spec,
+                                    "task": HOST_GUESTS_TASK},
     "toy-assembly": {"build": build_toy_assembly, "spec": toy_assembly_spec, "task": TOY_ASSEMBLY_TASK},
     "screw-board": {"build": build_screw_board, "spec": screw_board_spec, "task": SCREW_BOARD_TASK},
     "cobot-table": {"build": build_cobot_workstation, "spec": cobot_spec, "task": COBOT_TASK,

@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write steward/README.md
 /steward:
-  en: 239e67a64699497b
-  zh: 9052ae100953d4b7
+  en: c9d5c4f189c5f348
+  zh: 75573f6f183f5645
 /steward/quick-start:
-  en: f5b8bf6436d28706
-  zh: caf283ac0ec5e9f6
+  en: 785749ad4bb71264
+  zh: 88786e826adbfbf6
 /steward/merom-house:
   en: 8d85f7281226e4de
   zh: 8b1299987495ed88
@@ -17,6 +17,15 @@
 /steward/import-a-usd-robot:
   en: 7ab023d67030643a
   zh: 3053ede7a815340a
+/steward/agibot-g1-in-the-kitchen:
+  en: 301acb07922e688e
+  zh: fd00b782ba9e31ef
+/steward/agibot-g1-in-the-kitchen/run-the-robotagentbench-wooden-tray-task:
+  en: 7336c39d18362278
+  zh: 1129ddc55651e393
+/steward/agibot-g1-in-the-kitchen/run-the-robotagentbench-guest-visit:
+  en: 4ac0302fe494cb23
+  zh: c4daf4c75ac3e7c1
 /steward/xlerobot-in-the-kitchen:
   en: 8bf851b356675e18
   zh: 6f9249ed0d43e54f
@@ -24,8 +33,8 @@
   en: bc2196389ff43b29
   zh: 0688fb95a5f6271f
 /steward/run-with-deepseek-harness:
-  en: cfa533335b9ff6bc
-  zh: 3f7190043bcc3ee9
+  en: f7a4f50921e766e0
+  zh: 7dba57b689b6eba2
 /steward/compare-git-revisions:
   en: 15cb1df5890c470a
   zh: 15f51949eb6fa5f4

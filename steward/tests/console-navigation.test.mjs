@@ -102,7 +102,7 @@ test('the tool area groups the catalogue preview and the active session tools', 
   for (const id of groups) assert.equal(controls[id].markup, '');
 });
 
-test('the thinking panel names the S0 command and shows its encoder confirmation', () => {
+test('the thinking panel shows fetched capabilities and S0 encoder confirmation', () => {
   const controls = { thinkMeta: {}, thinkBody: {} };
   const context = vm.createContext({
     $: id => controls[id],
@@ -111,6 +111,7 @@ test('the thinking panel names the S0 command and shows its encoder confirmation
     robotId: 'robot',
     state: { thinking: { robot: { entries: [{
       id: 'entry', step: 2, text: '', conclusion: ['run_code'],
+      capabilities: ['puzzle_cat_task', 'spread_pieces_on_table'],
       s0Calls: [
         { name: 'body_set_joints', status: 'reached', arguments: { joint3: -0.12 },
           measuredJoints: { joint3: -0.12532341145091186 } },
@@ -122,6 +123,8 @@ test('the thinking panel names the S0 command and shows its encoder confirmation
   const thinking = html.slice(html.indexOf('const thinkingExpanded'), html.indexOf("$('thinkBody').addEventListener"));
   vm.runInContext(`${esc}\n${thinking}\nrenderThinking()`, context);
   assert.match(controls.thinkBody.markup, /后续调用：run_code/);
+  assert.match(controls.thinkBody.markup,
+    /已读取 Capability：<code>puzzle_cat_task<\/code>、<code>spread_pieces_on_table<\/code>/);
   assert.match(controls.thinkBody.markup, /S0 调用 <code>body_set_joints<\/code> · 已到达/);
   assert.match(controls.thinkBody.markup, /目标 \{&quot;joint3&quot;:-0\.12\} · 编码器 \{&quot;joint3&quot;:-0\.12532341145091186\}/);
   assert.match(controls.thinkBody.markup, /body_set_gripper<\/code> · 失败 · 目标 \{&quot;action&quot;:&quot;&lt;invalid&gt;&quot;\}/);

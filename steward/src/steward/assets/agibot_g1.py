@@ -1,0 +1,151 @@
+"""Prepared native MJCF and scene metadata for the AgiBot G1 kitchen body."""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+from zipfile import BadZipFile
+
+import mujoco
+import numpy as np
+
+from steward.assets.generators import TEMPLATE_ID
+from steward.math3d import matrix_from_quat, pose_compose, quat_from_axis_angle, quat_from_matrix
+from steward.scene.schema import Entity, Joint, Link, RigidTree, exact, pose, primitive
+
+BODY_ID = "agibot-g1"
+MODEL_FILE = "steward-agibot-g1.xml"
+ARCHIVE_ENV = "STEWARD_AGIBOT_G1_MJCF"
+_WHEEL_MODELS = Path(__file__).resolve().with_name(BODY_ID)
+_CHECKOUT_MODELS = Path(__file__).resolve().parents[3] / "assets" / BODY_ID
+_DEFAULT_ARCHIVE = (_WHEEL_MODELS if _WHEEL_MODELS.is_dir() else _CHECKOUT_MODELS) / "g1.zip"
+NATIVE_ROOT = "/G01/base_link"
+ROOT_JOINTS = ("base_x", "base_y", "base_yaw")
+ROOT_CONTROLS = ("root_x", "root_y", "root_yaw")
+TIMESTEP = 0.0005
+BASE_CLEARANCE = 0.003  # The base mesh extends 1.4 mm below its floor-level origin.
+LIFT = "idx01_body_joint1"
+ARM_JOINTS = tuple(f"idx{20 + i}_arm_l_joint{i}" for i in range(1, 8))
+JAW = "idx41_gripper_l_outer_joint1"
+GRIPPER = "steward_left_tcp"
+FINGERS = ("gripper_l_inner_link4", "gripper_l_outer_link4")
+CAMERA = "head_camera"
+GRIPPER_OPEN = 0.785398
+GRIPPER_CLOSED = -0.10  # Limited closing preload against the native joint stop.
+# The right arm and head use recorded source pose 042. The left arm starts above the worktop.
+HOME = {
+    LIFT: 0.55, "idx02_body_joint2": 0.2618,
+    "idx11_head_joint1": 0.0, "idx12_head_joint2": 0.436329,
+    **dict(zip(ARM_JOINTS, (-1.30290, 0.96685, 0.84515, -1.79654, 1.94022, 2.02802, -0.94568), strict=True)),
+    **{f"idx{60 + i}_arm_r_joint{i}": q for i, q in enumerate(
+        (1.073699, -0.611476, -0.280692, 1.285297, -0.730429, -1.481055, 0.187509), 1)},
+    JAW: GRIPPER_OPEN, "idx31_gripper_l_inner_joint1": -GRIPPER_OPEN,
+    "idx81_gripper_r_outer_joint1": GRIPPER_OPEN, "idx71_gripper_r_inner_joint1": -GRIPPER_OPEN,
+}
+
+
+def camera_sensor() -> dict:
+    """Describe the downward RGB-D survey camera in base coordinates."""
+    return {"id": CAMERA, "kind": "rgbd", "mount": pose([0.43, 0, 1.78], quat_from_axis_angle([0, 1, 0], 0.57)),
+            "intrinsics": {"width": 960, "height": 720, "fovy": 65.0}}
+
+
+def _path() -> Path:
+    path = Path(os.environ.get(ARCHIVE_ENV, str(_DEFAULT_ARCHIVE))).expanduser().resolve()
+    if not path.is_file():
+        raise ValueError(f"G1 MJCF archive does not exist: {path}. Restore the bundled model or set {ARCHIVE_ENV}.")
+    return path
+
+
+@lru_cache(maxsize=2)
+def _load(path: Path, revision: int) -> tuple[bytes, mujoco.MjModel]:
+    try:
+        spec = mujoco.MjSpec.from_zip(str(path))
+        sensor = camera_sensor()
+        mount = sensor["mount"]
+        axes = matrix_from_quat(mount["q"]) @ np.array([[0, 0, -1], [-1, 0, 0], [0, 1, 0]])
+        camera = spec.camera(CAMERA) or spec.body(NATIVE_ROOT).add_camera(name=CAMERA)
+        camera.pos, camera.quat, camera.fovy = mount["p"], quat_from_matrix(axes), sensor["intrinsics"]["fovy"]
+        # TCP at the calibrated native pad contact height.
+        spec.body(GRIPPER).pos = [0.020, 0, 0.025]
+        for body in spec.bodies:
+            if body.name.startswith("/G01/") and not body.name.startswith("/G01/gripper_"):
+                body.gravcomp = 0.8
+        model = spec.compile()
+        model.body(NATIVE_ROOT)
+        model.body(GRIPPER)
+        model.camera(CAMERA)
+        for name in FINGERS:
+            model.body(f"/G01/{name}")
+        for name in (*ROOT_JOINTS, *ARM_JOINTS, LIFT, JAW):
+            model.joint(name if name in ROOT_JOINTS else f"/G01/joints/{name}")
+        for name in (*ROOT_CONTROLS, *(joint for joint in HOME if "inner_joint" not in joint)):
+            model.actuator(name)
+        if sum(model.eq_type == mujoco.mjtEq.mjEQ_CONNECT) != 4:
+            raise ValueError("expected four gripper connect constraints")
+        return spec.to_xml().encode(), model
+    except (OSError, ValueError, KeyError, BadZipFile) as exc:
+        raise ValueError(f"Cannot load G1 MJCF archive {path}: {exc}") from exc
+
+
+def native_model() -> tuple[bytes, mujoco.MjModel]:
+    """Read the local attachable XML and its compiled model."""
+    path = _path()
+    return _load(path, path.stat().st_mtime_ns)
+
+
+def native_body_name(link: str) -> str:
+    """Map a Steward link to its unprefixed native name."""
+    return link if link == GRIPPER else f"/G01/{'base_link' if link == 'base' else link}"
+
+
+def native_joint_name(joint: str) -> str:
+    """Map a native scalar joint ID to the name used in MJCF."""
+    return f"/G01/joints/{joint}"
+
+
+def g1_entity() -> Entity:
+    """Describe the attached links and joints used by the world and Ego runtime."""
+    _, model = native_model()
+    names = ["world", "base", *(model.body(i).name.rsplit("/", 1)[-1] for i in range(2, model.nbody))]
+    links, joints = [], []
+    for body, name in enumerate(names[1:], 1):
+        collision = [
+            primitive("box", 2 * model.geom_aabb[g, 3:],
+                      pose_compose(pose(model.geom_pos[g], model.geom_quat[g]), pose(model.geom_aabb[g, :3])))
+            for g in range(model.body_geomadr[body], model.body_geomadr[body] + model.body_geomnum[body])
+            if model.geom_contype[g] or model.geom_conaffinity[g]
+        ]
+        link = Link(name, name, geometry={"collision": collision})
+        links.append(link)
+        if name == "base":
+            # The planner reads a base-centred footprint from the first collision primitive.
+            corners = []
+            for geom in collision:
+                center = np.asarray(geom["pose"]["p"])
+                radii = np.abs(matrix_from_quat(geom["pose"]["q"])) @ (np.asarray(geom["size"]) / 2)
+                corners.append((center - radii, center + radii))
+            low, high = np.min([a for a, _ in corners], axis=0), np.max([b for _, b in corners], axis=0)
+            width, depth = 2 * np.maximum(abs(low[:2]), abs(high[:2]))
+            link.geometry["collision"] = [primitive("box", [width, depth, high[2] - low[2]],
+                                                     pose([0, 0, (low[2] + high[2]) / 2]))]
+            link.sensors = [camera_sensor()]
+            continue
+        if name == GRIPPER:
+            link.affordances = [exact("grasp-point"), exact({"finger-targets": {JAW: [GRIPPER_CLOSED, GRIPPER_OPEN]}})]
+        parent = names[model.body_parentid[body]]
+        origin = exact(pose(model.body_pos[body], model.body_quat[body]))
+        if not model.body_jntnum[body]:
+            joints.append(Joint(f"{name}-mount", parent, name, exact("fixed"), origin, exact([]), exact([])))
+            continue
+        joint = model.joint(model.body_jntadr[body])
+        short = joint.name.rsplit("/", 1)[-1]
+        kind = "prismatic" if model.jnt_type[joint.id] == mujoco.mjtJoint.mjJNT_SLIDE else "revolute"
+        joints.append(Joint(short, parent, name, exact(kind), origin, exact([HOME.get(short, 0.0)]),
+                            exact([0.0]), anchor=exact(joint.pos.tolist()), axis=exact(joint.axis.tolist()),
+                            limits=exact(dict(zip(("lo", "hi"), joint.range.tolist(), strict=True))),
+                            actuator={"kind": "position"} if short in HOME and "inner_joint" not in short else None))
+    return Entity(TEMPLATE_ID, "robot", exact(BODY_ID), exact(pose()),
+                  body=RigidTree(exact("planar"), links, joints), asset={"id": BODY_ID},
+                  state_vars={"gripper": exact("open")})

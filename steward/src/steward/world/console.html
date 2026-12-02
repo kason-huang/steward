@@ -35,6 +35,11 @@
   .viewport.dragging { cursor: grabbing; }
   .viewport:focus-visible { outline: 2px solid var(--gt); outline-offset: 2px; }
   .viewport img, .viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #vpStudio iframe, #vpRobotStudio iframe { width: 100%; height: 100%; border: 0; display: block; }
+  #vpRobotStudio { cursor: default; }
+  /* Give the Studio 4.0.1 footer its own space below the clipped camera viewport. */
+  #vpRobotStudio iframe { height: calc(100% + 32px); pointer-events: none; }
+  #worldViewMode { margin-left: auto; }
   .viewport img:not([src]) { visibility: hidden; }
   .viewport .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
   .hint { position: absolute; right: 10px; bottom: 8px; max-width: calc(100% - 20px); padding: 3px 6px;
@@ -232,12 +237,21 @@
     <div class="panes">
       <div>
         <div class="pane-title"><span class="dot" style="background:var(--gt)"></span>World State
-          <span class="sub">世界真实状态（WSim 渲染）</span></div>
+          <span class="sub" id="worldViewSource">世界真实状态（WSim 渲染）</span>
+          <select id="worldViewMode" aria-label="World State 视图">
+            <option value="image">图像</option>
+            <option value="studio">Studio 3D</option>
+          </select>
+        </div>
         <div class="pane-stats" id="fpsWorld" aria-live="polite"></div>
+        <div class="pane-stats" id="studioError" role="status" hidden></div>
         <div class="viewport" id="vpWorld" tabindex="0" role="region" aria-label="世界预览，WASD 移动视角" aria-describedby="worldViewHint">
           <img id="imgWorld" alt="World State">
           <canvas id="ovWorld" width="1024" height="768"></canvas>
           <div class="hint" id="worldViewHint">点击后 WASD 移动 · Shift 加速 · 拖动原地转头 · 滚轮缩放</div>
+        </div>
+        <div class="viewport" id="vpStudio" hidden>
+          <iframe id="studioFrame" title="MuJoCo Studio · World State" allow="cross-origin-isolated" credentialless></iframe>
         </div>
       </div>
       <div>
@@ -351,7 +365,18 @@
   </details>
   <div class="grid3">
     <section class="card">
-      <h2 id="robotCamLabel">机器人相机</h2>
+      <h2><span id="robotCamLabel">机器人相机</span><span class="spacer"></span>
+        <select id="robotCameraMode" aria-label="机器人相机视图">
+          <option value="image">图像</option>
+          <option value="studio">Studio 3D</option>
+        </select>
+      </h2>
+      <select id="robotStudioSensor" aria-label="选择 Studio 3D 相机" hidden></select>
+      <p class="caption" id="robotStudioError" role="status" hidden></p>
+      <div class="viewport" id="vpRobotStudio" hidden>
+        <iframe id="robotStudioFrame" title="MuJoCo Studio · 机器人相机" tabindex="-1"
+          allow="cross-origin-isolated" credentialless></iframe>
+      </div>
       <div id="robotCamList">
         <div class="cam" data-sensor="head_camera"><p class="caption" id="camCaption-head_camera">头部相机 · 顶部/前方主视角（垂直视野 60°，俯 30°）</p>
           <img id="camRobot-head_camera" alt="头部相机"></div>
@@ -438,6 +463,41 @@ const panes = {
   world: { img: 'imgWorld', overlay: 'ovWorld', label: 'fpsWorld', rendered: null, busy: false, shown: null, index: null },
   ego: { img: 'imgEgo', overlay: 'ovEgo', label: 'fpsEgo', rendered: null, busy: false, shown: null, index: null },
 };
+
+let studioActive = false, studioRequest = 0;
+async function setWorldViewMode() {
+  const mode = $('worldViewMode');
+  const request = ++studioRequest;
+  const error = $('studioError');
+  error.hidden = true;
+  if (mode.value === 'image') {
+    studioActive = false;
+    $('studioFrame').removeAttribute('src');
+    $('vpStudio').hidden = true;
+    $('vpWorld').hidden = false;
+    $('worldViewSource').textContent = '世界真实状态（WSim 渲染）';
+    return;
+  }
+  try {
+    if (!window.crossOriginIsolated || !('credentialless' in $('studioFrame'))) {
+      throw new Error('请通过本机 Chrome 或 Edge 打开 Console');
+    }
+    const { url } = await api('POST', '/console/studio', {});
+    if (request !== studioRequest) return;
+    stopNavigation();
+    studioActive = true;
+    $('vpWorld').hidden = true;
+    $('vpStudio').hidden = false;
+    $('studioFrame').src = url;
+    $('worldViewSource').textContent = '实时仿真 · 独立视角';
+    $('fpsWorld').textContent = '';
+  } catch (e) {
+    if (request !== studioRequest) return;
+    mode.value = 'image';
+    error.textContent = `Studio 3D 无法启动：${e.message || e}`;
+    error.hidden = false;
+  }
+}
 
 // -------------------------------------------------------------- frame rate
 const FPS_KEY = 'steward.console.fps';
@@ -652,13 +712,14 @@ function cameraQuery(cam) {
 }
 async function pullFrame(name) {
   const pane = panes[name], img = $(pane.img);
-  if (!view || pane.busy) return;
+  if (!view || pane.busy || (name === 'world' && studioActive)) return;
   if (name === 'ego' && !robotId) return;
   pane.busy = true;
   try {
     const after = pane.index == null ? '' : `&after=${pane.index}`;
     const robot = name === 'ego' ? `&robot=${encodeURIComponent(robotId)}` : '';
     const res = await fetch(`/console/frame?view=${name}${robot}${after}`, { cache: 'no-store' });
+    if (name === 'world' && studioActive) return;
     if (res.status === 204) return;
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -813,6 +874,8 @@ function renderThinking() {
     const detail = thinkingExpanded.get(e.id);
     const full = detail && detail.text !== null;
     const conclusion = e.conclusion?.length ? `<div>后续调用：${e.conclusion.map(esc).join('、')}</div>` : '';
+    const capabilities = e.capabilities?.length
+      ? `<div>已读取 Capability：${e.capabilities.map(name => `<code>${esc(name)}</code>`).join('、')}</div>` : '';
     const s0 = (e.s0Calls || []).map(thinkingS0Call).join('');
     return `<section class="thinking-entry${e.active ? ' active' : ''}" aria-label="第 ${esc(e.step)} 步思考">`
     + `<div class="thinking-head"><span class="thinking-step">第 ${esc(e.step)} 步</span>`
@@ -823,7 +886,7 @@ function renderThinking() {
       + (detail?.loading ? '<span>正在读取全文…</span>' : '')
       + (detail?.error ? `<span class="thinking-error" role="alert">读取全文失败，请重试</span><button type="button" data-thinking-retry="${esc(e.id)}">重试</button>` : '')
       + '</div>' : '')
-    + (conclusion || s0 ? `<div class="thinking-conclusion">${conclusion}${s0}</div>` : '')
+    + (conclusion || capabilities || s0 ? `<div class="thinking-conclusion">${conclusion}${capabilities}${s0}</div>` : '')
     + `</section>`;
   }).join('') || '尚无思考记录');
 }
@@ -1627,12 +1690,78 @@ const cameraCaption = Object.fromEntries(
   ROBOT_CAMERA_ORDER.map(c => [c, $('camCaption-' + c) ? $('camCaption-' + c).textContent : c]));
 function activeRobotCameras() {
   const listed = state && state.robots && state.robots[robotId] && state.robots[robotId].cameras;
-  if (Array.isArray(listed) && listed.length) {
+  if (Array.isArray(listed)) {
     return ROBOT_CAMERA_ORDER.filter(id => listed.includes(id))
       .concat(listed.filter(id => !ROBOT_CAMERA_ORDER.includes(id)));
   }
   return ['head_camera', 'wide_camera'];
 }
+const robotCameraMode = $('robotCameraMode');
+const robotStudioSensor = $('robotStudioSensor');
+const robotStudioFrame = $('robotStudioFrame');
+let robotStudioKey = null, robotStudioPending = false;
+
+function showRobotCameraImage() {
+  robotStudioKey = null;
+  robotStudioFrame.removeAttribute('src');
+  $('vpRobotStudio').hidden = true;
+  robotStudioSensor.hidden = true;
+  $('robotCamList').hidden = false;
+}
+
+async function syncRobotStudio(sensors) {
+  const previous = robotStudioSensor.value;
+  if (Array.from(robotStudioSensor.options, option => option.value).join() !== sensors.join()) {
+    robotStudioSensor.replaceChildren(...sensors.map(id =>
+      new Option((cameraCaption[id] || id).split(' · ')[0], id)));
+    if (sensors.includes(previous)) robotStudioSensor.value = previous;
+  }
+  if (robotCameraMode.value === 'image') return;
+  const error = $('robotStudioError');
+  if (!robotId || !sensors.length) {
+    robotCameraMode.value = 'image';
+    showRobotCameraImage();
+    error.textContent = '当前场景没有可用的机器人相机';
+    error.hidden = false;
+    return;
+  }
+  robotStudioSensor.hidden = sensors.length < 2;
+  const robot = robotId, sensor = robotStudioSensor.value;
+  const key = JSON.stringify([robot, sensor]);
+  if (robotStudioKey === key || robotStudioPending) return;
+  const current = () => robotCameraMode.value === 'studio'
+    && robotId === robot && robotStudioSensor.value === sensor;
+  error.hidden = true;
+  robotStudioPending = true;
+  try {
+    if (!window.crossOriginIsolated || !('credentialless' in robotStudioFrame)) {
+      throw new Error('请通过本机 Chrome 或 Edge 打开 Console');
+    }
+    const { url, aspect } = await api('POST', '/console/camera/studio', { robot, sensor });
+    if (!current()) return;
+    if (robotStudioFrame.getAttribute('src') !== url) robotStudioFrame.src = url;
+    $('vpRobotStudio').style.aspectRatio = String(aspect);
+    $('vpRobotStudio').hidden = false;
+    $('robotCamList').hidden = true;
+    robotStudioKey = key;
+    setText($('robotCamLabel'), `机器人相机 · ${(cameraCaption[sensor] || sensor).split(' · ')[0]}`);
+  } catch (e) {
+    if (!current()) return;
+    robotCameraMode.value = 'image';
+    showRobotCameraImage();
+    error.textContent = `相机 Studio 3D 无法启动：${e.message || e}`;
+    error.hidden = false;
+  } finally {
+    robotStudioPending = false;
+  }
+}
+robotCameraMode.onchange = () => {
+  $('robotStudioError').hidden = true;
+  if (robotCameraMode.value === 'image') showRobotCameraImage();
+  refreshRobotCamera();
+};
+robotStudioSensor.onchange = () => refreshRobotCamera();
+
 function syncRobotCameraPanes(sensors) {
   const want = new Set(sensors);
   document.querySelectorAll('#robotCamList .cam[data-sensor]').forEach(el => {
@@ -1670,11 +1799,14 @@ async function refreshCameraImage(sensor) {
   setText(caption, cameraCaption[sensor] || sensor);
 }
 async function refreshRobotCamera() {
-  if (!robotId) return;
-  const sensors = activeRobotCameras();
+  const sensors = robotId ? activeRobotCameras() : [];
+  await syncRobotStudio(sensors);
+  if (!robotId || robotStudioKey !== null) return;
   syncRobotCameraPanes(sensors);
   await Promise.all(sensors.map(refreshCameraImage));
-  setText($('robotCamLabel'), `机器人相机 · ${robotId} · ${cameraMeter().toFixed(1)} fps`);
+  if (robotStudioKey === null) {
+    setText($('robotCamLabel'), `机器人相机 · ${robotId} · ${cameraMeter().toFixed(1)} fps`);
+  }
 }
 
 const samShown = {};
@@ -1864,6 +1996,7 @@ $('speed').onchange = async () => { try { await api('POST', '/wca/clock', { acti
 for (const id of ['showGtLabels', 'showEgoLabels', 'showSigma', 'showError']) $(id).onchange = drawOverlays;
 
 $('fps').value = String(fps);
+$('worldViewMode').onchange = setWorldViewMode;
 $('showLocalization').onclick = () => showLocalization($('localizationPanel').hidden);
 $('localizationLayer').onchange = drawLocalization;
 $('egoInspectorObject').onchange = () => renderEgoInspector(state?.robots?.[robotId]?.ego);
@@ -1873,7 +2006,13 @@ $('fps').onchange = () => {
   panes.world.index = panes.ego.index = null;  // tick numbers restart at a new rate
   postView();
 };
-refresh().then(loadScenarios);
+refresh().then(() => {
+  loadScenarios();
+  if (studioRequest === 0 && new URLSearchParams(location.search).get('world') === 'studio') {
+    $('worldViewMode').value = 'studio';
+    setWorldViewMode();
+  }
+});
 paced(refresh, () => Math.min(fps, 5));
 paced(refreshLocalization, () => 5);
 ticked(() => pullFrame('world'));

@@ -47,6 +47,7 @@ _JOINT_KIND = {"revolute": "hinge", "prismatic": "slide", "ball": "ball"}
 _DEFAULT_AXIS = {"revolute": [0.0, 0.0, 1.0], "prismatic": [1.0, 0.0, 0.0]}
 _PIPER = "phyagent-piper"
 _XLEROBOT = "xlerobot"
+_AGIBOT_G1 = "agibot-g1"
 
 
 @dataclass
@@ -65,6 +66,8 @@ class EntityNames:
     actuator_joints: dict[str, str] = field(default_factory=dict)
     cameras: dict[str, str] = field(default_factory=dict)
     collision_geoms: list[str] = field(default_factory=list)
+    collision_extent_bodies: set[str] = field(default_factory=set)
+    """Bodies whose imported render meshes have separate contact geometry for spatial bounds."""
 
 
 @dataclass
@@ -192,6 +195,14 @@ def build_mjcf(
                 textures.files[MODEL_FILE] = native_model_xml()
                 ET.SubElement(textures.element, "model", name=_XLEROBOT, file=MODEL_FILE)
             names[ent.id] = _attach_native_xlerobot(world, ent, initial)
+        elif ent.role == "robot" and ent.category.value == _AGIBOT_G1:
+            from steward.assets.agibot_g1 import MODEL_FILE, native_model
+
+            if MODEL_FILE not in textures.files:
+                textures.files[MODEL_FILE] = native_model()[0]
+                ET.SubElement(textures.element, "model", name=_AGIBOT_G1, file=MODEL_FILE)
+                option.attrib.update(cone="elliptic", impratio="10", noslip_iterations="8")
+            names[ent.id] = _attach_native_g1(world, ent, initial)
         else:
             names[ent.id] = _emit_entity(world, actuators, ent, initial, textures, appearance)
         for coupling in ent.body.couplings:
@@ -286,6 +297,39 @@ def _attach_native_xlerobot(world: ET.Element, ent: Entity, initial: dict) -> En
     return names
 
 
+def _attach_native_g1(world: ET.Element, ent: Entity, initial: dict) -> EntityNames:
+    from steward.assets.agibot_g1 import (
+        BASE_CLEARANCE, NATIVE_ROOT, ROOT_CONTROLS, ROOT_JOINTS, native_body_name, native_joint_name,
+    )
+
+    if ent.rigid.root.value != "planar":
+        raise ValueError("AgiBot G1 requires a planar base")
+    at = ent.pose.value
+    prefix = f"{ent.id}/"
+    mount = ET.SubElement(world, "body", name=f"{ent.id}::mount", pos=_fmt([0, 0, at["p"][2] + BASE_CLEARANCE]))
+    ET.SubElement(mount, "attach", model=_AGIBOT_G1, body=NATIVE_ROOT, prefix=prefix)
+    names = EntityNames(root_body=prefix + NATIVE_ROOT, bodies={
+        link.id: prefix + native_body_name(link.id) for link in ent.rigid.links
+    })
+    for joint, actuator, value in zip(ROOT_JOINTS, ROOT_CONTROLS,
+                                      (*at["p"][:2], yaw_from_quat(at["q"])), strict=True):
+        names.root_joints.append(prefix + joint)
+        names.actuators[actuator] = prefix + actuator
+        names.actuator_joints[actuator] = prefix + joint
+        initial[prefix + joint] = [value]
+    for joint in ent.rigid.joints:
+        if joint.type.value == "fixed":
+            continue
+        native = prefix + native_joint_name(joint.id)
+        names.joints[joint.id] = native
+        initial[native] = joint.q.value
+        if joint.actuator:
+            names.actuators[joint.id] = prefix + joint.id
+            names.actuator_joints[joint.id] = native
+    names.cameras = {sensor["id"]: prefix + sensor["id"] for link in ent.rigid.links for sensor in link.sensors}
+    return names
+
+
 @dataclass
 class _Textures:
     """Cube textures for boxes with a top-face image: the image on +z, a plain colour elsewhere.
@@ -296,26 +340,48 @@ class _Textures:
     materials: dict[tuple, str] = field(default_factory=dict)
     meshes: dict[tuple, str] = field(default_factory=dict)
 
-    def mesh(self, ref: str, scale: list[float] | None = None) -> str:
+    mesh_materials: dict[str, str] = field(default_factory=dict)
+
+    def mesh_material(self, ref: str) -> str:
+        """Use the imported mesh's UV coordinates and authored diffuse image."""
+        if ref in self.mesh_materials:
+            return self.mesh_materials[ref]
+        data = Path(ref).read_bytes()
+        digest = hashlib.sha256(data).hexdigest()[:20]
+        name = f"image-{digest}"
+        filename = f"{name}.png"
+        if filename not in self.files:
+            self.files[filename] = data
+            ET.SubElement(self.element, "texture", name=name, type="2d", file=filename)
+            ET.SubElement(self.element, "material", name=name, texture=name, texrepeat="1 1",
+                          texuniform="false", specular="0.06", shininess="0.15")
+        self.mesh_materials[ref] = name
+        return name
+
+    def mesh(self, ref: str, scale: list[float] | None = None, *, surface: bool = False) -> str:
         """Load a local mesh once per compilation, retaining its bytes in the build.
 
         ``scale`` is the MuJoCo mesh asset scale (applied when the mesh is loaded). The cache
         key includes scale so the same file can appear at two sizes in one model. Unscaled
         meshes keep a content-only digest so existing names stay stable.
         """
-        key = (ref, None if scale is None else tuple(float(s) for s in scale))
+        key = (ref, None if scale is None else tuple(float(s) for s in scale), surface)
         if key not in self.meshes:
             path = Path(ref)
             content = path.read_bytes()
             digest = hashlib.sha256(content).hexdigest() if scale is None else hashlib.sha256(
                 content + repr(key[1]).encode()).hexdigest()
             name = "mesh-" + digest + "-" + path.suffix.lstrip(".")
+            if surface:
+                name += "-surface"
             filename = name + path.suffix
             if filename not in self.files:
                 self.files[filename] = content
                 attrs = {"name": name, "file": filename}
                 if scale is not None:
                     attrs["scale"] = _fmt(scale)
+                if surface:
+                    attrs["inertia"] = "shell"
                 ET.SubElement(self.element, "mesh", **attrs)
             self.meshes[key] = name
         return self.meshes[key]
@@ -539,6 +605,8 @@ def _emit_link(body: ET.Element, ent: Entity, link_id: str, names: EntityNames, 
     body_name = body.get("name")
     # Textured mode draws open meshes but keeps the fitted primitives for contact. A scanned
     # distance field made the kitchen tens of times slower.
+    if collision and any(geom.get("surfaceMesh") for geom in visual):
+        names.collision_extent_bodies.add(body_name)
     for k, g in enumerate(collision):
         attrs = _geom_attrs(g, textures, appearance)
         attrs["name"] = f"{body_name}::c{k}"
@@ -624,10 +692,12 @@ if _assembly_enabled():
 def _geom_attrs(g: dict, textures: _Textures, appearance: str) -> dict:
     if g["kind"] == "mesh":
         at = g.get("pose") or {"p": [0, 0, 0], "q": [1, 0, 0, 0]}
-        attrs = {"type": "mesh", "mesh": textures.mesh(g["ref"], g.get("scale")),
+        attrs = {"type": "mesh", "mesh": textures.mesh(g["ref"], g.get("scale"), surface=g.get("surfaceMesh", False)),
                  "pos": _fmt(at["p"]), "quat": _fmt(at["q"])}
         if g.get("textureFile"):
             attrs["material"] = textures.texture_2d(g["textureFile"])
+        elif g.get("textureRef"):
+            attrs["material"] = textures.mesh_material(g["textureRef"])
         if "rgba" in g:
             attrs["rgba"] = _fmt(g["rgba"])
         elif "material" not in attrs:

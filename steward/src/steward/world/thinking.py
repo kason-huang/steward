@@ -1,5 +1,5 @@
-"""The robot agent's live thinking and S0 commands from the latest DSH session under its
-Harness home, read from the newest ``session.v4.jsonl.zstd`` file.
+"""The robot agent's live thinking, S0 commands and capability fetches from the latest
+DSH session under its Harness home, read from the newest ``session.v4.jsonl.zstd`` file.
 
 Reads are cached per file: a session file that did not change (same modification time and size)
 is not decoded again, and each robot's read is limited to ``_TIME_BUDGET_S`` so a growing session
@@ -105,14 +105,15 @@ def _reasoning(row: dict) -> str:
     return "".join(p["text"] for p in row["data"]["message"]["content"] if p["type"] == "reasoning").strip()
 
 
-def _s0_dispatches(rows: list[dict]) -> dict[str, dict[str, dict]]:
-    """Index recorded S0 dispatches by root tool call, retaining one row per invocation."""
+def _thinking_dispatches(rows: list[dict]) -> dict[str, dict[str, dict]]:
+    """Index relevant nested dispatches by root tool call, retaining one row per invocation."""
     calls: dict[str, dict[str, dict]] = {}
     for row in rows:
         if row.get("type") not in ("tool/ptc-dispatch-start", "tool/ptc-dispatch"):
             continue
         data = row["data"]
-        if data.get("name") in _S0_COMMANDS:
+        name = data.get("name")
+        if name in _S0_COMMANDS or name == "capability_get":
             calls.setdefault(data["rootCallId"], {})[data["subCallId"]] = data
     return calls
 
@@ -138,14 +139,15 @@ def _s0_call(data: dict) -> dict:
 
 
 def _thinking_of(rows: list[dict], limit: int, path: str) -> list[dict]:
-    """Preview steps with reasoning or nested S0 commands, oldest first.
+    """Preview steps with reasoning, nested S0 commands or successful capability fetches, oldest first.
 
-    Include the step number, recency, top-level tool names and recorded S0 calls. Reasoning
-    previews carry an opaque full-text id, original character count and truncation flag.
+    Include the step number, recency, top-level tool names, recorded S0 calls and names of
+    fetched capabilities. Reasoning previews carry an opaque full-text id, original character
+    count and truncation flag.
     """
     starts = [r for r in rows if r.get("type") == "step/start"]
     last_start = starts[-1]["time"] if starts else 0
-    s0_dispatches = _s0_dispatches(rows)
+    dispatches_by_root = _thinking_dispatches(rows)
     out = []
     for index, row in enumerate(rows):
         if row.get("type") != "assistant/message":
@@ -153,21 +155,31 @@ def _thinking_of(rows: list[dict], limit: int, path: str) -> list[dict]:
         reasoning = _reasoning(row)
         message = row["data"]["message"]
         tools = [p for p in message["content"] if p["type"] == "tool-call"]
-        s0 = [dispatch for tool in tools for dispatch in s0_dispatches.get(tool.get("id"), {}).values()]
-        if not (reasoning or s0):
+        dispatches = (data for tool in tools for data in dispatches_by_root.get(tool.get("id"), {}).values())
+        s0 = []
+        capabilities: dict[str, None] = {}
+        for data in dispatches:
+            if data["name"] in _S0_COMMANDS:
+                s0.append(data)
+            elif data["name"] == "capability_get" and data.get("isError") is False:
+                arguments = data.get("arguments")
+                if isinstance(arguments, dict) and isinstance(name := arguments.get("name"), str):
+                    capabilities[name] = None
+        if not (reasoning or s0 or capabilities):
             continue
-        out.append((index, row, reasoning, tools, s0))
+        out.append((index, row, reasoning, tools, s0, capabilities))
     return [
         {"id": _entry_id(path, index), "step": row["data"]["step"], "active": row["time"] >= last_start,
          "text": reasoning[-_TEXT_LIMIT:], "truncated": len(reasoning) > _TEXT_LIMIT,
          "totalChars": len(reasoning), "conclusion": [p["name"] for p in tools],
-         **({"s0Calls": [_s0_call(data) for data in s0]} if s0 else {})}
-        for index, row, reasoning, tools, s0 in out[-limit:]
+         **({"s0Calls": [_s0_call(data) for data in s0]} if s0 else {}),
+         **({"capabilities": list(capabilities)} if capabilities else {})}
+        for index, row, reasoning, tools, s0, capabilities in out[-limit:]
     ]
 
 
 def thinking_state(robot_homes: dict[str, str], limit: int = 3, exclude: frozenset[str] = frozenset()) -> dict[str, dict]:
-    """Live thinking per robot, including the latest reasoning and recorded S0 commands.
+    """Live thinking per robot, including recorded S0 commands and fetched capabilities.
 
     :param robot_homes: robot id to its DSH home directory.
     :param limit: displayed steps per robot, newest last.

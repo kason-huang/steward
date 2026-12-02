@@ -49,6 +49,14 @@ def test_the_registry_names_a_body_from_its_scene_entity(kitchen_root, tmp_path)
     assert not shown["registered"] and "nobody" in shown["label"]
 
 
+def test_g1_start_requires_its_native_asset(kitchen_root, tmp_path, monkeypatch) -> None:
+    import pytest
+
+    monkeypatch.setenv("STEWARD_AGIBOT_G1_MJCF", str(tmp_path / "missing.zip"))
+    with pytest.raises(ValueError, match="STEWARD_AGIBOT_G1_MJCF"):
+        StewardHost(kitchen_root, scenario="phase0-kitchen", body="agibot-g1", run_dir=tmp_path)
+
+
 def test_the_catalog_offers_builtin_scenarios_of_every_body_before_they_are_built(kitchen_root) -> None:
     catalog = {c["name"]: c for c in AuthoringService(kitchen_root).scenario_catalog()}
     chores = catalog["phase0-chores"]

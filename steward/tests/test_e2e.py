@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 
 import pytest
@@ -32,6 +33,55 @@ def test_cup_to_table_end_to_end(kitchen_root, tmp_path):
         assert report["latest"]["meanPositionErrorM"] < report["first"]["meanPositionErrorM"]
         with_receipt = call("POST", f"{api.url}/ego/predict", {"skill": "place", "params": {"on": result["table"]}})
         assert not with_receipt["feasible"], "nothing is held after placing"
+    finally:
+        api.stop()
+        runtime.stop()
+        host.stop()
+
+
+@pytest.mark.skipif(not os.environ.get("STEWARD_AGIBOT_G1_MJCF"), reason="requires the local prepared G1 MJCF archive")
+def test_g1_cup_to_table_end_to_end(kitchen_root, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    import mujoco
+
+    from steward.ego.bodies import prepare_body
+
+    setup = prepare_body("agibot-g1")
+    host = StewardHost(kitchen_root, scenario="phase0-kitchen", body="agibot-g1", speed=4.0,
+                       seed=11, run_dir=tmp_path).start()
+    robot = "w:robot-1"
+    runtime = EgoRuntime(RobotLink(host.robot_servers[robot].url), setup.model, config=setup.config, arm=setup.arm)
+    runtime.start()
+    api = ego_api(runtime).start()
+    try:
+        assert host.embodiments[robot]["id"] == "agibot-g1"
+        assert sum(host.sim.model.eq_type == mujoco.mjtEq.mjEQ_CONNECT) == 4
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            mission = pool.submit(cup_to_table, api.url)
+            while not mission.done():
+                host.pump(0.02)
+            result = mission.result()
+        assert result["log"][-1]["step"] == "place"
+        state = host.sim.world_state()
+        assert any(r["type"] == "supported-by" and r["a"]["entity"] == "w:cup-1" and r["b"]["entity"] == "w:table-1"
+                   for r in state["relations"])
+        assert not call("GET", f"{host.robot_servers[robot].url}/sensors/proprioception")["gripper"]["holding"]
+        assert host.observer.report()[robot]["leaks"] == 0
+        assert all(warning.number == 0 for warning in host.sim.data.warning)
+        old_estimator = runtime.estimator
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            reload = pool.submit(call, "POST", f"{host.wca.url}/wca/episode",
+                                 {"action": "load", "scenario": "phase0-kitchen"})
+            while not reload.done():
+                host.pump(0.02)
+            assert reload.result()["scenario"] == "phase0-kitchen"
+        deadline = time.monotonic() + 10.0
+        while runtime.estimator is old_estimator and time.monotonic() < deadline:
+            host.pump(0.02)
+        assert runtime.estimator is not old_estimator
+        assert sum(host.sim.model.eq_type == mujoco.mjtEq.mjEQ_CONNECT) == 4
+        assert not call("GET", f"{host.robot_servers[robot].url}/sensors/proprioception")["gripper"]["holding"]
     finally:
         api.stop()
         runtime.stop()

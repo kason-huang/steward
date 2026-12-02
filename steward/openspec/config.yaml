@@ -1,0 +1,23 @@
+schema: spec-driven
+
+context: |
+  阅读 AGENTS.md 与 docs/project-context.md，再查看相关主规格和活动变更。
+  涉及跨模块边界时，查阅 openspec/design/architecture.md。
+  变更与验收流程见 engineering-standards/openspec-workflow.md。
+  验收命令与结果记录在变更目录的 validation.md 中。
+  正文使用中文，保留 OpenSpec 解析所需的英文标题和关键词。
+
+rules:
+  proposal:
+    - 写清问题、交付范围、非目标和受影响的能力。
+  specs:
+    - 用 ADDED、MODIFIED、REMOVED 或 RENAMED 表达行为增量。
+    - 每条 Requirement 使用 SHALL 或 MUST，并至少给出一个 WHEN/THEN Scenario。
+    - 描述可观察行为，按需覆盖失败、重试、恢复及旧数据兼容。
+  design:
+    - 记录关键取舍及其依据，标明待验证假设。
+    - 涉及持久状态时，明确幂等、并发、恢复和数据可见性。
+    - 涉及外部依赖时，记录版本、接口边界和验证方式。
+  tasks:
+    - 按依赖排序，每项写明验证命令或可观察的验收结果。
+    - 优先执行影响后续设计的实验，完成验证后勾选任务。

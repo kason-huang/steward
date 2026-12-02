@@ -12,6 +12,7 @@ The console's World State view renders on the host's own view loop thread
 (:class:`~steward.world.world_view.WorldViewRenderer`); the Ego-State view renders on the robot,
 in the Ego Runtime, and the host only relays its frames. Both follow the same view settings and
 the shared frame clock of :mod:`steward.viewloop`.
+The optional Studio viewport receives read-only WorldSim snapshots from the host.
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ import mujoco
 
 from steward.authoring.service import AuthoringError, AuthoringService
 from steward.ego.identity import EgoIdentity, EgoTarget
+from steward.authoring.host_guests import ROBOT as HOST_GUESTS_ROBOT, SCENARIO as HOST_GUESTS_SCENARIO
+from steward.authoring.host_guests_original import SCENARIO as HOST_GUESTS_ORIGINAL_SCENARIO
 from steward.embodiments import EMBODIMENTS, embodiment_catalog, scenario_embodiments, with_body
 from steward.glrender import IMAGE_FORMATS
 from steward.net import NO_CONTENT, Binary, HttpError, JsonServer, call, fetch
@@ -43,8 +46,10 @@ from steward.world.chat import ChatConfig, HarnessChat
 from steward.viewloop import ViewLoop, ViewSettings, frame_response
 from steward.world.goals import evaluate as evaluate_goal
 from steward.world.goals import score_placement
+from steward.world.host_guests import assess_host_guests
 from steward.world.sim import EditError, PerceptionConfig, WorldSim, speed_json
 from steward.world.sensor_cameras import SensorCameras
+from steward.world.studio_view import StudioWorldView
 from steward.world.thinking import session_files
 from steward.world.world_view import WorldViewRenderer
 
@@ -144,6 +149,8 @@ class StewardHost:
         self.view_settings: ViewSettings | None = None
         renderer = WorldViewRenderer(lambda: self.sim)
         self.world_view = ViewLoop("world", renderer.render, renderer.close)
+        self.studio_view = StudioWorldView()
+        self.robot_camera_studio = StudioWorldView()
         if scenario is not None:
             self.load_episode(scenario)
 
@@ -242,6 +249,19 @@ class StewardHost:
             raise HttpError(409, "no episode is loaded")
         return self.sim
 
+    def host_guests_result(self) -> dict:
+        """Return physical placement and the last terminal turn for the guest visit."""
+        sim = self._require_sim()
+        name = (self.scenario or {}).get("name")
+        if name not in (HOST_GUESTS_SCENARIO, HOST_GUESTS_ORIGINAL_SCENARIO):
+            raise HttpError(404, "the guest-visit scenario is not loaded")
+        reason = self.chat.robot_turn_termination()
+        if reason == "turn-ended" and sim.motion_status(HOST_GUESTS_ROBOT)["reason"] == "protection":
+            reason = "motion-protection"
+        result = assess_host_guests(sim, termination_reason=reason, original=name == HOST_GUESTS_ORIGINAL_SCENARIO)
+        leaks = self.observer.report().get(HOST_GUESTS_ROBOT, {}).get("leaks")
+        return {**result, "observerLeaks": leaks}
+
     def on_main(self, fn, timeout: float = 120.0):
         """Run ``fn`` on the process main thread and return its result.
 
@@ -273,6 +293,8 @@ class StewardHost:
             task.done.set()
         if self.sim is not None:
             self.sim.pump(timeout)
+            self.studio_view.update(self.sim, self.view_settings.camera if self.view_settings else None)
+            self.robot_camera_studio.update(self.sim, None)
         else:
             time.sleep(timeout)
 
@@ -395,6 +417,8 @@ class StewardHost:
             server.stop()
         self.wca.stop()
         self.world_view.stop()
+        self.studio_view.close()
+        self.robot_camera_studio.close()
         self.sensor_cameras.close()
         if self.sim is not None:
             self.sim.stop()
@@ -489,7 +513,32 @@ class StewardHost:
                           IMAGE_FORMATS[fmt])
 
         def console_page(q, b):
-            return Binary(CONSOLE_HTML.read_bytes(), "text/html; charset=utf-8")
+            return Binary(CONSOLE_HTML.read_bytes(), "text/html; charset=utf-8", {
+                "Cross-Origin-Opener-Policy": "same-origin",
+                "Cross-Origin-Embedder-Policy": "require-corp",
+            })
+
+        def studio(q, b):
+            def start():
+                camera = self.view_settings.camera if self.view_settings else None
+                return {"url": self.studio_view.start(self._require_sim(), camera)}
+            return self.on_main(start)
+
+        def camera_studio(q, b):
+            robot, sensor = b.get("robot"), b.get("sensor")
+            if not isinstance(robot, str) or not isinstance(sensor, str) or not robot or not sensor:
+                raise HttpError(400, "请选择机器人和相机")
+
+            def start():
+                sim = self._require_sim()
+                cameras = sim.robot_cameras(robot) if robot in sim.robots else []
+                camera = next((entry for entry in cameras if entry["id"] == sensor), None)
+                if camera is None:
+                    raise HttpError(404, f"当前场景没有相机 {robot}/{sensor}")
+                intrinsics = camera["intrinsics"]
+                return {"url": self.robot_camera_studio.start(sim, None, robot_camera=(robot, sensor)),
+                        "aspect": intrinsics["width"] / intrinsics["height"]}
+            return self.on_main(start)
 
         def frame(q, b):
             after = q.get("after")
@@ -507,6 +556,8 @@ class StewardHost:
             ("GET", "/"): console_page,
             ("GET", "/console"): console_page,
             ("GET", "/console/state"): guard(lambda q, b: console_state(self)),
+            ("POST", "/console/studio"): guard(studio),
+            ("POST", "/console/camera/studio"): guard(camera_studio),
             ("POST", "/console/motion/resume"): guard(lambda q, b: self.resume_protected_motion(b)),
             ("GET", "/console/thinking"): guard(lambda q, b: console_thinking_text(self, q.get("robot", ""), q.get("entry", ""))),
             ("GET", "/console/frame"): guard(frame),
@@ -518,6 +569,7 @@ class StewardHost:
                                                         **(self.sim.status() if self.sim else {"loaded": False})}),
             ("GET", "/wca/scene"): guard(lambda q, b: self._require_sim().world_state()),
             ("GET", "/wca/goal"): guard(lambda q, b: {"goal": self.goal_progress()}),
+            ("GET", "/wca/host-guests"): guard(lambda q, b: self.on_main(self.host_guests_result)),
             ("POST", "/wca/verify-placement"): guard(
                 lambda q, b: score_placement(self._require_sim().world_state(), b)),
             ("POST", "/wca/clock"): guard(clock),

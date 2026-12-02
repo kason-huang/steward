@@ -168,6 +168,10 @@ def body_arm(body: str, model: dict) -> Arm | None:
         from steward.ego.xlerobot_arm import XLeRobotArm
 
         return XLeRobotArm(model)
+    if body == "agibot-g1":
+        from steward.ego.agibot_g1_arm import AgiBotG1Arm
+
+        return AgiBotG1Arm()
     if body == "cobot-magic":
         from steward.ego.piper_arm import PiperArm, PiperArmConfig
 
@@ -239,6 +243,25 @@ def runtime_config(body: str, base: RuntimeConfig | None = None) -> RuntimeConfi
                                    compact_place_dock_margin_m=motion.dock_position_tol,
                                    place_approach_clearance=PLACE_APPROACH_CLEARANCE, place_pitch_change=0.55)
         return dataclasses.replace(cfg, motion=motion, esim=esim)
+    if body == "agibot-g1":
+        from steward.assets.agibot_g1 import CAMERA
+        from steward.ego.agibot_g1_arm import MIN_WORK_SURFACE_LIFT, STOW_LIFT, STOW_REACH
+
+        motion = dataclasses.replace(cfg.motion, stow_lift=STOW_LIFT, retract_reach=STOW_REACH,
+                                     working_lift=STOW_LIFT, working_reach=STOW_REACH,
+                                     reach_max=0.48, wrist_pitch_max=0.65, wrist_pitch_tol=0.12, tool_down_reach_mid=0.43,
+                                     linear_speed=0.26, angular_speed=0.55, gentle_speed=0.12,
+                                     gentle_turn_speed=0.20, gentle_lift_speed=0.08, joint_tol=0.045, arm_speed=0.22,
+                                     grasp_wait_s=0.85, grasp_probe_z=(0.015, 0.03, -0.015),
+                                     grasp_probe_xy=(0.02, -0.02), grasp_probe_xy_top=(0.02, -0.02, 0.04, -0.04),
+                                     release_wait_s=0.5, release_settle_s=0.8, release_joint_tol=0.045,
+                                     verify_pick_hold=True,
+                                     untilted_exit_lift=STOW_LIFT, tilted_exit_lift=STOW_LIFT,
+                                     tilted_carry_floor=STOW_LIFT)
+        esim = dataclasses.replace(cfg.esim, dock_gap=0.05, receipt_ttl=180.0,
+                                   elevated_grasp_floor=MIN_WORK_SURFACE_LIFT, tilted_carry_floor=STOW_LIFT,
+                                   place_edge_margin=0.07, place_pitch_change=0.0, gentle_carry=True)
+        return dataclasses.replace(cfg, motion=motion, esim=esim, cameras=(CAMERA,), near_camera=CAMERA)
     if body == "phyagent-piper":
         from steward.assets.piper import WORKSPACE_CAMERA
 

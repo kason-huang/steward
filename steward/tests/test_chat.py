@@ -653,12 +653,18 @@ def test_old_task_events_and_synchronous_completions_do_not_wake_a_new_turn(tmp_
         ego.stop()
 
 
-@pytest.mark.parametrize("scenario_name", ["phase0-kitchen", "phase0-chores", "test-pack-through-gate"])
+@pytest.mark.parametrize("scenario_name", ["phase0-kitchen", "phase0-chores", "test-pack-through-gate", "phase0-rab-host-guests"])
 def test_the_host_gives_the_scenario_task_to_the_robot_whenever_an_episode_loads_or_resets(
     kitchen_root, tmp_path, scenario_name,
 ):
     from concurrent.futures import ThreadPoolExecutor
+    from steward.authoring.host_guests import SCENARIO, TASK
 
+    if scenario_name == SCENARIO:
+        AuthoringService(kitchen_root).save_scenario({
+            "name": SCENARIO, "scene": "phase0-kitchen", "robots": ["w:robot-1"],
+            "phase": "phase0", "task": TASK,
+        })
     robot = _home(tmp_path, "robot-1", "ego")
     calls = []
     root = kitchen_root
@@ -706,6 +712,7 @@ def test_the_host_gives_the_scenario_task_to_the_robot_whenever_an_episode_loads
             before = [m["text"] for m in steward.chat.state()["messages"]]
             over_wca(steward, {"action": "reset"})
             after = [m["text"] for m in steward.chat.state()["messages"]]
+            assert steward.chat.robot_turn_termination() == "turn-ended"
         finally:
             steward.stop()
     finally:

@@ -576,20 +576,36 @@ def cmd_up(args) -> int:
 
 def cmd_demo(args) -> int:
     from steward.authoring.service import AuthoringService, build_default_kitchen
-    from steward.mission import MissionFailed, cup_to_table
+    from steward.authoring.host_guests import SCENARIO as HOST_GUESTS_SCENARIO
+    from steward.authoring.host_guests_original import SCENARIO as HOST_GUESTS_ORIGINAL_SCENARIO
+    from steward.authoring.stock_wooden_tray import SCENARIO as STOCK_TRAY_SCENARIO
+    from steward.mission import MissionFailed, cup_to_table, host_guests, stock_wooden_tray
+    from steward.world.host_guests import assess_host_guests
+    from steward.world.stock_wooden_tray import StockTrayAssessment
 
-    if "phase0-kitchen" not in AuthoringService(args.root).list_scenarios():
+    stock_tray = args.scenario == STOCK_TRAY_SCENARIO
+    original_guest_visit = args.scenario == HOST_GUESTS_ORIGINAL_SCENARIO
+    guest_visit = args.scenario == HOST_GUESTS_SCENARIO or original_guest_visit
+    if not (stock_tray or guest_visit) and "phase0-kitchen" not in AuthoringService(args.root).list_scenarios():
         build_default_kitchen(AuthoringService(args.root))
+    body = "agibot-g1" if stock_tray or guest_visit else "steward-bot"
+    if stock_tray or guest_visit:
+        args.body = body
     run_dir = Path(args.root) / "runs" / ("demo-" + time.strftime("%Y%m%d-%H%M%S"))
     host = _host(args, run_dir)
     runtime, api = _start_ego(host.robot_servers["w:robot-1"].url, 0, run_dir / "ego",
-                              segmenter=_segmenter(args.segmentation_config, args.root))
+                              segmenter=_segmenter(args.segmentation_config, args.root), body=body)
+    assessment = StockTrayAssessment(host.sim) if stock_tray else None
     t0 = time.monotonic()
     outcome: dict = {}
 
     def mission() -> None:
         try:
-            outcome["result"] = cup_to_table(api.url)
+            if guest_visit:
+                outcome["result"] = host_guests(api.url, original=original_guest_visit)
+            else:
+                run = stock_wooden_tray if stock_tray else cup_to_table
+                outcome["result"] = run(api.url)
         except MissionFailed as exc:
             outcome["error"] = str(exc)
 
@@ -600,17 +616,32 @@ def cmd_demo(args) -> int:
     ok_mission = "result" in outcome
     result = outcome.get("result") or {"error": outcome.get("error")}
     time.sleep(1.0 / max(args.speed, 0.1))
-    ws = host.sim.world_state()
-    on_table = any(r["type"] == "supported-by" and r["a"]["entity"] == "w:cup-1" and r["b"]["entity"] == "w:table-1"
-                   for r in ws["relations"])
+    observer = host.observer.report()
+    if guest_visit:
+        reason = "script-completed" if ok_mission else "script-failed"
+        progress = assess_host_guests(host.sim, termination_reason=reason, original=original_guest_visit)
+        leaks = observer.get("w:robot-1", {}).get("leaks")
+        goal_met = progress["success"] and leaks == 0
+        evidence = {"hostGuests": {**progress, "observerLeaks": leaks, "success": goal_met}}
+    elif assessment is None:
+        ws = host.sim.world_state()
+        goal_met = any(r["type"] == "supported-by" and r["a"]["entity"] == "w:cup-1" and r["b"]["entity"] == "w:table-1"
+                       for r in ws["relations"])
+        evidence = {"groundTruthCupOnTable": goal_met}
+    else:
+        progress = assessment.report()
+        leaks = observer.get("w:robot-1", {}).get("leaks")
+        goal_met = progress["success"] and leaks == 0
+        evidence = {"stockWoodenTray": {**progress, "observerLeaks": leaks, "success": goal_met}}
+        assessment.close()
     (run_dir / "overview-final.png").write_bytes(host.sim.render("overview", 800, 600))
     report = {
         "missionCompleted": ok_mission,
-        "groundTruthCupOnTable": on_table,
+        **evidence,
         "wallSeconds": round(time.monotonic() - t0, 1),
         "simSeconds": round(host.sim.time, 1),
         "mission": result.get("log", result),
-        "observer": host.observer.report(),
+        "observer": observer,
         "egoObjects": [(o["id"], o["category"], o["position"], o["uncertaintyM"], o["existence"])
                        for o in runtime.summary()["objects"]],
         "observerMatches": host.observer.latest.get("w:robot-1", {}).get("matches"),
@@ -621,7 +652,7 @@ def cmd_demo(args) -> int:
     runtime.stop()
     host.stop()
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    return 0 if ok_mission and on_table else 1
+    return 0 if ok_mission and goal_met else 1
 
 
 def cmd_build_cobot(args) -> int:

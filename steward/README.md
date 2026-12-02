@@ -12,6 +12,8 @@ See the [perception model skills guide](docs/novel-view-generation/README.md) fo
 
 Steward is an embodied robotics system built on DeepSeek Harness. See [steward.md](../steward.md) for the design, its “13. Implementation Progress” section for progress and launch commands, and [13.7](../steward.md#137-phase-1-感知方法与泛化) for Phase 1 RGB-D geometry, classification and generalization.
 
+For contributions, see the [project context](docs/project-context.md) for verification commands and the [engineering standards](engineering-standards/README.md) for the OpenSpec change workflow.
+
 Phase 1 retains potentially transparent objects, such as wine glasses, through missed detections. Existence starts to decrease once at least two camera positions, separated horizontally by 0.3 m by default, each repeatedly see valid background depth beyond every probe of the remembered object. The default removal threshold is eight clear observations, counted at most once per 0.5 seconds and with at most four per position. Occlusion, missing depth and views that only cover part of the probes provide no absence evidence. A new observation of the object clears accumulated evidence.
 
 Cobot object loads are tracked per physical gripper. An explicit `arm` selects the working hand without releasing the other hand; `self.holdingByGripper` reports both attachments, while `self.holding` reports the working hand. Opening one gripper releases only its load and carried contents. Drawer-handle following remains limited to one working hand; release a held handle before switching arms.
@@ -46,7 +48,7 @@ Focus either preview with a click or Tab: WASD moves the shared view horizontall
 
 The Ego State preview draws the robot and perceived objects in the same coordinate frame. A fixed arm such as PiPER uses its physical mounting pose, including the workbench height.
 
-The console's current-thinking panel labels each block with its model step, separates the text from subsequent tool calls, and highlights the latest step. The highlight identifies the latest recorded step, not whether the model is still generating. Blocks up to 2,000 characters appear unchanged; longer blocks show the last 2,000 characters with a truncation label and expand/collapse controls. Full text loads on demand from `GET /console/thinking?robot=<id>&entry=<id>`; expansion survives polling for the same entry and clears when that entry leaves the visible window. A failed load retains the preview and offers retry; episode resets exclude old sessions from full-text reads too. Each step also shows recorded S0 commands dispatched inside `run_code`, with targets, tool status, and measured joint values when the controller confirms arrival.
+The console's current-thinking panel labels each block with its model step, separates the text from subsequent tool calls, and highlights the latest step. The highlight identifies the latest recorded step, not whether the model is still generating. Blocks up to 2,000 characters appear unchanged; longer blocks show the last 2,000 characters with a truncation label and expand/collapse controls. Full text loads on demand from `GET /console/thinking?robot=<id>&entry=<id>`; expansion survives polling for the same entry and clears when that entry leaves the visible window. A failed load retains the preview and offers retry; episode resets exclude old sessions from full-text reads too. Each step lists the names successfully fetched by `capability_get` inside `run_code` once each. It also shows recorded S0 commands dispatched inside `run_code`, with targets, tool status, and measured joint values when the controller confirms arrival.
 
 The chat turn budget includes sending the prompt to the Harness process. When the operator cancels a robot turn, Steward requests a motion stop before handing back robot control.
 
@@ -163,6 +165,56 @@ For the local asset integration test, run `STEWARD_TEST_AGILEX_USD=1 steward/.ve
 
 The same asset opt-in enables [`test_agilex_physics.py`](tests/test_agilex_physics.py) for native shoulder height, raw lift travel, camera extrinsics, finger coupling, mesh-mask coverage across poses and table support after retreat from a recorded release posture, cabinet clearance and drawer travel from a recorded docking posture, and correct-object drawer grasps with small perception offsets. [`test_cobot_ego.py`](tests/test_cobot_ego.py) runs shared task assertions through each body’s formal runtime assembly; without the opt-in its real-USD parameters are skipped. [`test_body_retreat.py`](tests/test_body_retreat.py) checks surface support, drawer opening and closure, final stow and viewing position, and release guards for all three bodies. Lightweight IK comparisons use matched physical shoulder heights, while native-home checks retain the USD profile’s own initial lift.
 
+## AgiBot G1 in the kitchen
+
+Steward includes the native G1 Omnipicker MJCF archive. To generate an alternate archive, use the [RobotAgentBench asset release](https://huggingface.co/datasets/AetherLabs-AI/RobotAgentBench-assets) and keep `robot.usda` and its `configuration/` directory together. The robot resources carry CC BY-NC-SA 4.0 terms. Use a separate Python 3.12 environment with `pip install -e '.[usd]'` for conversion.
+
+```sh
+python scripts/prepare_agibot_g1.py /path/to/G1_omnipicker/robot.usda /path/to/g1.zip
+export STEWARD_AGIBOT_G1_MJCF=/path/to/g1.zip
+uv run --locked steward up --scenario phase0-kitchen --body agibot-g1
+```
+
+The [G1 profile](embodiments/agibot-g1.yaml) uses Steward's planar base, simulated head RGB-D and the native left gripper. The MJCF retains both grippers' four-bar closures. The converter restores the USD's per-face body colours and hides collision geometry in the default view. Use a fresh destination for each conversion, including when regenerating an older grey archive.
+
+### Run the RobotAgentBench wooden-tray task
+
+With the G1 archive configured, prepare `libraries/current_assets/all_assets/grapefruit_can/asset.usda` from the RobotAgentBench 0.1.7 asset release. Keep the adjacent `_shared/` dependencies in place. The can is credited to RobotAgentBench contributors / AetherLabsAI under CC BY 4.0. In the separate USD environment, import it to a new directory. The importer preserves the can geometry and diffuse colours.
+
+```sh
+python -c 'import sys; from pathlib import Path; from steward.assets.usd import import_usd; import_usd(Path(sys.argv[1]), Path(sys.argv[2]))' \
+  /path/to/grapefruit_can/asset.usda var/steward/imports/rab-stock-wooden-tray/can
+export STEWARD_RAB_GRAPEFRUIT_CAN_TEMPLATE="$PWD/var/steward/imports/rab-stock-wooden-tray/can/template.json"
+uv run --locked steward demo --scenario phase0-stock-wooden-tray --seed 11
+```
+
+The demo runs without a model key and prints the `stockWoodenTray` result. The world checks 3 seconds of continuous grip off the shelf, release inside the small tray, and support from the tray. The result includes the Observer leak count. To open the same scene in the console, use `steward up --scenario phase0-stock-wooden-tray --body agibot-g1 --no-dispatch-task`.
+
+### Run the RobotAgentBench guest visit
+
+`phase0-rab-host-guests-original` loads the bundled `host_guests_seed001` room, layout 43. It preserves the living room, kitchen, furniture and object positions, and starts G1 at the saved kitchen pose with the recorded left-arm angles. A fresh checkout or wheel installation includes the room and G1 archives. Use a fresh Steward data root when moving machines so scenario records are generated with local asset paths.
+
+```sh
+.venv/bin/steward up --scenario phase0-rab-host-guests-original --body agibot-g1 --seed 1 --no-dispatch-task --freeze-idle --world-harness '' --robot-harness ''
+```
+
+Set `STEWARD_RAB_HOST_GUESTS_ORIGINAL` to use a different converted room directory or `STEWARD_AGIBOT_G1_MJCF` to use a different G1 archive. To regenerate the room, restore the RobotAgentBench episode and run `python scripts/prepare_rab_host_guests_original.py /path/to/restored.usda /path/to/new-bundle` in the USD environment. The converter also accepts a directory with `room.usdc`, `manifest.json` and `textures/`.
+
+Run `steward demo --scenario phase0-rab-host-guests-original --seed 1` for the keyless attempt, or launch with `--dispatch-task` and the configured harnesses for a model-driven attempt. `GET /wca/host-guests` reports the physical results for the current episode.
+
+`phase0-rab-host-guests` is the compact regression fixture.
+
+Configure the G1 archive as above. Use the RobotAgentBench 0.1.7 release's `libraries/current_assets/all_assets`, with its `_shared/` dependencies. The object assets are credited to RobotAgentBench contributors / AetherLabsAI under CC BY 4.0. Run the first command in the separate USD environment and the remaining commands in Steward's normal environment. The converter also accepts `--oreo-pack /path/to/oreo_gf_pack/asset.usda` to use the release's alternate packaging mesh.
+
+```sh
+python scripts/prepare_rab_host_guests.py /path/to/all_assets var/steward/imports/rab-host-guests
+export STEWARD_RAB_HOST_GUESTS_ASSETS="$PWD/var/steward/imports/rab-host-guests"
+.venv/bin/steward demo --scenario phase0-rab-host-guests --seed 11
+.venv/bin/steward up --scenario phase0-rab-host-guests --body agibot-g1 --seed 11 --dispatch-task --freeze-idle --speed 4
+```
+
+The keyless demo prints `hostGuests`. The `up` command hands the request and household memory to the configured Ego Harness. Read physical results from `GET /wca/host-guests` on the World Control port. It reports each placement, whether the distractor remains on its shelf, and the latest robot turn's termination reason when one is available.
+
 ## XLeRobot in the kitchen
 
 From the Steward directory, launch the Phase 0 kitchen with the bundled XLeRobot model. The [MuJoCo-GS-Web source](https://github.com/Vector-Wangel/MuJoCo-GS-Web/tree/0d60421c6cd8b16525695f32d2f8c5ba1329d45d/assets/robots/xlerobot) supplies the MJCF and its STL meshes. The [upstream license](assets/xlerobot/LICENSE) lives beside the model.
@@ -208,6 +260,10 @@ From the Steward directory, launch the PiPER workstation with the bundled model 
 Set `STEWARD_PIPER_MJCF` to use a local model and keep its meshes at the paths referenced in the MJCF.
 
 ## Run with DeepSeek Harness
+
+In the local Console, use the selector beside **World State** to switch between **图像** and **Studio 3D**. Studio opens with the current view's near walls cut away and then uses its own camera. The image view provides object labels and a shared World and Ego camera. The Studio preview uses Chrome or Edge and MuJoCo Studio's Web Viewer from MuJoCo 4.0.1. To try it with the local virtual environment, run `uv pip install --python .venv/bin/python "mujoco==4.0.1"` from this directory and restart Steward.
+
+The **机器人相机** panel has its own **图像 / Studio 3D** selector. Studio shows one registered camera at a time and follows that camera as the robot moves. Switch back to **图像** to see the camera list again. The World Studio and robot camera Studio can run together.
 
 ```sh
 echo 'DEEPSEEK_API_KEY=sk-...' > .env     # 已被 Git 忽略，运行脚本自动加载

@@ -1,0 +1,14 @@
+id: agibot-g1
+source:
+  model: AgiBot G1 Omnipicker
+  revision: RobotAgentBench assets 0.1.7
+  license: CC BY-NC-SA 4.0
+  local_mjcf: STEWARD_AGIBOT_G1_MJCF
+simulation:
+  base: planar
+  gripper: left four-bar linkage with physical finger contact
+  arm: left arm and torso lift
+  camera: simulated head RGB-D
+acceptance:
+  scenario: phase0-kitchen
+  mission: cup_to_table

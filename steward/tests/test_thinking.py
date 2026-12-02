@@ -70,6 +70,41 @@ def test_thinking_shows_actual_s0_calls_inside_their_run_code_step(tmp_path):
     assert updated["s0Calls"][1] == {**entry["s0Calls"][1], "status": "failed"}
 
 
+def test_thinking_names_capabilities_fetched_inside_their_run_code_step(tmp_path):
+    path = tmp_path / "sessions/workspace/session-1/session.v4.jsonl.zstd"
+    path.parent.mkdir(parents=True)
+    compressor = zstandard.ZstdCompressor()
+    homes = {"robot-1": str(tmp_path)}
+
+    def program(step, time):
+        tool = {"type": "tool-call", "id": f"run-{step}", "name": "run_code"}
+        return _row("assistant/message", time, {"step": step, "message": {"content": [tool]}})
+
+    def fetch(root, sub, name):
+        return {"rootCallId": root, "parentCallId": root, "subCallId": sub,
+                "name": "capability_get", "arguments": {"name": name}}
+
+    rows = [program(1, 1),
+            _row("tool/ptc-dispatch", 2, {**fetch("run-1", "recipe", "puzzle_cat_task"), "isError": False}),
+            _row("tool/ptc-dispatch", 3, {**fetch("run-1", "layout", "plan_puzzle_table_layout"), "isError": False}),
+            _row("tool/ptc-dispatch", 4, {**fetch("run-1", "repeat", "puzzle_cat_task"), "isError": False}),
+            _row("tool/ptc-dispatch", 5, {**fetch("run-1", "failed", "missing_recipe"), "isError": True}),
+            _row("tool/ptc-dispatch", 6, {**fetch("run-1", "unnamed", ""), "arguments": None, "isError": False}),
+            program(2, 7), _row("tool/ptc-dispatch-start", 8, fetch("run-2", "spread", "spread_pieces_on_table"))]
+    path.write_bytes(compressor.compress(b"".join(rows)))
+
+    first, = thinking_state(homes)["robot-1"]["entries"]
+    assert first["step"] == 1 and first["conclusion"] == ["run_code"]
+    assert first["capabilities"] == ["puzzle_cat_task", "plan_puzzle_table_layout"]
+
+    with path.open("ab") as stream:
+        stream.write(compressor.compress(_row("tool/ptc-dispatch", 9, {
+            **fetch("run-2", "spread", "spread_pieces_on_table"), "isError": False})))
+    previous, latest = thinking_state(homes)["robot-1"]["entries"]
+    assert previous == first
+    assert latest["step"] == 2 and latest["capabilities"] == ["spread_pieces_on_table"]
+
+
 def test_a_corrupt_session_file_is_reported_not_raised(tmp_path):
     session = tmp_path / "sessions" / "workspace" / "session-1"
     session.mkdir(parents=True)

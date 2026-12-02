@@ -262,6 +262,10 @@ def _check_geometry(g: Any, where: str) -> list[str]:
             errors.append(f"{where}: use textureFile for mesh UV textures, not texture")
     elif not isinstance(g.get("ref"), str):
         errors.append(f"{where}: {kind} geometry needs a ref")
+    if "textureRef" in g and (kind != "mesh" or not isinstance(g["textureRef"], str)):
+        errors.append(f"{where}: textureRef needs a mesh and a PNG path")
+    if "surfaceMesh" in g and (kind != "mesh" or not isinstance(g["surfaceMesh"], bool)):
+        errors.append(f"{where}: surfaceMesh needs a mesh and a boolean")
     return errors
 
 

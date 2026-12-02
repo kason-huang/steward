@@ -242,14 +242,18 @@ def _safe_receipt(api: str, skill: str, params: dict, observe: dict, log: list) 
     return _predict_until_safe(api, skill, params)
 
 
-def _move(api: str, obj: dict, support: dict, log: list, timeout_s: float) -> None:
+def _move(api: str, obj: dict, support: dict, log: list, timeout_s: float,
+          offset: tuple[float, float] | None = None) -> None:
     try:
         _approach_to_observe(api, obj, distance=0.9)  # look before moving: fresh look needs the distance
     except MissionFailed:
         pass
     pick = _safe_receipt(api, "pick", {"target": obj["id"]}, obj, log)
     log.append({"step": "pick", "target": obj["id"], "risk": pick["risk"], "message": _run(api, pick, timeout_s)["message"]})
-    place = _safe_receipt(api, "place", {"on": support["id"]}, support, log)
+    params = {"on": support["id"]}
+    if offset is not None:
+        params["offset"] = list(offset)
+    place = _safe_receipt(api, "place", params, support, log)
     log.append({"step": "place", "on": support["id"], "risk": place["risk"], "spot": place["plan"]["spot"],
                 "message": _run(api, place, timeout_s)["message"]})
     simtime_sleep(api, 1.0)
@@ -268,6 +272,54 @@ def cup_to_table(api: str, timeout_s: float = 180.0) -> dict:
     log.append({"step": "found", "cup": cup["id"], "table": table["id"], "cupUncertaintyM": cup["uncertaintyM"]})
     _move(api, cup, table, log, timeout_s)
     return {"log": log, "cup": cup["id"], "table": table["id"], "summary": call("GET", f"{api}/ego/summary")}
+
+
+def stock_wooden_tray(api: str, timeout_s: float = 180.0) -> dict:
+    """Move the perceived grapefruit can into the tray through the Ego API."""
+    log = [{"step": "explore", "state": _explore(api, timeout_s)["state"]}]
+    summary = call("GET", f"{api}/ego/summary")
+    can, tray = _find(summary, "grapefruit_can"), _find(summary, "tray")
+    if can is None or tray is None:
+        raise MissionFailed(f"after exploring, grapefruit can={can is not None} tray={tray is not None}")
+    _approach_to_observe(api, can, distance=0.9)
+    pick = _safe_receipt(api, "pick", {"target": can["id"]}, can, log)
+    log.append({"step": "pick", "target": can["id"], "message": _run(api, pick, timeout_s)["message"]})
+    simtime_sleep(api, 3.0)
+    place = _safe_receipt(api, "place", {"on": tray["id"], "offset": [0.0, 0.0]}, tray, log)
+    log.append({"step": "place", "on": tray["id"], "message": _run(api, place, timeout_s)["message"]})
+    simtime_sleep(api, 1.0)
+    return {"log": log}
+
+
+def host_guests(api: str, timeout_s: float = 180.0, *, original: bool = False) -> dict:
+    """Serve the refreshments and return the book using the public Ego skills."""
+    log = [{"step": "explore", "state": _explore(api, timeout_s)["state"]}]
+    if original:
+        summary = call("GET", f"{api}/ego/summary")
+        if _find(summary, "tray") is None and (sofa := _find(summary, "sofa")) is not None:
+            try:
+                moved = _approach_to_observe(api, sofa, distance=1.6, timeout_s=timeout_s)
+                log.append({"step": "scan-seating-area", "navigated": moved is not None})
+            except MissionFailed as exc:
+                log.append({"step": "scan-seating-area", "error": str(exc)})
+            log.append({"step": "explore", "state": _explore(api, timeout_s)["state"]})
+    oreo_offset, sprite_offset = ((0.0, 0.09), (0.0, -0.10)) if original else ((0.09, 0.0), (-0.12, 0.0))
+    for item, destination, offset in (("oreo", "tray", oreo_offset),
+                                       ("sprite", "tray", sprite_offset),
+                                       ("book", "side_table", None)):
+        summary = call("GET", f"{api}/ego/summary")
+        obj, support = _find(summary, item), _find(summary, destination)
+        if obj is None or support is None:
+            log.append({"step": "explore", "state": _explore(api, timeout_s)["state"]})
+            summary = call("GET", f"{api}/ego/summary")
+            obj, support = _find(summary, item), _find(summary, destination)
+        if obj is None or support is None:
+            raise MissionFailed(f"after exploring, {item}={obj is not None} {destination}={support is not None}")
+        try:
+            _move(api, obj, support, log, timeout_s, offset)
+        except MissionFailed as exc:
+            raise MissionFailed(f"{item}: {exc}") from exc
+    return {"log": log}
 
 
 def shuttle(api: str, steps: int, supports: tuple[str, ...] = ("table", "cabinet", "sideboard"),

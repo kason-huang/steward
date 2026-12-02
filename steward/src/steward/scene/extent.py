@@ -78,31 +78,35 @@ def entity_body_ids(model: mujoco.MjModel, names: EntityNames, links: list[str] 
 
 def entity_obb(model: mujoco.MjModel, data: mujoco.MjData, names: EntityNames,
                links: list[str] | None = None) -> Obb:
-    """OBB of the entity's geoms (or of the given links), aligned with the root body frame."""
-    body_ids = set(entity_body_ids(model, names, links))
+    """Root-aligned bounds, using contact geometry for imported surfaces that have colliders."""
+    body_ids = entity_body_ids(model, names, links)
+    contact_bounds = {mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, name)
+                      for name in names.collision_extent_bodies}
     root_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, next(iter(names.bodies.values())))
     r_root = data.xmat[root_bid].reshape(3, 3)
     p_root = data.xpos[root_bid]
     lo = np.full(3, np.inf)
     hi = np.full(3, -np.inf)
-    for gid in range(model.ngeom):
-        if model.geom_bodyid[gid] not in body_ids:
-            continue
-        r_g = data.geom_xmat[gid].reshape(3, 3)
-        p_g = data.geom_xpos[gid]
-        if model.geom_type[gid] == _MESH:
-            points = (_mesh_hull(model, int(model.geom_dataid[gid])) @ r_g.T + p_g - p_root) @ r_root
-            lo = np.minimum(lo, points.min(axis=0))
-            hi = np.maximum(hi, points.max(axis=0))
-            continue
-        half = _geom_half_extents(model, gid)
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                for sz in (-1, 1):
-                    corner_w = p_g + r_g @ (half * np.array([sx, sy, sz]))
-                    corner_r = r_root.T @ (corner_w - p_root)
-                    lo = np.minimum(lo, corner_r)
-                    hi = np.maximum(hi, corner_r)
+    for bid in body_ids:
+        first = model.body_geomadr[bid]
+        for gid in range(first, first + model.body_geomnum[bid]):
+            if bid in contact_bounds and model.geom_group[gid] == 1:
+                continue
+            r_g = data.geom_xmat[gid].reshape(3, 3)
+            p_g = data.geom_xpos[gid]
+            if model.geom_type[gid] == _MESH:
+                points = (_mesh_hull(model, int(model.geom_dataid[gid])) @ r_g.T + p_g - p_root) @ r_root
+                lo = np.minimum(lo, points.min(axis=0))
+                hi = np.maximum(hi, points.max(axis=0))
+                continue
+            half = _geom_half_extents(model, gid)
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    for sz in (-1, 1):
+                        corner_w = p_g + r_g @ (half * np.array([sx, sy, sz]))
+                        corner_r = r_root.T @ (corner_w - p_root)
+                        lo = np.minimum(lo, corner_r)
+                        hi = np.maximum(hi, corner_r)
     center_r = (lo + hi) / 2.0
     center_w = p_root + r_root @ center_r
     return Obb(center=center_w.tolist(), quat=quat_from_matrix(r_root), size=(hi - lo).tolist())

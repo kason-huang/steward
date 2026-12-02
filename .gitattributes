@@ -10,6 +10,9 @@
 steward/assets/piper/assets/*.obj binary
 steward/assets/piper/assets/*.stl binary
 steward/assets/xlerobot/assets/*.stl binary
+steward/assets/agibot-g1/*.zip binary
+steward/assets/rab-host-guests-original/meshes/*.msh binary
+steward/assets/rab-host-guests-original/textures/*.png binary
 
 # The persistence catalog is the readable projection of these generated schemas.
 docs/persistence-schema.json linguist-generated=true
