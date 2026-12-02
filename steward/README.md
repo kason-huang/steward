@@ -194,6 +194,8 @@ The demo runs without a model key and prints the `stockWoodenTray` result. The w
 
 `phase0-rab-host-guests-original` loads the bundled `host_guests_seed001` room, layout 43. It preserves the living room, kitchen, furniture and object positions, and starts G1 at the saved kitchen pose with the recorded left-arm angles. A fresh checkout or wheel installation includes the room and G1 archives. Use a fresh Steward data root when moving machines so scenario records are generated with local asset paths.
 
+Select the original guest visit from the Console's scenario list or launch it from the Steward directory.
+
 ```sh
 .venv/bin/steward up --scenario phase0-rab-host-guests-original --body agibot-g1 --seed 1 --no-dispatch-task --freeze-idle --world-harness '' --robot-harness ''
 ```

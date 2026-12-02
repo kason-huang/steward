@@ -11,7 +11,15 @@ from steward.authoring.host_guests import (
 )
 from steward.authoring.host_guests_original import ASSETS_ENV, SCENARIO
 from steward.authoring.service import AuthoringError, AuthoringService
+from steward.embodiments import describe
 from steward.world.server import StewardHost
+
+
+def test_original_guest_visit_is_listed_before_loading(tmp_path, monkeypatch):
+    monkeypatch.setenv(ASSETS_ENV, str(tmp_path / "missing"))
+    catalog = {entry["name"]: entry for entry in AuthoringService(tmp_path).scenario_catalog()}
+    assert catalog[SCENARIO]["built"] is False
+    assert catalog[SCENARIO]["robots"] == {ROBOT: describe("agibot-g1")}
 
 
 def test_original_guest_visit_requires_its_room_bundle(tmp_path, monkeypatch):

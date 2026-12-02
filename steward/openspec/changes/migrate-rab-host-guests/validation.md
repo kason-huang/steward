@@ -16,6 +16,7 @@
 - `.venv/bin/python -m pytest -q tests/test_host_guests_original.py tests/test_e2e.py::test_g1_cup_to_table_end_to_end` 最终 3 项通过。第一次合跑杯子上桌后，重载请求超时，复跑中重载通过。原版任务的端到端验收仍待完成，保留原版布局、货架位置和 G1 出生点作为后续调试的基准。
 - 跨机器部署使用 `assets/rab-host-guests-original/` 和 `assets/agibot-g1/g1.zip`。关闭两个资产路径覆盖后，运行 `tests/test_host_guests_original.py tests/test_embodiments.py::test_g1_start_requires_its_native_asset`，3 项通过。通过 `pip wheel --no-deps .` 生成 wheel 后，在 checkout 外安装到隔离目录，确认 Python 包、房间和 G1 文件均来自该安装目录。使用全新的数据目录加载并渲染布局 43，确认四个夹爪闭链约束与货架物件初始支撑。wheel SHA-256 为 `e5d0b7c2ee6347ee5f252a04272e930bc1e4629739f68c3244c779051f355bae`。
 - 左夹爪在改动前开场即垂直朝下，世界高度为 1.108 m。应用记录的七个左臂角度后，初始高度为 1.231 m。重置恢复该高度和朝向，对应场景的 2 项测试通过。新 Console 经 Ego API 完成一轮 `look_around`，左手在底盘坐标系中的高度从 1.228 m 稳定到 1.208 m，运动状态为 `ready`。更新后的 wheel 独立安装检查通过，SHA-256 为 `abe06c483a9e19a3d368d4d0ed3a2ba784425e22c9678d0143b4d6e5c4af8f7a`。
+- `tests/test_host_guests_original.py tests/test_embodiments.py` 共 11 项通过，覆盖新数据目录中的场景列表、原版场景所列的 G1 本体及其他场景切换。`node --test tests/console-navigation.test.mjs` 共 16 项通过。
 
 ## 紧凑回归场景的行为
 

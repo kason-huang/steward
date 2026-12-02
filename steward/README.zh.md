@@ -194,6 +194,8 @@ uv run --locked steward demo --scenario phase0-stock-wooden-tray --seed 11
 
 `phase0-rab-host-guests-original` 加载随项目提供的 `host_guests_seed001` 原版整屋，布局 ID 为 43。场景保留原版客厅、厨房、家具和物件的位置，G1 从保存的厨房位姿启动，并使用记录的左臂关节角。新 checkout 或 wheel 安装随附整屋资产和 G1 归档。换机器时使用新的 Steward 数据目录，让场景记录绑定到该机器的资产路径。
 
+可以在 Console 的场景列表中选择原版会客场景，也可以在 Steward 目录下通过命令启动。
+
 ```sh
 .venv/bin/steward up --scenario phase0-rab-host-guests-original --body agibot-g1 --seed 1 --no-dispatch-task --freeze-idle --world-harness '' --robot-harness ''
 ```

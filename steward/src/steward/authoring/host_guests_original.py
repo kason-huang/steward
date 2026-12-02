@@ -31,8 +31,8 @@ _LEFT_ARM_READY = dict(zip(ARM_JOINTS, (
 
 
 def host_guests_original_spec() -> dict:
-    """Name the source Episode represented by the prepared room bundle."""
-    return {"name": SCENARIO, "source": "RobotAgentBench host_guests Episode 1, layout 43"}
+    """Describe the original guest visit in the catalog before loading its bundle."""
+    return {"name": SCENARIO, "entities": [{"id": ROBOT, "asset": "agibot-g1"}]}
 
 
 def build_host_guests_original(service: AuthoringService) -> dict:
