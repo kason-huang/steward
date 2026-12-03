@@ -173,6 +173,29 @@ def test_textured_appearance_dresses_furniture_and_casts_a_key_light():
     assert "<material " not in glass_build.xml
 
 
+def test_scanned_table_changes_rendering_and_keeps_its_collision_geometry():
+    table = GENERATORS["dining_table"]()
+    scene = SceneState(mode="world", entities=[table])
+    bounds = []
+    collision = []
+    for appearance in ("flat", "textured"):
+        build = build_mjcf(scene, appearance=appearance)
+        model = build.compile()
+        data = mujoco.MjData(model)
+        build.apply_initial(model, data)
+        names = build.names[table.id]
+        bounds.append(entity_obb(model, data, names))
+        collision.append([(model.geom(name).type[0], model.geom(name).size.tolist(),
+                           model.geom(name).pos.tolist(), model.geom(name).friction.tolist())
+                          for name in names.collision_geoms])
+        assert bool(model.nmesh) == (appearance == "textured")
+        if appearance == "textured":
+            visual = model.geom(f"{names.root_body}::v0")
+            assert visual.matid[0] >= 0 and visual.contype[0] == visual.conaffinity[0] == 0
+    assert collision[0] == collision[1]
+    assert bounds[0] == bounds[1]
+
+
 def test_planar_root_starts_at_entity_pose(kitchen_scene):
     scene = SceneState.from_dict(kitchen_scene)
     build = build_mjcf(scene)

@@ -13,7 +13,9 @@ from pathlib import Path
 from steward.math3d import quat_from_yaw
 from steward.scene.schema import mesh, pose
 
-_VISUAL = Path(__file__).resolve().parents[3] / "assets" / "visual"
+_WHEEL_VISUAL = Path(__file__).resolve().with_name("visual")
+_CHECKOUT_VISUAL = Path(__file__).resolve().parents[3] / "assets" / "visual"
+_VISUAL = _WHEEL_VISUAL if _WHEEL_VISUAL.is_dir() else _CHECKOUT_VISUAL
 _POLY = _VISUAL / "polyhaven"
 _GSO = _VISUAL / "gso"
 

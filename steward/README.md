@@ -70,6 +70,16 @@ AgileX preserves its arm posture until docking succeeds. Placement checks the re
 
 Passing `--misnames-config ''` disables name mappings. A switch to `phase0-misnamed` without a mapping is rejected, and the running world and later episodes retain the previous phase.
 
+## Scene appearance
+
+Use `--appearance textured` with `steward up` or `steward world` to render available scan meshes, photographed surfaces and shadows. The simulation uses the same collision geometry in both modes. Robot camera images reflect the selected appearance.
+
+```sh
+.venv/bin/steward --root var/textured-kitchen up --scenario phase0-kitchen --appearance textured --no-dispatch-task
+```
+
+The default `flat` appearance keeps each scene’s authored visuals, including the imported `merom-house` and `host_guests` rooms. Built-in procedural scenes acquire the scan assets when first created. Use a fresh data root to preview a built-in scenario that was saved before the scan assets were added.
+
 ## Merom house
 
 `merom-house` loads the bundled, optimized full-house layout from `phyagentos_assets_new`. Its environment uses metres and Z-up, with 132 fixed entities and 1,163 separate collision pieces: 105 objects, 15 walls and 12 floor sections. Object categories describe the furniture and contents; all imported bodies remain fixed. A Cobot Magic robot starts in the living room at `(1.7, 7.2, 0)` m, facing +Y toward the sofa. The ten doorways have 0.99–1.61 m of clear width, including baseboards. Wall sections and the lintel above each doorway are perceived separately so the navigation map preserves the opening. Original USD files and a USD decoder are not required.

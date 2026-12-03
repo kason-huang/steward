@@ -25,7 +25,7 @@ JOINT_TYPES = ("fixed", "revolute", "prismatic", "ball")
 RELATION_TYPES = ("attached", "supported-by", "contained-in")
 SHAPES = ("box", "sphere", "capsule", "cylinder", "plane", "ellipsoid")
 GEOMETRY_KINDS = ("primitive", "mesh", "pointcloud", "sdf")
-GEOMETRY_ROLES = ("visual", "collision", "observed")
+GEOMETRY_ROLES = ("visual", "textured", "collision", "observed")
 UNCERTAINTY_KINDS = ("gaussian", "categorical", "interval", "samples")
 SOURCES = ("observed", "fused", "prior", "inferred", "predicted")
 

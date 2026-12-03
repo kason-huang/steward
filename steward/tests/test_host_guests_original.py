@@ -12,6 +12,7 @@ from steward.authoring.host_guests import (
 from steward.authoring.host_guests_original import ASSETS_ENV, SCENARIO
 from steward.authoring.service import AuthoringError, AuthoringService
 from steward.embodiments import describe
+from steward.scene.mjcf import build_mjcf
 from steward.world.server import StewardHost
 
 
@@ -52,6 +53,9 @@ def test_original_guest_visit_restores_native_spawn_and_supports(tmp_path, monke
         assert sim.data.xmat[tcp, 8] == pytest.approx(-0.522, abs=0.02)
         cabinet = sim.entity_obb("w:kitchen-bp-kitchen7")
         assert cabinet.size[:2] == pytest.approx([0.9, 0.9], abs=0.04)
+        textured = build_mjcf(sim.template, appearance="textured")
+        assert textured.shadows and set(sim.build.assets) <= set(textured.assets)
+        assert textured.compile().nmesh == sim.model.nmesh
         sim.step_seconds(0.65)
         assert sim.data.xpos[tcp, 2] == pytest.approx(hand_height, abs=0.03)
         supports = {(r["a"]["entity"], r["b"]["entity"])

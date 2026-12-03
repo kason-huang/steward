@@ -70,6 +70,16 @@ AgileX 在停靠成功前保持机械臂姿态。放置规划检查目标腕姿�
 
 传入 `--misnames-config ''` 会禁用名称映射。缺少映射时切换到 `phase0-misnamed` 会被拒绝，当前世界和后续 Episode 保留原感知级别。
 
+## 场景外观
+
+通过 `steward up` 或 `steward world` 的 `--appearance textured` 启用可用的扫描网格、照片贴图和阴影。两种模式共用同一套物理碰撞体。机器人相机图像也会使用所选外观。
+
+```sh
+.venv/bin/steward --root var/textured-kitchen up --scenario phase0-kitchen --appearance textured --no-dispatch-task
+```
+
+默认的 `flat` 保留场景自带的视觉资产，包括导入的 `merom-house` 和 `host_guests` 整屋。内置程序化场景在首次创建时绑定扫描资产。若要预览扫描资产加入前已经保存的内置场景，请使用新的数据目录启动。
+
 ## Merom 全屋场景
 
 `merom-house` 加载随包提供的 `phyagentos_assets_new` 优化版全屋布局。环境使用米和 Z 轴向上坐标，包含 132 个固定实体和 1,163 个独立碰撞部件：105 个物体、15 段墙和 12 块地板。物体类别标明家具和物品种类；所有导入刚体保持固定。Cobot Magic 机器人从客厅 `(1.7, 7.2, 0)` m 处开始，朝向沙发一侧的 +Y 方向。计入踢脚线后，10 处门洞的净宽为 0.99–1.61 m。感知系统分别识别门洞两侧的墙段和上方的门楣，导航地图保留通行开口。不需要原始 USD 文件或 USD 解码器。

@@ -38,6 +38,7 @@ packages = ["src/steward"]
 "assets/agibot-g1" = "steward/assets/agibot-g1"
 "assets/piper" = "steward/assets/piper"
 "assets/rab-host-guests-original" = "steward/assets/rab-host-guests-original"
+"assets/visual" = "steward/assets/visual"
 "assets/xlerobot" = "steward/assets/xlerobot"
 
 [tool.pytest.ini_options]

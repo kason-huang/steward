@@ -337,25 +337,29 @@ class _Textures:
 
     element: ET.Element
     files: dict[str, bytes] = field(default_factory=dict)
-    materials: dict[tuple, str] = field(default_factory=dict)
-    meshes: dict[tuple, str] = field(default_factory=dict)
+    materials: dict[tuple[str, tuple[float, ...]], str] = field(default_factory=dict)
+    meshes: dict[tuple[str, tuple[float, ...] | None, bool], str] = field(default_factory=dict)
+    image_materials: dict[tuple[str, bool], str] = field(default_factory=dict)
 
-    mesh_materials: dict[str, str] = field(default_factory=dict)
-
-    def mesh_material(self, ref: str) -> str:
-        """Use the imported mesh's UV coordinates and authored diffuse image."""
-        if ref in self.mesh_materials:
-            return self.mesh_materials[ref]
+    def image_material(self, ref: str, *, cube: bool = False) -> str:
+        """Load a diffuse image for a UV mesh or for all six faces of a box."""
+        key = (ref, cube)
+        if key in self.image_materials:
+            return self.image_materials[key]
         data = Path(ref).read_bytes()
         digest = hashlib.sha256(data).hexdigest()[:20]
-        name = f"image-{digest}"
+        name = f"image-{digest}" + ("-cube" if cube else "")
         filename = f"{name}.png"
         if filename not in self.files:
             self.files[filename] = data
-            ET.SubElement(self.element, "texture", name=name, type="2d", file=filename)
+            if cube:
+                faces = {f"file{side}": filename for side in ("up", "down", "left", "right", "front", "back")}
+                ET.SubElement(self.element, "texture", name=name, type="cube", **faces)
+            else:
+                ET.SubElement(self.element, "texture", name=name, type="2d", file=filename)
             ET.SubElement(self.element, "material", name=name, texture=name, texrepeat="1 1",
                           texuniform="false", specular="0.06", shininess="0.15")
-        self.mesh_materials[ref] = name
+        self.image_materials[key] = name
         return name
 
     def mesh(self, ref: str, scale: list[float] | None = None, *, surface: bool = False) -> str:
@@ -369,6 +373,10 @@ class _Textures:
         if key not in self.meshes:
             path = Path(ref)
             content = path.read_bytes()
+            if scale and path.suffix.lower() == ".obj":
+                # MJCF supplies the scan material and does not need the OBJ's original MTL file.
+                content = b"\n".join(line for line in content.split(b"\n")
+                                     if not line.startswith((b"mtllib ", b"usemtl ")))
             digest = hashlib.sha256(content).hexdigest() if scale is None else hashlib.sha256(
                 content + repr(key[1]).encode()).hexdigest()
             name = "mesh-" + digest + "-" + path.suffix.lstrip(".")
@@ -487,7 +495,8 @@ def _emit_entity(world: ET.Element, actuators: ET.Element, ent: Entity, initial:
             ET.SubElement(body, "freejoint", name=jname)
             names.root_joints.append(jname)
     names.bodies[root_link.id] = body_name
-    covered = appearance == "textured" and _entity_has_mesh(ent)
+    covered = appearance == "textured" and (
+        _entity_has_mesh(ent) or any(link.geometry.get("textured") for link in tree.links))
     _emit_link(body, ent, root_link.id, names, textures, appearance, covered)
     _emit_children(body, actuators, ent, root_link.id, names, initial, textures, appearance, covered)
     return names
@@ -585,7 +594,9 @@ def _emit_link(body: ET.Element, ent: Entity, link_id: str, names: EntityNames, 
         # A scanned body covers a part that has no picture of its own, such as the second scissor
         # blade. A drawer that brings its own front mesh and interior boxes is drawn: the boxes are
         # marked ``when="textured"`` so the flat picture stays the collision primitives.
-        if meshes:
+        if link.geometry.get("textured"):
+            visual = link.geometry["textured"]
+        elif meshes:
             visual = meshes + [g for g in raw_visual if g.get("kind") != "mesh"]
         elif covered:
             visual = []
@@ -605,10 +616,10 @@ def _emit_link(body: ET.Element, ent: Entity, link_id: str, names: EntityNames, 
     body_name = body.get("name")
     # Textured mode draws open meshes but keeps the fitted primitives for contact. A scanned
     # distance field made the kitchen tens of times slower.
-    if collision and any(geom.get("surfaceMesh") for geom in visual):
+    if collision and (covered or any(geom.get("surfaceMesh") for geom in visual)):
         names.collision_extent_bodies.add(body_name)
     for k, g in enumerate(collision):
-        attrs = _geom_attrs(g, textures, appearance)
+        attrs = _geom_attrs(g, textures, "flat" if covered else appearance)
         attrs["name"] = f"{body_name}::c{k}"
         if "friction" in material:
             attrs["friction"] = f"{material['friction']} 0.005 0.0001"
@@ -692,13 +703,14 @@ if _assembly_enabled():
 def _geom_attrs(g: dict, textures: _Textures, appearance: str) -> dict:
     if g["kind"] == "mesh":
         at = g.get("pose") or {"p": [0, 0, 0], "q": [1, 0, 0, 0]}
-        attrs = {"type": "mesh", "mesh": textures.mesh(g["ref"], g.get("scale"), surface=g.get("surfaceMesh", False)),
+        attrs = {"type": "mesh", "mesh": textures.mesh(g["ref"], g.get("scale") or g.get("meshScale"),
+                                                        surface=g.get("surfaceMesh", False)),
                  "pos": _fmt(at["p"]), "quat": _fmt(at["q"])}
         if g.get("textureFile"):
             attrs["material"] = textures.texture_2d(g["textureFile"])
         elif g.get("textureRef"):
-            attrs["material"] = textures.mesh_material(g["textureRef"])
-        if "rgba" in g:
+            attrs["material"] = textures.image_material(g["textureRef"])
+        if "rgba" in g and ("textureRef" not in g or "meshScale" in g):
             attrs["rgba"] = _fmt(g["rgba"])
         elif "material" not in attrs:
             attrs["rgba"] = "0.7 0.7 0.7 1"
@@ -718,7 +730,9 @@ def _geom_attrs(g: dict, textures: _Textures, appearance: str) -> dict:
     attrs = {"type": shape, "size": _fmt(mj_size), "pos": _fmt(at["p"]), "quat": _fmt(at["q"])}
     if "rgba" in g:
         attrs["rgba"] = _fmt(g["rgba"])
-    if "texture" in g:
+    if "textureRef" in g:
+        attrs["material"] = textures.image_material(g["textureRef"], cube=True)
+    elif "texture" in g:
         attrs["material"] = textures.material(g["texture"], g.get("rgba", [0.7, 0.7, 0.7, 1.0]))
         attrs.pop("rgba", None)
     elif appearance == "textured" and "rgba" in g:
