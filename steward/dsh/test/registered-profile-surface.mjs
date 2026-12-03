@@ -42,7 +42,7 @@ export async function registeredSurface(moduleUrl, includeBundles = false) {
   new SystemPrompt(ctx, SystemPrompt.Config({}))
   const registry = new ToolRuntime(ctx)
   const tools = []
-  await plugin.apply({ ego, tools: { register(tool) { tools.push(tool); return registry.register(tool) } } })
+  await plugin.apply({ ego, effect: fn => fn(), tools: { register(tool) { tools.push(tool); return registry.register(tool) } } })
   const prediction = registry.get('ego_predict')
   const validation = {}
   for (const skill of ['complete_assembly', 'regrasp_upright', 'assemble_onto', 'fasten_onto', 'seat_screw', 'drive_screw',

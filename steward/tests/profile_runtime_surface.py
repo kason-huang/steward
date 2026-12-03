@@ -74,6 +74,7 @@ def surface(check_catalog=False):
     expected_control = dict(runtime.control())
     expected_control['capabilities'] = {
         **runtime.describe_body(),
+        'skillStatus': True,
         's0Tools': {'body_stop': 'control', 'ego_motion_status': 'read', 'ego_gripper_pose': 'read'},
     }
     if enabled():

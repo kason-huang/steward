@@ -37,9 +37,13 @@ import numpy as np
 
 from steward.assets.piper import BODY_ID as PIPER_BODY, WRIST_LINK as PIPER_WRIST
 from steward.assets.agibot_g1 import (
-    BODY_ID as G1_BODY, FINGERS as G1_FINGERS, GRIPPER as G1_GRIPPER, TIMESTEP as G1_TIMESTEP,
+    BODY_ID as G1_BODY, FINGERS as G1_FINGERS, GRIPPER as G1_GRIPPER, LIFT as G1_LIFT, ROOT_JOINTS as G1_ROOT_JOINTS,
+    ROOT_CONTROLS as G1_ROOT_CONTROLS,
+    RIGHT_FINGERS as G1_RIGHT_FINGERS, RIGHT_GRIPPER as G1_RIGHT_GRIPPER, TIMESTEP as G1_TIMESTEP,
+    restore_right_tcp,
 )
 from steward.assets.xlerobot import BODY_ID as XLEROBOT_BODY, FINGERS as XLEROBOT_FINGERS, GRIPPER as XLEROBOT_GRIPPER
+from steward import rab_g1
 from steward.glrender import close_renderer, encode_image, free_camera
 from steward.math3d import matrix_from_quat, pose_compose, pose_inverse, quat_from_yaw, quat_mul, quat_normalize, yaw_from_quat
 from steward.scene.extent import entity_body_ids, entity_obb
@@ -256,6 +260,8 @@ class _RobotState:
     hold_reason: str | None = None
     require_motion_epoch: bool = False
     still_since: float | None = None
+    rab_velocity: tuple[float, float] = (0.0, 0.0)
+    rab_base_target: tuple[float, float, float] | None = None
 
     @property
     def contact_grasp(self) -> bool:
@@ -335,7 +341,7 @@ def _robot_state(ent) -> _RobotState:
     fingers = {
         PIPER_BODY: {PIPER_WRIST: ("link7", "link8")},
         XLEROBOT_BODY: {XLEROBOT_GRIPPER: XLEROBOT_FINGERS},
-        G1_BODY: {G1_GRIPPER: G1_FINGERS},
+        G1_BODY: {G1_GRIPPER: G1_FINGERS, G1_RIGHT_GRIPPER: G1_RIGHT_FINGERS},
     }.get(ent.category.value, {})
     return _RobotState(ent.id, {lid: _GripState(contact_fingers=fingers.get(lid)) for lid in _gripper_links(ent)})
 
@@ -432,6 +438,9 @@ class WorldSim:
     def _load(self, scene_dict: dict) -> None:
         self.episode = next(_EPISODES)
         self.template = SceneState.from_dict(scene_dict)
+        for entity in self.template.entities:
+            if entity.role == "robot" and entity.category.value == G1_BODY:
+                restore_right_tcp(entity)
         if any(e.role == "robot" and e.category.value == G1_BODY for e in self.template.entities):
             self.timestep = min(self.timestep, G1_TIMESTEP)
         cameras = [self._overview or self._default_overview()]
@@ -1030,6 +1039,64 @@ class WorldSim:
         return min((h.step for h in live), default=math.inf)
 
     # --------------------------------------------------------------- commands
+    def rab_timing_issue(self) -> str | None:
+        """Return the world clock setting that prevents a 20 Hz G1 policy stream."""
+        if not self.freeze_idle:
+            return "freeze_idle"
+        ratio = rab_g1.PERIOD / self.timestep
+        if not math.isclose(ratio, round(ratio), abs_tol=1e-8):
+            return "timestep"
+        return None
+
+    def rab_state(self, robot_id: str) -> dict:
+        """Sample the policy frame identity and robot-only encoders in one physics instant."""
+        with self.lock:
+            timing_issue = self.rab_timing_issue()
+            if self.template.entity(robot_id).category.value != G1_BODY or timing_issue == "freeze_idle":
+                raise ValueError("RAB G1 execution requires an AgiBot G1 world started with --freeze-idle")
+            if timing_issue == "timestep":
+                raise ValueError("G1 physics timestep must divide the RAB control period")
+            robot, names = self._robot(robot_id), self.build.names[robot_id]
+            steps_per_frame = round(rab_g1.PERIOD / self.timestep)
+            x, y, yaw = (self._joint_q(n) for n in names.root_joints)
+            vx, vy, wz = (float(self.data.joint(n).qvel[0]) for n in names.root_joints)
+            root = self.model.body(names.root_body).id
+            return {"episode_id": str(self.episode), "step": self._step_now() // steps_per_frame, "time_s": self.time,
+                    "joints": {n: self._joint_q(names.joints[n]) for n in rab_g1.NATIVE_JOINTS},
+                    "base_state": {"position_world_m": [x, y, float(self.data.xpos[root, 2])],
+                                   "orientation_world_xyzw": [0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2)],
+                                   "yaw_world_unwrapped_rad": yaw, "linear_velocity_world_m_s": [vx, vy, 0.0],
+                                   "angular_velocity_world_rad_s": [0.0, 0.0, wz]},
+                    "previous_base": list(robot.rab_velocity)}
+
+    def rab_frame(self, robot_id: str, frame: list, episode: str, stamp: float, epoch: str) -> None:
+        """Apply all channels at a held clock boundary using one physics lock."""
+        with self.lock:
+            robot = self._robot(robot_id)
+            if epoch != robot.motion_epoch or robot.hold_requested or self.paused:
+                raise PermissionError("RAB motion is no longer authorized")
+            state = self.rab_state(robot_id)
+            if state["episode_id"] != episode or not math.isclose(self.time, stamp, rel_tol=0, abs_tol=1e-7):
+                raise PermissionError("RAB frame is stale; read a new observation")
+            entity, names = self.template.entity(robot_id), self.build.names[robot_id]
+            limits = {j.id: (j.limits.value["lo"], j.limits.value["hi"]) for j in entity.rigid.joints if j.id in rab_g1.JOINTS}
+            (joints, (v, w)), = rab_g1.decode([frame], limits, robot.rab_velocity)
+            if robot.rab_base_target is None:
+                robot.rab_base_target = tuple(self._joint_q(n) for n in names.root_joints)
+            x, y, yaw = robot.rab_base_target
+            robot.rab_base_target = (x + v * rab_g1.PERIOD * math.cos(yaw), y + v * rab_g1.PERIOD * math.sin(yaw),
+                                     yaw + w * rab_g1.PERIOD)
+            for key, value in zip(G1_ROOT_CONTROLS, robot.rab_base_target, strict=True):
+                self._set_ctrl(names.actuators[key], value)
+            for joint, value in joints.items():
+                self._set_ctrl(names.actuators[joint], value)
+            for joint, link in rab_g1.GRIPPER_LINKS.items():
+                grip = robot.grippers[link]
+                grip.closed = joints[joint] < limits[joint][1] - 1e-6
+                if not grip.closed:
+                    self._release(robot, grip)
+            robot.rab_velocity = (v, w)
+
     def command(self, robot_id: str, cmd: dict, motion_epoch: str | None = None) -> dict:
         """Apply a robot actuator command: base [x, y, yaw], lift, reach, wrist_yaw, wrist_roll,
         gripper "open"/"close", or generic ``joints`` {joint id: target} for any actuated joint of
@@ -1041,6 +1108,7 @@ class WorldSim:
                     raise PermissionError("robot motion is on hold")
                 if (rs.require_motion_epoch or motion_epoch is not None) and motion_epoch != rs.motion_epoch:
                     raise PermissionError("robot motion authorization is stale or missing")
+                rs.rab_base_target, rs.rab_velocity = None, (0.0, 0.0)
                 names = self.build.names[robot_id]
                 if "base" in cmd:
                     for key, value in zip(("root_x", "root_y", "root_yaw"), cmd["base"], strict=True):
@@ -1078,6 +1146,7 @@ class WorldSim:
                     raise PermissionError("robot motion is on hold")
                 if (rs.require_motion_epoch or motion_epoch is not None) and motion_epoch != rs.motion_epoch:
                     raise PermissionError("robot motion authorization is stale or missing")
+                rs.rab_base_target, rs.rab_velocity = None, (0.0, 0.0)
                 names = self.build.names[robot_id]
                 if "base" in cmd:
                     for key, value in zip(("root_x", "root_y", "root_yaw"), cmd["base"], strict=True):
@@ -1138,8 +1207,11 @@ class WorldSim:
             if robot.hold_requested:
                 settled = self._motion_settled(robot)
                 state = "unknown" if self.paused else "held" if settled else "stopping"
-            return {"state": state, "epoch": robot.motion_epoch, "episode": self.episode,
-                    "t": self.time, "reason": robot.hold_reason}
+            result = {"state": state, "epoch": robot.motion_epoch, "episode": self.episode,
+                      "t": self.time, "reason": robot.hold_reason}
+            if self.template.entity(robot_id).category.value == G1_BODY:
+                result["liftM"] = self._joint_q(self.build.names[robot_id].joints[G1_LIFT])
+            return result
 
     def hold_motion(self, robot_id: str, reason: str = "protection") -> dict:
         """Fence old commands and hold the measured body pose without changing the grip target."""
@@ -1154,6 +1226,7 @@ class WorldSim:
                 self._clock.notify_all()
             if not robot.hold_requested:
                 robot.hold_requested = True
+                robot.rab_base_target, robot.rab_velocity = None, (0.0, 0.0)
                 robot.hold_reason = reason
                 robot.require_motion_epoch = True
                 robot.motion_epoch = uuid.uuid4().hex
@@ -1191,6 +1264,8 @@ class WorldSim:
 
     @staticmethod
     def _sole_gripper(rs: _RobotState) -> str:
+        if G1_GRIPPER in rs.grippers:
+            return G1_GRIPPER
         if len(rs.grippers) != 1:
             raise KeyError(f"robot {rs.entity_id!r} has grippers {sorted(rs.grippers)}; address one by link id")
         return next(iter(rs.grippers))
@@ -1691,6 +1766,9 @@ class WorldSim:
             rs = self._robot(robot_id)
             names = self.build.names[robot_id]
             joints = {jid: self._joint_q(jname) for jid, jname in names.joints.items()}
+            if self.template.entity(robot_id).category.value == G1_BODY:
+                joints.update({key: self._joint_q(name)
+                               for key, name in zip(G1_ROOT_JOINTS, names.root_joints, strict=True)})
             grips = {lid: self._grip_report(g) for lid, g in rs.grippers.items()}
             frame = {"stamp": self.time, "episode": self.episode, "joints": joints, "grippers": grips}
             if len(grips) == 1:

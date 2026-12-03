@@ -281,13 +281,24 @@ export interface EgoCapabilities extends JsonObject {
   s0Tools: Record<string, 'read' | 'control'>
   tcp?: JsonObject
   readOnly?: boolean
+  skillStatus?: boolean
+  rabTimingIssue?: 'freeze_idle' | 'timestep' | null
 }
+
+/** The task group attached to a registered Ego tool definition. */
+export type EgoTaskGroup = 'perception' | 'skill' | 'direct'
+
+/** Operator grouping keyed by the actual registered definition, including across agent scopes. */
+export const egoTaskGroups = new WeakMap<object, EgoTaskGroup>()
 
 /** A direct S0 operation; the runtime translates pose targets into native commands. */
 export type DirectBodyCommand =
   | { joints: Record<string, number> }
-  | { gripper: 'open' | 'close' }
-  | { pose: TcpPose }
+  | { gripper: 'open' | 'close'; arm?: 'left' | 'right' }
+  | { pose: TcpPose; arm?: 'left' | 'right' }
+  | { baseDelta: [number, number, number] }
+  | { liftM: number }
+  | { rabActions: { episode_id: string; expected_step: number; time_s: number; actions: number[][] } }
 
 /**
  * The `ego` service. Every method accepts the caller's cancellation signal; providers must
@@ -296,6 +307,11 @@ export type DirectBodyCommand =
 export abstract class EgoService extends Service {
   constructor(ctx: Context) {
     super(ctx, 'ego')
+  }
+
+  /** Whether this session permits observation and prediction only. */
+  get readOnly(): boolean | undefined {
+    return undefined
   }
 
   /**
@@ -533,5 +549,5 @@ export abstract class EgoService extends Service {
    * @param signal - caller cancellation.
    * @returns sensor timestamp, joint readings and transforms from gripper axes (forward/left/up) to base and OpenCV camera frames, in metres.
    */
-  abstract gripperPose(signal?: AbortSignal): Promise<JsonObject>
+  abstract gripperPose(signal?: AbortSignal, arm?: 'left' | 'right'): Promise<JsonObject>
 }

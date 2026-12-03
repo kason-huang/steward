@@ -72,6 +72,8 @@ Passing `--misnames-config ''` disables name mappings. A switch to `phase0-misna
 
 ## Scene appearance
 
+In the Console’s scene toolbar, select **Flat** or **Textured** under **Scene appearance**, then click **Load**. The new episode uses the selection. Reset keeps the applied appearance.
+
 Use `--appearance textured` with `steward up` or `steward world` to render available scan meshes, photographed surfaces and shadows. The simulation uses the same collision geometry in both modes. Robot camera images reflect the selected appearance.
 
 ```sh
@@ -185,7 +187,21 @@ export STEWARD_AGIBOT_G1_MJCF=/path/to/g1.zip
 uv run --locked steward up --scenario phase0-kitchen --body agibot-g1
 ```
 
-The [G1 profile](embodiments/agibot-g1.yaml) uses Steward's planar base, simulated head RGB-D and the native left gripper. The MJCF retains both grippers' four-bar closures. The converter restores the USD's per-face body colours and hides collision geometry in the default view. Use a fresh destination for each conversion, including when regenerating an older grey archive.
+The [G1 profile](embodiments/agibot-g1.yaml) uses Steward's planar base, simulated head RGB-D and both native grippers. The MJCF retains both grippers' four-bar closures. The converter restores the USD's per-face body colours and hides collision geometry in the default view. Use a fresh destination for each conversion, including when regenerating an older grey archive.
+
+In a controlled G1 Ego Harness task, S2 calls S0 tools from `run_code`. Use `ego_capabilities` to discover them and `body_move_base` for short base-relative moves. `body_set_pose`, `body_set_gripper`, and `ego_gripper_pose` take `arm: "left"` or `arm: "right"`, defaulting to left. `body_set_lift` moves the shared lift independently of arm joint targets. Its `liftM` input is the extension in metres from the lowest position. `ego_motion_status` reports that extension from the encoder. `ego_capture_cameras` returns synchronized RGB and depth files from `head_camera`. Use `body_stop` to stop motion. Direct motion requires a clear path. For obstacle-aware navigation and left-arm pickup or placement, use `ego_predict` and `skill_run`.
+
+### Run RobotAgentBench G1 policies
+
+Start `agibot-g1` with `--freeze-idle` to pause the MuJoCo clock between predictions. Ego exposes `GET /ego/rab/contract` and `GET /ego/rab/observation` for the policy adapter. In a controlled S2 task, `body_execute_rab_actions` sends a batch tied to the observation's episode, step and timestamp. Each row contains 20 native joint-position targets and two base velocities in RobotAgentBench order. Each row holds for 50 ms of simulation time. The observation includes synchronized head and wrist PNG images and native robot state. The MuJoCo cameras use the source mounts and pinhole intrinsics.
+
+Start the RobotAgentBench InternVLA HTTP example with a configured checkpoint and model environment. Run this command from `steward/` with the upstream source checkout on `PYTHONPATH`. Use the Ego API port printed by `steward up`.
+
+```sh
+PYTHONPATH=/path/to/RobotAgentBench/src .venv/bin/python scripts/run_rab_g1_policy.py \
+  --ego-url http://127.0.0.1:7737 --policy-url http://127.0.0.1:8765/infer \
+  --instruction 'Stock the wooden tray' --steps 120
+```
 
 ### Run the RobotAgentBench wooden-tray task
 
@@ -241,7 +257,9 @@ XLeRobot's `open` and `close` skills plan a tilted approach to the handle and mo
 
 In a controlled Ego Harness task, S2 can call `body_set_pose` with the right gripper TCP's forward position `x` and height `z` in metres relative to the base, and `pitch` in radians from pointing down toward the front. The lateral offset and wrist roll are fixed. S0 checks reachability and returns the encoder-measured pose. For direct gripper actuation, call `body_set_gripper` with `open` or `close`. Direct commands use joint limits and motion protection. Use the S1 skills for collision-aware paths.
 
-The Console's **机器人工具** section below the main view and chat groups robot tools by purpose: perception, motion planning, action, and code. Each card explains what the tool does and when to use it. S1 skills such as navigation, picking, and placing appear under action, while active exploration appears under perception and is marked as moving the robot. S0 and S1 appear as labels on the relevant cards. The perception group labels `ego_verify_placement` as result verification. The section previews the body's catalogue until the session reports its available tools. The code group lists saved programs with a Capability badge, their usage conditions, their expected results, the tools they call directly, and the S1 skills named in prediction calls.
+In the Console's **机器人工具** panel, start under **感知与核验** to find the cup and table for `cup_to_table`, or the refreshments, tray, book and side table for `host_guests`. Under **S1 技能**, use `ego_predict` to select `navigate`, `pick` or `place`, then pass the receipt to `skill_run`. Return to `ego_state` to check where the object landed. In the default PTC profile, the model invokes `run_code` with a program such as `console.log(await tools.ego_state({}))`. The System Prompt lists the bindings and their current parameters. During motion protection review, the SDK keeps eligible reading and prediction bindings. See the [Ego tool visibility migration guide](../docs/upgrade-guide/v0.2.2-alpha.2/steward-ego-tool-visibility/guide.md).
+
+Next to **S1 技能**, the **S2 能力库** library lists saved programs by name, type, version and status. Expand a program to see its parameters, preconditions, expected results and the tool or skill calls identified in its code. The library shows a preview until the session reports its tools, then indicates whether S2 can fetch a program and which motion restrictions apply. Expand **能力库接口** at the bottom of the library to see its available management tools. **S0 直控** lists direct body commands, including the optional G1 policy interface `body_execute_rab_actions`. Other supporting tools under **配套工具** are collapsed by default.
 
 The **Ego State · 自我态详情** panel shows a top-down view of the robot’s estimates and an object selector. Selecting an object shows its estimated position, size, horizontal uncertainty, existence probability, last observation, and support or gripper relationship. The World State comparison below it uses the Observer match to show the actual position, dimensions, and 3D position error in simulation.
 

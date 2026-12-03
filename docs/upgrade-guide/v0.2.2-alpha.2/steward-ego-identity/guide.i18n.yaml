@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-alpha.2/steward-ego-identity/guide.md
 /:
-  en: b2491c48e1c3e8e1
-  zh: 77f0b8a22b0b0d8b
+  en: f555f437c195dcd3
+  zh: 54111e64effb7c89
 /steward-external-ego-api-identity:
   en: e5670a89757ce682
   zh: e7ad877d67025e3c
 /steward-external-ego-api-identity/change:
-  en: a9efa0812e0c7048
-  zh: 9aa22926be91d0bf
+  en: 965190630d11d273
+  zh: dc08ddafb6de2a43
 /steward-external-ego-api-identity/migration:
-  en: 30927bda9ed43691
-  zh: 779f270ac62141f3
+  en: be38a44451809b17
+  zh: 97fc22d66c9aa012

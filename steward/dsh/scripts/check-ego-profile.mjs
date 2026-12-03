@@ -18,7 +18,7 @@ const plugin = await import(pathToFileURL(modulePath).href)
 const tools = []
 const ego = { assemblyProfile: async () => profile, predict: async (skill, params) => ({ id: 'profile-check', skill, params, plan: {}, issues: [],
   feasible: false, withinRiskLimit: false, risk: 1, maxRisk: 0.35, expiresAt: 0 }) }
-await plugin.apply({ ego, tools: { register(tool) { tools.push(tool); return () => {} } } })
+await plugin.apply({ ego, effect: fn => fn(), tools: { register(tool) { tools.push(tool); return () => {} } } })
 const prediction = tools.find(tool => tool.name === 'ego_predict')
 const common = ['regrasp_upright', 'assemble_onto', 'fasten_onto', 'seat_screw', 'drive_screw', 'flip_assembly',
   'navigate', 'pick', 'place', 'pour', 'wipe', 'open', 'close']

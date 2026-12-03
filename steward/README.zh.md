@@ -72,6 +72,8 @@ AgileX 在停靠成功前保持机械臂姿态。放置规划检查目标腕姿�
 
 ## 场景外观
 
+在 Console 场景工具栏的「场景外观」选择「简洁（Flat）」或「纹理（Textured）」，再点「加载」。新 Episode 使用选中的模式，重置时继续使用已应用的外观。
+
 通过 `steward up` 或 `steward world` 的 `--appearance textured` 启用可用的扫描网格、照片贴图和阴影。两种模式共用同一套物理碰撞体。机器人相机图像也会使用所选外观。
 
 ```sh
@@ -185,7 +187,21 @@ export STEWARD_AGIBOT_G1_MJCF=/path/to/g1.zip
 uv run --locked steward up --scenario phase0-kitchen --body agibot-g1
 ```
 
-[G1 配置](embodiments/agibot-g1.yaml)使用 Steward 的平面底盘、仿真头部 RGB-D 和原生左夹爪。MJCF 保留左右夹爪的四连杆闭链。转换器恢复 USD 的机身分面配色，默认视图隐藏碰撞几何。每次转换请指定新的输出路径，包括重新生成旧版灰色归档。
+[G1 配置](embodiments/agibot-g1.yaml)使用 Steward 的平面底盘、仿真头部 RGB-D 和左右两只原生夹爪。MJCF 保留左右夹爪的四连杆闭链。转换器恢复 USD 的机身分面配色，默认视图隐藏碰撞几何。每次转换请指定新的输出路径，包括重新生成旧版灰色归档。
+
+在持有控制权的 G1 Ego Harness 任务中，S2 通过 `run_code` 调用 S0。使用 `ego_capabilities` 查询可用接口，使用 `body_move_base` 在车体系内微调底盘。`body_set_pose`、`body_set_gripper` 和 `ego_gripper_pose` 接受 `arm: "left"` 或 `arm: "right"`，默认左手。`body_set_lift` 独立控制共用升降柱，保持两臂的关节目标。`liftM` 表示从最低点起算的行程，单位为米。`ego_motion_status` 返回编码器实测行程。`ego_capture_cameras` 保存 `head_camera` 同步采集的 RGB 和深度文件。通过 `body_stop` 停止运动。直控需要确认路径畅通。需要避障导航或用左手拿放物件时，使用 `ego_predict` 和 `skill_run`。
+
+### 运行 RobotAgentBench G1 策略
+
+用 `--freeze-idle` 启动 `agibot-g1`，让 MuJoCo 时钟在各批次推理期间暂停。Ego 提供 `GET /ego/rab/contract` 和 `GET /ego/rab/observation` 给策略适配器。S2 持有任务控制权时，可用 `body_execute_rab_actions` 提交动作批次，并绑定观测的 Episode、步数和时间戳。每行按 RobotAgentBench 顺序传入 20 个原生关节位置和 2 个底盘速度，持续 50 毫秒仿真时间。观测包含同步的头部和双腕 PNG 图像，以及原生机器人状态。MuJoCo 相机沿用源模型的安装位姿和针孔内参。
+
+配置好 checkpoint 和模型运行环境后，启动 RobotAgentBench 自带的 InternVLA HTTP 示例。在 `steward/` 下执行下方命令，将上游源码加入 `PYTHONPATH`，并使用 `steward up` 输出的 Ego API 端口。
+
+```sh
+PYTHONPATH=/path/to/RobotAgentBench/src .venv/bin/python scripts/run_rab_g1_policy.py \
+  --ego-url http://127.0.0.1:7737 --policy-url http://127.0.0.1:8765/infer \
+  --instruction 'Stock the wooden tray' --steps 120
+```
 
 ### 运行 RobotAgentBench 木托盘补货任务
 
@@ -241,7 +257,9 @@ XLeRobot 的 `open` 和 `close` 技能会规划倾斜接近把手的轨迹，并
 
 在持有控制权的 Ego Harness 任务中，S2 可调用 `body_set_pose` 设置右夹爪 TCP 位姿。`x` 和 `z` 分别表示相对于底盘的前向距离和高度，单位为米。`pitch` 从夹爪朝下开始向前计角，单位为弧度。横向偏移和腕部滚转固定。S0 检查目标可达并返回由编码器测得的位姿。`body_set_gripper` 接收 `open` 或 `close`，直接开合夹爪。直调受关节限位和运动保护约束。有避障要求时使用 S1 技能。
 
-控制台在主视图与对话下方提供「机器人工具」区域，按用途分为感知、运动规划、动作和代码。每张卡片说明工具的作用和适用范围。导航、抓取和放置等 S1 技能归入动作，主动巡视归入感知，并标注会移动机器人。相关卡片用 S0 和 S1 标注职责。感知组的 `ego_verify_placement` 标为「结果核验」。会话上报已开放的工具前，此区域显示本体目录预览。「代码」区为每个已保存程序显示 Capability 标识、使用条件、预期结果、程序直接调用的工具，以及预测调用中具名的 S1 技能。
+在控制台的「机器人工具」面板，先看「感知与核验」。执行 `cup_to_table` 时查找杯子和桌子，执行 `host_guests` 时查找茶点、托盘、书和小边桌。在「S1 技能」中用 `ego_predict` 选择 `navigate`、`pick` 或 `place`，再将收据交给 `skill_run` 执行。放置后回到 `ego_state` 核对物体的位置。 默认 PTC profile 下，模型调用 `run_code` 并传入程序，例如 `console.log(await tools.ego_state({}))`。系统提示列出本会话的工具绑定和参数。运动保护复查时，SDK 保留获准的读取和预测入口。参见 [Ego 工具可见性迁移指南](../docs/upgrade-guide/v0.2.2-alpha.2/steward-ego-tool-visibility/guide.zh.md)。
+
+「S1 技能」旁的「S2 能力库」按名称、类型、版本和状态列出已保存程序。展开程序可看参数、使用条件、预期结果及已识别的工具和技能依赖。会话上报前标为预览；上报后可看到 S2 能否读取程序，以及已知的运动限制。展开该栏底部的「能力库接口」可查看会话开放的管理工具。「S0 直控」列出本体控制命令，包括 G1 可选的策略接口 `body_execute_rab_actions`。其他「配套工具」默认折叠。
 
 「Ego State · 自我态详情」面板以俯视图展示机器人的估计。选中物体后，可以查看估计位置、尺寸、水平位置不确定度、存在概率、最后观测和支撑或夹持关系。下方的 World State 真值对照根据 Observer 的匹配关系显示仿真真值位置、尺寸和三维位置误差。
 

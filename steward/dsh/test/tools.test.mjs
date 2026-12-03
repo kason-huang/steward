@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtemp, readdir } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { egoTools } from '@steward/dsh-tool-ego'
@@ -87,6 +87,20 @@ test('the motion status tool only reads measured S0 state', async () => {
   assert.deepEqual(ego.calls, [['motionStatus']])
 })
 
+test('the camera tool saves aligned 16-bit depth next to the RGB image', async t => {
+  const fixture = await cameraFixture(t)
+  const head = fixture.packet.views.head_camera
+  Object.assign(head, { width: 2, height: 2, depth: 'data:image/png;base64,'
+    + 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACEAAAAAAHTY67AAAAEklEQVR4nGNk+fa/j+kP1z8eABhVBJvvxt/xAAAAAElFTkSuQmCC' })
+  const capture = await fixture.capture()
+  const saved = capture.views.head_camera
+  assert.equal(saved.depth_unit, 'mm')
+  assert.equal(saved.invalid_depth, 0)
+  assert.deepEqual(await readFile(saved.depth_path), Buffer.from(head.depth.split(',')[1], 'base64'))
+  head.width = 3
+  await assert.rejects(fixture.capture(), /matching 16-bit grayscale PNG/)
+})
+
 test('a protection review cannot dispatch or stop motion', async t => {
   const fixture = await cameraFixture(t, { readOnly: true })
   const ego = fixture.ctx.ego
@@ -96,6 +110,34 @@ test('a protection review cannot dispatch or stop motion', async t => {
   assert.throws(() => ego.directBody({ joints: { joint1: 0.2 } }), /only permits observation/)
   assert.throws(() => ego.directBody({ gripper: 'open' }), /only permits observation/)
   assert.deepEqual(fixture.calls, [])
+})
+
+test('the declared mode intersection can be empty while the jobs interface remains available', () => {
+  const body = { body: 'future-body', skills: ['complete_assembly', 'look_around'], cameras: [], arms: [],
+    s0Tools: {}, skillStatus: true }
+  const names = tools => tools.map(tool => tool.name)
+  const ordinary = egoTools(fakeEgo(), 'off', false, body)
+  assert.ok(names(ordinary).includes('ego_explore'))
+  assert.ok(names(ordinary).includes('skill_status'))
+  assert.ok(!names(ordinary).some(name => ['ego_predict', 'skill_run', 'body_stop'].includes(name)))
+  const toy = egoTools(fakeEgo(), 'toy', false, { ...body, skillStatus: false, skills: ['complete_assembly'] })
+  assert.deepEqual(tool(toy, 'ego_predict').parameters.properties.skill.enum, ['complete_assembly'])
+  assert.ok(!names(toy).includes('skill_status') && !names(toy).includes('ego_explore'))
+  const empty = egoTools(fakeEgo(), 'off', false, { ...body, skills: [] })
+  assert.ok(!names(empty).some(name => ['ego_explore', 'ego_predict', 'skill_run'].includes(name)))
+  const legacyReview = egoTools(fakeEgo(), 'off', true, undefined, true)
+  assert.ok(names(legacyReview).includes('ego_predict') && names(legacyReview).includes('skill_status'))
+  assert.ok(!names(legacyReview).some(name => name.startsWith('body_') || ['ego_explore', 'skill_run'].includes(name)))
+})
+
+test('the G1 action stream requires an explicit compatible world clock', () => {
+  const body = { body: 'agibot-g1', skills: [], cameras: [], arms: [],
+    s0Tools: { body_execute_rab_actions: 'control', body_set_lift: 'control' } }
+  for (const rabTimingIssue of [null, 'freeze_idle', 'timestep', undefined]) {
+    const names = egoTools(fakeEgo(), 'off', false, { ...body, rabTimingIssue }).map(candidate => candidate.name)
+    assert.equal(names.includes('body_execute_rab_actions'), rabTimingIssue === null)
+    assert.ok(names.includes('body_set_lift'))
+  }
 })
 
 test('the profile opt-in exposes PiPER S0 tools and forwards explicit targets', async () => {
@@ -124,6 +166,24 @@ test('ego_predict forwards only the given parameters and hides the raw path', as
   assert.equal(result.receipt, 'rcpt-1')
   assert.equal(result.plan.path, undefined)
   assert.equal(result.plan.reach, 0.3)
+})
+
+test('G1 tools forward base increments and expose the reported S0 capability', async () => {
+  const ego = fakeEgo()
+  ego.directBody = async (command, signal) => {
+    ego.calls.push([command, signal])
+    return { state: 'reached' }
+  }
+  const capabilities = { body: 'agibot-g1', cameras: ['head_camera'], skills: ['navigate'], arms: [],
+    s0Tools: { body_move_base: 'control', body_set_pose: 'control', ego_capture_cameras: 'read' } }
+  const tools = egoTools(ego, 'off', false, capabilities)
+  const move = tool(tools, 'body_move_base')
+  const context = exec(move.name)
+  assert.deepEqual(await move.execute({ forwardM: 0.1, leftM: -0.03, yawRad: 0.2 }, context), { state: 'reached' })
+  assert.deepEqual(ego.calls, [[{ baseDelta: [0.1, -0.03, 0.2] }, context.signal]])
+  assert.match(tool(tools, 'ego_capture_cameras').description, /G1 head RGB camera/)
+  assert.ok(!egoTools(ego, 'off', false, { ...capabilities, s0Tools: { ego_capture_cameras: 'read' } })
+    .some(candidate => candidate.name === 'body_move_base'))
 })
 
 test('ego_predict retains the selected arm in the service request and model receipt', async () => {

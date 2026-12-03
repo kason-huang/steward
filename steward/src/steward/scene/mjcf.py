@@ -42,6 +42,7 @@ from steward.scene.finish import finish_kind, finish_png
 from steward.scene.fasteners import active_welds, features, records, weld_pairs
 from steward.scene.schema import Entity, RigidTree, SceneState
 
+APPEARANCE_MODES = ("flat", "textured")
 _MOUNT_TO_CAMERA = quat_from_matrix(np.array([[0.0, 0.0, -1.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]))
 _JOINT_KIND = {"revolute": "hinge", "prismatic": "slide", "ball": "ball"}
 _DEFAULT_AXIS = {"revolute": [0.0, 0.0, 1.0], "prismatic": [1.0, 0.0, 0.0]}

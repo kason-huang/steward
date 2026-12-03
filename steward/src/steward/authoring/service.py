@@ -29,7 +29,9 @@ from steward.assets.validator import validate_template
 from steward.authoring.host_guests import SCENARIO as HOST_GUESTS_SCENARIO, TASK as HOST_GUESTS_TASK
 from steward.authoring.host_guests import build_host_guests, host_guests_spec
 from steward.authoring.host_guests_original import SCENARIO as HOST_GUESTS_ORIGINAL_SCENARIO
-from steward.authoring.host_guests_original import build_host_guests_original, host_guests_original_spec
+from steward.authoring.host_guests_original import (
+    build_host_guests_original, host_guests_original_spec, refresh_original_cabinet_collision,
+)
 from steward.authoring.merom import build_merom_house, merom_house_spec
 from steward.authoring.robot_tests import RETIRED_ROBOT_TESTS, ROBOT_TESTS, TEST_ASSETS, RobotTest
 from steward.authoring.stock_wooden_tray import SCENARIO as STOCK_TRAY_SCENARIO, TASK as STOCK_TRAY_TASK
@@ -209,7 +211,10 @@ class AuthoringService:
         path = self.root / "scenes" / f"{name}.json"
         if not path.exists():
             raise AuthoringError(f"unknown scene {name!r}")
-        return json.loads(path.read_text(encoding="utf-8"))
+        scene = json.loads(path.read_text(encoding="utf-8"))
+        if name == HOST_GUESTS_ORIGINAL_SCENARIO:
+            refresh_original_cabinet_collision(scene)
+        return scene
 
     def list_scenes(self) -> list[str]:
         return sorted(p.stem for p in (self.root / "scenes").glob("*.json"))

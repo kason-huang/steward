@@ -57,7 +57,7 @@ class EgoIdentity:
             if error.status != 404:
                 raise
             raise HttpError(502, f"Ego API at {url} has no GET /ego/identity route") from error
-        except JSONDecodeError as error:
+        except (JSONDecodeError, UnicodeDecodeError) as error:
             raise HttpError(502, f"Ego API at {url} returned invalid identity JSON") from error
         if isinstance(data, dict):
             robot, body, instance = (data.get(key) for key in ("robotId", "embodiment", "instance"))
@@ -65,7 +65,7 @@ class EgoIdentity:
             recording, prediction = data.get("headRecording"), data.get("prediction")
             fixed = data.get("fixedBase", False)
             heading = data.get("fixedHeading", False)
-            if (all(isinstance(value, str) and value for value in (robot, body, instance))
+            if (all(isinstance(value, str) and value.strip() for value in (robot, body, instance))
                     and re.fullmatch(r"[A-Za-z0-9_-]+", instance)
                     and all(isinstance(values, list) and all(isinstance(v, str) and v for v in values)
                             for values in (skills, arms))

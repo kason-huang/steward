@@ -60,6 +60,7 @@ FIXED_HEADING_NOTE = ("fixed in place and cannot turn: this robot cannot move or
                       "whose line passes through the target; its cameras are fixed, so there is no look_around")
 from steward.ego.estimator import SELF_ID, EgoEstimator, EstimatorConfig, _CONTENT
 from steward.ego.localization_feedback import LocalizationFeedback
+from steward import rab_g1
 from steward.ego import reflection
 from steward.ego.reflection import ReflectionConfig
 from steward.ego.roles import RoleConfig, assign_roles
@@ -293,15 +294,19 @@ class RobotLink:
             return result
 
     def identity(self) -> dict:
-        """The registered embodiment on this robot port, without scene or object state."""
+        """Return the robot port's identity metadata."""
         return call("GET", f"{self.url}/identity")
 
     def require_body(self, body: str) -> dict:
-        """Return the connected robot identity after checking its controller model."""
+        """Return the robot port's identity after checking its robot ID and embodiment."""
         identity = self.identity()
+        if not isinstance(identity, dict) or not isinstance(identity.get("embodiment"), str):
+            raise ValueError("Robot port GET /identity must include an embodiment")
         actual = identity["embodiment"]
         if actual != body:
             raise ValueError(f"Controller for {body!r} cannot drive {actual!r}; use steward ego --body {actual}")
+        if not isinstance(identity.get("robotId"), str) or not identity["robotId"].strip():
+            raise ValueError("Robot port GET /identity must include a non-empty robotId")
         return identity
 
     def sensors(self) -> dict:
@@ -420,6 +425,14 @@ class RobotLink:
     def sleep(self, seconds: float) -> float:
         """Let ``seconds`` of world time pass and return the world time then."""
         return self.wait_until(self.wait_until() + seconds)
+
+    def poll_motion_clock(self, stamp: float) -> None:
+        """Request the next encoder sample with a bounded wait, including in a frozen idle world."""
+        try:
+            call("POST", f"{self.url}/clock/wait", {"until": stamp + 0.04, "timeoutS": 0.20}, timeout=1.0)
+        except HttpError as exc:
+            if exc.status != 504:
+                raise
 
     def release(self, hold: str) -> None:
         if _assembly_enabled():
@@ -2439,19 +2452,25 @@ class EgoRuntime:
         packet = self.link.cameras()
         return {key: value for key, value in packet.items() if key != "joint_encoders"} | {"gripper_pose": self._gripper_pose(packet)}
 
-    def gripper_pose(self) -> dict:
+    def gripper_pose(self, arm: str | None = None) -> dict:
         """Current gripper-link pose relative to the base and the robot cameras, without imaging."""
         packet = self.link.kinematics()
-        result = self._gripper_pose(packet)
-        if self.body_control is not None:
-            result["tcp_pose"] = self.body_control.measured_pose(packet["joint_encoders"]).to_dict()
+        adapter = self.body_control.select_arm(arm) if self.body_control is not None else None
+        if arm is not None and adapter is None:
+            raise ValueError("this body does not accept an arm selector")
+        gripper = adapter.describe_arm()["gripper"] if arm is not None and adapter else None
+        result = self._gripper_pose(packet, gripper)
+        if adapter is not None:
+            result["tcp_pose"] = adapter.measured_pose(packet["joint_encoders"]).to_dict()
         return result
 
-    def _gripper_pose(self, packet: dict) -> dict:
+    def _gripper_pose(self, packet: dict, gripper: str | None = None) -> dict:
         """The pose of the gripper the arm works with, its joints read as the arm's virtual joints."""
         joints = packet["joint_encoders"]
-        virtual = None if self.arm is None else self.arm.joints_of(joints, {"x": 0.0, "y": 0.0, "yaw": 0.0})
-        return gripper_pose(self.estimator.robot_model, packet, self.gripper_link, virtual)
+        gripper = gripper or self.gripper_link
+        virtual = (self.arm.joints_of(joints, {"x": 0.0, "y": 0.0, "yaw": 0.0})
+                   if self.arm is not None and gripper == self.gripper_link else None)
+        return gripper_pose(self.estimator.robot_model, packet, gripper, virtual)
 
     def camera_calibration(self) -> dict:
         """Read fixed camera calibration through the robot sensor port, with no absolute poses."""
@@ -3230,7 +3249,7 @@ class EgoRuntime:
 
     def describe_body(self) -> dict:
         """Describe the attached robot's supported operations and sensor ids."""
-        arms = ([self.body_control.describe_arm()] if self.body_control is not None else
+        arms = (self.body_control.describe_arms() if self.body_control is not None else
                 [{"id": link["id"], "gripper": link["id"]} for link in self.estimator.robot_model["body"]["links"]
                  if any(a.get("value") == "grasp-point" for a in link.get("affordances", []))])
         return {"body": self.body_id, "skills": self.available_skills(), "arms": arms,
@@ -3695,15 +3714,25 @@ class EgoRuntime:
 
     def direct_body(self, body: dict, cancelled: Callable[[], bool]) -> dict:
         """Command native targets and wait for measured feedback while keeping stop available."""
+        if "rabActions" in body:
+            if any(key in body for key in ("joints", "gripper", "pose", "baseDelta", "liftM", "arm")):
+                raise ValueError("submit the RAB chunk as a single S0 operation")
+            return self._rab_actions(body, cancelled)
         adapter = self.body_control
         if adapter is None:
             raise PermissionError("this body does not support direct S0 commands")
         owner, revision, task_id = (body.get(key) for key in ("owner", "intentRevision", "taskId"))
-        joints, gripper, tool_pose = (body.get(key) for key in ("joints", "gripper", "pose"))
-        if sum(value is not None for value in (joints, gripper, tool_pose)) != 1:
-            raise ValueError("provide one of joints, gripper ('open' or 'close'), or pose")
+        joints, gripper, tool_pose, base_delta, lift_m = (
+            body.get(key) for key in ("joints", "gripper", "pose", "baseDelta", "liftM"))
+        if sum(value is not None for value in (joints, gripper, tool_pose, base_delta, lift_m)) != 1:
+            raise ValueError("provide one of joints, gripper ('open' or 'close'), pose, baseDelta, or liftM")
         if gripper is not None and gripper not in ("open", "close"):
             raise ValueError("gripper must be 'open' or 'close'")
+        side = body.get("arm")
+        if side is not None and tool_pose is None and gripper is None:
+            raise ValueError("arm can only select a pose or gripper command")
+        adapter = adapter.select_arm(side)
+        gripper_link = adapter.describe_arm()["gripper"]
 
         token = (uuid.uuid4().hex, task_id)
         completed = False
@@ -3722,7 +3751,11 @@ class EgoRuntime:
                 start = self.link.proprioception(timeout=1.0)
                 if cancelled():
                     raise CancelledError()
-                if tool_pose is not None:
+                if base_delta is not None:
+                    move = adapter.base_move(base_delta, start["joints"])
+                elif lift_m is not None:
+                    move = adapter.lift_move(lift_m)
+                elif tool_pose is not None:
                     move = adapter.pose_move(tool_pose, start["joints"])
                 elif joints is not None:
                     move = adapter.joint_move(joints)
@@ -3751,7 +3784,7 @@ class EgoRuntime:
                 pose = adapter.measured_pose(frame["joints"]) if move.target_pose is not None else None
                 if pose is not None:
                     at_target = at_target and pose.matches(move.target_pose)
-                grip = frame["gripper"]
+                grip = frame.get("grippers", {}).get(gripper_link, frame["gripper"])
                 if gripper == "open":
                     at_target = at_target and not grip["holding"]
                 elif gripper == "close":
@@ -3767,11 +3800,12 @@ class EgoRuntime:
                             self._log("s0", f"S0 到达目标 {move.command}，编码器 {measured}")
                             completed = True
                             return {"id": token[0], "state": "reached", "gripper": grip, "stamp": stamp,
+                                    **({"liftM": next(iter(measured.values()))} if lift_m is not None else {}),
                                     **({"pose": pose.to_dict()} if pose is not None else
                                        {"command": move.command, "joints": measured})}
                 else:
                     reached_at = None
-                time.sleep(0.04)
+                self.link.poll_motion_clock(stamp)
             raise RuntimeError("direct S0 command timed out waiting for encoder confirmation")
         finally:
             with self._dispatch_lock:
@@ -3780,6 +3814,106 @@ class EgoRuntime:
                         self._direct_motion = None
                     else:
                         self._hold_motion("protection")
+
+    def rab_contract(self) -> dict:
+        """Return the native22 contract for the attached G1 only."""
+        if self.body_id != "agibot-g1" or self.body_control is None:
+            raise ValueError("RAB native22 requires AgiBot G1")
+        return rab_g1.specification({name: (entry["lo"], entry["hi"])
+                                     for name, entry in self.body_control.limits.items()})
+
+    def rab_observation(self) -> dict:
+        """Read robot-only state and synchronized RGB from an idle policy boundary."""
+        self.rab_contract()
+        with self._dispatch_lock:
+            job = self.executor.current
+            if self._direct_motion is not None or (job is not None and job.state == "running"):
+                raise PermissionError("wait for robot motion before reading a RAB observation")
+            return call("GET", f"{self.link.url}/rab/observation", timeout=15)
+
+    def _rab_actions(self, body: dict, cancelled: Callable[[], bool]) -> dict:
+        limits = self.rab_contract()["joint_limits"]
+        request = body["rabActions"]
+        if not isinstance(request, dict) or request.keys() != {"episode_id", "expected_step", "time_s", "actions"}:
+            raise ValueError("RAB actions require episode_id, expected_step, time_s and actions")
+        if (not isinstance(request["episode_id"], str) or type(request["expected_step"]) is not int
+                or type(request["time_s"]) not in (float, int) or not math.isfinite(request["time_s"])):
+            raise ValueError("invalid RAB observation identity")
+        owner, revision, task_id = (body.get(key) for key in ("owner", "intentRevision", "taskId"))
+        token = (uuid.uuid4().hex, task_id)
+        hold = f"rab/{token[0]}"
+        clock_requested = False
+        attempted = False
+        completed = False
+
+        def wait_at(stamp: float | None) -> float:
+            nonlocal clock_requested
+            deadline = time.monotonic() + 5.0
+            while True:
+                if cancelled():
+                    raise CancelledError()
+                with self._dispatch_lock:
+                    if self._direct_motion is not token:
+                        raise PermissionError("RAB motion was interrupted")
+                try:
+                    wait = {"hold": hold, "timeoutS": 0.20}
+                    if stamp is not None:
+                        wait["until"] = stamp
+                    clock_requested = True
+                    return call("POST", f"{self.link.url}/clock/wait", wait, timeout=1.0)["t"]
+                except HttpError as exc:
+                    if exc.status != 504 or time.monotonic() >= deadline:
+                        raise
+
+        try:
+            with self._dispatch_lock:
+                if not owner or owner != self.control_owner or not task_id:
+                    raise PermissionError("direct S0 commands require an active, controlled Ego Harness task")
+                self._check_intent_revision(owner, revision)
+                self._check_task(task_id)
+                job = self.executor.current
+                if self._direct_motion is not None or (job is not None and job.state == "running"):
+                    raise PermissionError("wait for current motion to finish before issuing RAB actions")
+                epoch = self._ready_motion_epoch()
+                self._direct_motion = token
+            start = wait_at(None)
+            identity = call("GET", f"{self.link.url}/rab/state", timeout=2)
+            if (identity["episode_id"] != request["episode_id"] or identity["step"] != request["expected_step"]
+                    or not math.isclose(start, request["time_s"], rel_tol=0, abs_tol=1e-7)):
+                raise ValueError("RAB observation is stale; read a new observation")
+            frames = request["actions"]
+            rab_g1.decode(frames, limits, tuple(identity["previous_base"]))
+            stamp = start
+            for index, frame in enumerate(frames, 1):
+                with self._dispatch_lock:
+                    if self._direct_motion is not token or cancelled():
+                        raise PermissionError("RAB motion was interrupted")
+                    attempted = True
+                    call("POST", f"{self.link.url}/rab/frame", {"frame": frame, "motionEpoch": epoch,
+                         "episode_id": identity["episode_id"], "time_s": stamp}, timeout=2)
+                target = start + index * rab_g1.PERIOD
+                stamp = wait_at(target)
+                if not math.isclose(stamp, target, rel_tol=0, abs_tol=1e-7):
+                    raise RuntimeError("RAB physics clock left its 20 Hz frame boundary")
+            end = call("GET", f"{self.link.url}/rab/state", timeout=2)
+            with self._dispatch_lock:
+                if (cancelled() or self._direct_motion is not token or end["episode_id"] != identity["episode_id"]
+                        or self._ready_motion_epoch() != epoch):
+                    raise PermissionError("RAB episode or motion authority changed")
+                completed = True
+            return {"state": "executed", "frames": len(frames), "control_hz": 20, "start_time_s": start,
+                    **{k: end[k] for k in ("episode_id", "step", "time_s")}}
+        finally:
+            try:
+                with self._dispatch_lock:
+                    if self._direct_motion is token:
+                        if attempted and not completed:
+                            self._hold_motion("protection")
+                        else:
+                            self._direct_motion = None
+            finally:
+                if clock_requested:
+                    self.link.release(hold)
 
     def stop_motion(self, *, owner: str | None = None, intent_revision: str | None = None,
                     task_id: str | None = None, hold_during_handoff: bool = False) -> dict:

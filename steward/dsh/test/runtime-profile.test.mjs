@@ -65,22 +65,36 @@ for (const artifact of ['src/index.ts', 'lib/index.js']) {
       const ego = new EgoRuntimeClient(ctx, { endpoint: 'http://ego.invalid', timeoutMs: 1000,
         cameraCaptureDir: 'unused', cameraMaxBytes: 1000 })
       const registered = []
-      await assert.rejects(apply({ ego, tools: { register: tool => registered.push(tool) } }), /Unsupported Ego assembly profile/)
+      await assert.rejects(apply({ ego, effect: fn => fn(), tools: { register: tool => registered.push(tool) } }), /Unsupported Ego assembly profile/)
       assert.deepEqual(registered, [])
     })
   }
-  for (const body of ['xlerobot', 'phyagent-piper']) test(`${artifact}: discovers ${body} and forwards a common TCP request`, async t => {
+  for (const body of ['xlerobot', 'phyagent-piper', 'agibot-g1']) test(`${artifact}: discovers ${body} and forwards a common TCP request`, async t => {
     const calls = []
-    const skills = body === 'xlerobot' ? ['navigate', 'pick', 'place', 'look_around'] : ['pick', 'place']
+    const gripperReads = []
+    const skills = body === 'phyagent-piper' ? ['pick', 'place'] : ['navigate', 'pick', 'place', 'look_around']
     const target = { position: [0.27, -0.155, 0.85], orientation: [0, 1, 0, 0] }
     const feedback = { id: 'command', state: 'reached', pose: target, stamp: 1, gripper: { holding: false } }
-    const capabilities = { body, skills, cameras: ['camera'], arms: [{ id: 'working' }],
+    const capabilities = { body, skills, ...(body === 'agibot-g1' ? { rabTimingIssue: null } : {}), cameras: ['camera'], arms: [{ id: 'working' }],
       s0Tools: { ego_gripper_pose: 'read', body_set_pose: 'control', body_set_gripper: 'control',
-        ...(body === 'phyagent-piper' ? { body_set_joints: 'control' } : {}) },
+        ...(body === 'phyagent-piper' ? { body_set_joints: 'control' } : {}),
+        ...(body === 'agibot-g1' ? { body_move_base: 'control', body_set_lift: 'control',
+          body_execute_rab_actions: 'control' } : {}) },
       tcp: { frame: 'base', orientationOrder: 'wxyz' } }
     t.mock.method(globalThis, 'fetch', async (url, options) => {
-      const path = new URL(url).pathname
+      const { pathname: path, searchParams } = new URL(url)
       if (path === '/ego/control') return Response.json({ owner: null, capabilities })
+      if (path === '/ego/gripper/pose') {
+        const side = searchParams.get('arm')
+        gripperReads.push(side)
+        const identity = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+        const joints = side === 'right' ? ['idx01_body_joint1', 'idx02_body_joint2',
+          ...Array.from({ length: 7 }, (_, index) => `idx${61 + index}_arm_r_joint${index + 1}`)] : ['lift', 'reach']
+        return Response.json({ stamp: 1, pose_source: 'joint_encoders_and_robot_model', gripper_frame: 'gripper',
+          gripper_link: `steward_${side ?? 'left'}_tcp`, gripper_axes: 'x_forward_y_left_z_up',
+          camera_axes: 'opencv_x_right_y_down_z_forward', gripper_to_base: identity, gripper_to_camera: { head_camera: identity },
+          joint_positions: Object.fromEntries(joints.map(joint => [joint, 0])), tcp_pose: target })
+      }
       assert.equal(path, '/ego/body/command')
       calls.push(JSON.parse(options.body))
       return Response.json(feedback)
@@ -91,9 +105,9 @@ for (const artifact of ['src/index.ts', 'lib/index.js']) {
       taskId: 'task', intentRevision: 'revision' }
     const ego = new EgoRuntimeClient(ctx, config)
     const registered = []
-    await apply({ ego, tools: { register: tool => registered.push(tool) } })
+    await apply({ ego, effect: fn => fn(), tools: { register: tool => registered.push(tool) } })
     assert.deepEqual(registered.filter(tool => tool.name.startsWith('body_set_')).map(tool => tool.name),
-      ['body_set_pose', 'body_set_gripper'])
+      [...(body === 'agibot-g1' ? ['body_set_lift'] : []), 'body_set_pose', 'body_set_gripper'])
     const poseTool = registered.find(tool => tool.name === 'body_set_pose')
     const execution = { signal: new AbortController().signal }
     assert.deepEqual(await poseTool.execute(target, execution), feedback)
@@ -104,18 +118,60 @@ for (const artifact of ['src/index.ts', 'lib/index.js']) {
     assert.equal(description.s0Tools.body_set_joints, undefined)
     assert.deepEqual(registered.find(tool => tool.name === 'ego_predict').parameters.properties.skill.enum.sort(),
       skills.filter(skill => skill !== 'look_around').sort())
-    assert.equal(registered.some(tool => tool.name === 'ego_explore'), body === 'xlerobot')
+    assert.equal(registered.some(tool => tool.name === 'ego_explore'), body !== 'phyagent-piper')
+    if (body === 'phyagent-piper') {
+      const debugTools = []
+      await apply({ ego, effect: fn => fn(), tools: { register: tool => debugTools.push(tool) } },
+        { allowDirectS0: true })
+      assert.ok(debugTools.some(tool => tool.name === 'body_set_joints'))
+    }
+    if (body === 'agibot-g1') {
+      const base = registered.find(tool => tool.name === 'body_move_base')
+      assert.deepEqual(await base.execute({ forwardM: 0.05, leftM: 0, yawRad: 0 }, execution), feedback)
+      assert.deepEqual(calls.at(-1), { baseDelta: [0.05, 0, 0], owner: 'operator', taskId: 'task', intentRevision: 'revision' })
+      const rabActions = { episode_id: 'episode', expected_step: 0, time_s: 0, actions: [Array(22).fill(0)] }
+      await registered.find(tool => tool.name === 'body_execute_rab_actions').execute(rabActions, execution)
+      assert.deepEqual(calls.at(-1), { rabActions, owner: 'operator', taskId: 'task', intentRevision: 'revision' })
+      const lift = registered.find(tool => tool.name === 'body_set_lift')
+      await lift.execute({ liftM: 0.45 }, execution)
+      assert.deepEqual(calls.at(-1), { liftM: 0.45, owner: 'operator', taskId: 'task', intentRevision: 'revision' })
+      assert.deepEqual(poseTool.parameters.properties.arm.enum, ['left', 'right'])
+      await poseTool.execute({ ...target, arm: 'right' }, execution)
+      assert.deepEqual(calls.at(-1), { pose: target, arm: 'right', owner: 'operator', taskId: 'task', intentRevision: 'revision' })
+      await registered.find(tool => tool.name === 'body_set_gripper').execute({ action: 'close', arm: 'right' }, execution)
+      assert.deepEqual(calls.at(-1), { gripper: 'close', arm: 'right', owner: 'operator', taskId: 'task', intentRevision: 'revision' })
+      const gripperPose = registered.find(tool => tool.name === 'ego_gripper_pose')
+      const rightPose = await gripperPose.execute({ arm: 'right' }, execution)
+      assert.equal(rightPose.gripper_link, 'steward_right_tcp')
+      assert.deepEqual(rightPose.tcp_pose, target)
+      assert.equal(rightPose.joint_positions.idx67_arm_r_joint7, 0)
+      assert.equal((await gripperPose.execute({}, execution)).gripper_link, 'steward_left_tcp')
+      assert.deepEqual(gripperReads, ['right', null])
+    }
 
     const readOnlyContext = new Context()
     t.after(() => readOnlyContext.fiber.dispose())
     const readOnly = new EgoRuntimeClient(readOnlyContext, { ...config, readOnly: true })
     const restricted = []
-    await apply({ ego: readOnly, tools: { register: tool => restricted.push(tool) } }, { allowDirectS0: true })
-    assert.ok(!restricted.some(tool => tool.name.startsWith('body_set_')))
+    await apply({ ego: readOnly, effect: fn => fn(), tools: { register: tool => restricted.push(tool) } }, { allowDirectS0: true })
+    assert.ok(!restricted.some(tool => tool.name.startsWith('body_set_')
+      || tool.name === 'body_move_base' || tool.name === 'body_execute_rab_actions'))
     const readOnlyDescription = await restricted.find(tool => tool.name === 'ego_capabilities').execute({}, execution)
     assert.deepEqual(readOnlyDescription.s0Tools, { ego_gripper_pose: 'read' })
     assert.throws(() => readOnly.directBody({ pose: target }), /only permits observation/)
-    assert.equal(calls.length, 1)
+    assert.equal(calls.length, body === 'agibot-g1' ? 6 : 1)
+  })
+  test(`${artifact}: rejects malformed capability declarations before registration`, async t => {
+    const base = { body: 'agibot-g1', skills: [], cameras: [], arms: [], s0Tools: {} }
+    for (const fields of [{ skills: 'pick' }, { s0Tools: { body_set_pose: 'unsafe' } },
+      { skillStatus: 'yes' }, { rabTimingIssue: 'unknown_clock' }]) {
+      const ctx = new Context()
+      t.after(() => ctx.fiber.dispose())
+      const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ capabilities: { ...base, ...fields } }))
+      const ego = new EgoRuntimeClient(ctx, { endpoint: 'http://ego.invalid', timeoutMs: 1000 })
+      await assert.rejects(apply({ ego, effect: () => assert.fail('invalid capabilities registered a tool') }), /Invalid (Ego capabilities response|S0 access mode)/)
+      fetch.mock.restore()
+    }
   })
   test(`${artifact}: connection failure prevents registration instead of guessing`, async t => {
     t.mock.method(globalThis, 'fetch', async () => { throw Error('unavailable') })
@@ -123,7 +179,7 @@ for (const artifact of ['src/index.ts', 'lib/index.js']) {
     const ego = new EgoRuntimeClient(ctx, { endpoint: 'http://ego.invalid', timeoutMs: 1000,
       cameraCaptureDir: 'unused', cameraMaxBytes: 1000 })
     const registered = []
-    await assert.rejects(apply({ ego, tools: { register: tool => registered.push(tool) } }), /unavailable/)
+    await assert.rejects(apply({ ego, effect: fn => fn(), tools: { register: tool => registered.push(tool) } }), /unavailable/)
     assert.deepEqual(registered, [])
   })
 }

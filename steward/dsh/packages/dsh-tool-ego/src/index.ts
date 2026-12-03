@@ -9,7 +9,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool, type InferValue, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
-import { recordingId } from '@steward/dsh-ego'
+import { egoTaskGroups, recordingId } from '@steward/dsh-ego'
 import type { EgoCapabilities, EgoService, EgoSkill, JsonObject, PredictionReceipt, SkillJob } from '@steward/dsh-ego'
 
 export const name = 'steward-tool-ego'
@@ -28,23 +28,34 @@ function text(value: unknown): [{ type: 'text'; text: string }] {
   return [{ type: 'text', text: JSON.stringify(value, null, 1) }]
 }
 
-function skillChoices(skills: EgoSkill[], capabilities?: EgoCapabilities): EgoSkill[] {
-  const available = capabilities === undefined ? skills : skills.filter(skill => capabilities.skills.includes(skill))
-  return available.length > 0 ? available : skills
-}
+const TASK_SKILLS: EgoSkill[] = ['regrasp_upright', 'assemble_onto', 'fasten_onto', 'seat_screw',
+  'drive_screw', 'flip_assembly', 'navigate', 'pick', 'place', 'pour', 'open', 'close']
+const REVIEW_MOTION = new Set(['ego_explore', 'skill_run', 'body_stop'])
+const PERCEPTION_TOOLS = new Set(['ego_capabilities', 'ego_state', 'ego_query', 'ego_observe',
+  'ego_capture_cameras', 'ego_camera_calibration', 'ego_explore', 'ego_inspect', 'ego_screw_holes',
+  'ego_match_face', 'ego_candidates', 'ego_annotate', 'ego_forget', 'ego_verify_placement'])
+const SKILL_TOOLS = new Set(['ego_predict', 'skill_run', 'skill_status'])
+const DIRECT_READS = new Set(['ego_motion_status', 'ego_gripper_pose'])
 
-function describeTools(tools: ToolDefinition[], capabilities?: EgoCapabilities): ToolDefinition[] {
-  if (capabilities === undefined) return tools
-  const registered = tools.filter(tool => {
-    if (tool.name === 'ego_explore') return capabilities.skills.includes('look_around')
-    if (['ego_predict', 'skill_run', 'skill_status'].includes(tool.name)) {
-      return capabilities.skills.some(skill => skill !== 'look_around')
+function describeTools(tools: ToolDefinition[], skills: EgoSkill[], readOnly: boolean,
+  capabilities?: EgoCapabilities): ToolDefinition[] {
+  const s0 = capabilities?.s0Tools
+  const registered = tools.filter(({ name }) => {
+    if (readOnly && (REVIEW_MOTION.has(name) || s0?.[name] === 'control' || (name.startsWith('body_') && s0?.[name] !== 'read'))) return false
+    if (name === 'ego_explore') return !capabilities || capabilities.skills.includes('look_around')
+    if (name === 'ego_predict' || name === 'skill_run') return skills.length > 0
+    if (name === 'skill_status') return capabilities?.skillStatus !== false
+    if (name === 'body_stop' || name === 'ego_motion_status' || name === 'ego_gripper_pose') {
+      return !s0 || Object.hasOwn(s0, name)
     }
     return true
   })
+  if (capabilities === undefined) return registered
   const names = new Set(registered.map(tool => tool.name))
   const s0Tools = Object.fromEntries(Object.entries(capabilities.s0Tools).filter(([name]) => names.has(name)))
-  const descriptor = { ...capabilities, s0Tools }
+  const available = new Set<string>(skills)
+  if (names.has('ego_explore')) available.add('look_around')
+  const descriptor = { ...capabilities, skills: capabilities.skills.filter(skill => available.has(skill)), s0Tools }
   registered.push(defineTool({
     name: 'ego_capabilities',
     description: 'Read the connected robot’s arm and camera capabilities, available skills, S0 tools and TCP pose constraints.',
@@ -81,11 +92,17 @@ function jobView(job: SkillJob): JsonObject {
  * @param profile - resolved runtime profile, or the environment for standalone factories.
  * @param allowDirectS0 - profile opt-in to PiPER commissioning controls.
  * @param capabilities - the connected body and its session-scoped S0 permissions.
+ * @param readOnly - whether the session is a protection review.
  * @returns tool definitions in registration order.
  */
 export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY_PROFILE,
-  allowDirectS0 = false, capabilities?: EgoCapabilities): ToolDefinition[] {
-  if (profile === 'toy') return describeTools(assemblyTools(ego, capabilities), capabilities)
+  allowDirectS0 = false, capabilities?: EgoCapabilities, readOnly = capabilities?.readOnly ?? false): ToolDefinition[] {
+  const modeSkills: EgoSkill[] = profile === 'toy' ? ['complete_assembly', ...TASK_SKILLS]
+    : TASK_SKILLS.flatMap(skill => skill === 'navigate' ? ['insert_screw_into_hole', skill] : [skill])
+  const skills = modeSkills.filter(skill => !capabilities || capabilities.skills.includes(skill))
+  if (profile === 'toy') return describeTools(assemblyTools(ego, skills), skills, readOnly, capabilities)
+  const armSelector = { type: 'string', enum: ['left', 'right'], description: 'G1 arm to use. Defaults to left.' } as const
+  const armParameter: { arm?: typeof armSelector } = capabilities?.body === 'agibot-g1' ? { arm: armSelector } : {}
   const tools: ToolDefinition[] = [
     defineTool({
       name: 'ego_state',
@@ -134,7 +151,9 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
     }),
     defineTool({
       name: 'ego_capture_cameras',
-      description: 'Capture your left, original and right RGB cameras at one sensor timestamp without moving. '
+      description: capabilities?.body === 'agibot-g1'
+        ? 'Capture the G1 head RGB camera and depth in millimetres without moving. Returns image paths, camera calibration and synchronized gripper pose.'
+        : 'Capture your left, original and right RGB cameras at one sensor timestamp without moving. '
         + 'Saves three JPEG images and a manifest in your workspace and returns their paths, pixel intrinsics K, '
         + 'and fixed camera_to_reference calibration in OpenCV axes, metres, relative to the original head camera. '
         + 'Includes gripper_pose from the same encoder timestamp, with gripper_to_camera transforms for all three views. '
@@ -189,10 +208,10 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
         + 'points (x forward, y left, z up) into each OpenCV camera frame (x right, y down, z forward), translations in metres. '
         + 'The gripper frame is the gripper link origin. Includes sensor timestamp, measured joint positions and gripper_to_base. '
         + 'For a pose synchronized to images, use ego_capture_cameras and its embedded gripper_pose instead of combining separate calls.',
-      parameters: {},
+      parameters: armParameter,
       output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
-      async execute(_args, exec) {
-        return json(await ego.gripperPose(exec.signal))
+      async execute({ arm }, exec) {
+        return json(await ego.gripperPose(exec.signal, arm))
       },
     }),
     defineTool({
@@ -208,7 +227,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
         return json(jobView(await ego.wait(job.id, args.timeoutS ?? 120, exec.signal)))
       },
     }),
-    defineTool({
+    ...(skills.length ? [defineTool({
       name: 'ego_predict',
       description: 'Predict the consequences of a skill before doing it. Returns a receipt with a risk score, the '
         + 'issues found (for example a target whose position is too uncertain to grasp reliably), and the planned '
@@ -288,7 +307,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
         + 'A correction proposal keeps the measured centre: re-identify the object, predict pick, then predict '
         + 'the supplied place parameters and reobserve. Confirm asymmetric features before accepting a directed orientation.',
       parameters: {
-        skill: { type: 'string', enum: skillChoices(['regrasp_upright', 'assemble_onto', 'fasten_onto', 'seat_screw', 'drive_screw', 'flip_assembly', 'insert_screw_into_hole', 'navigate', 'pick', 'place', 'pour', 'wipe', 'open', 'close'], capabilities), required: true, description: 'Skill to predict.' },
+        skill: { type: 'string', enum: skills, required: true, description: 'Skill to predict.' },
         turnOver: { type: 'boolean', description: 'flip_assembly: turn the assembly over (default true); false lifts and sets down to inspect following.' },
         drive: { type: 'boolean', description: 'fasten_onto: false seats screws without using a powered driver; default false; explicitly set true to drive. Action choice only, independent of environment mode.' },
         correctOnce: { type: 'boolean', description: 'Simple seating: observe and compensate a fresh out-of-capture landing error (default true).' },
@@ -326,7 +345,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
         }
         return json(receiptView(await ego.predict(args.skill, params, exec.signal)))
       },
-    }),
+    })] : []),
     defineTool({
       name: 'ego_screw_holes',
       description: 'Locate the screw holes on a part in the world frame and report whether each faces up. Pulls a fresh '
@@ -499,7 +518,8 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
     }),
     defineTool({
       name: 'ego_motion_status',
-      description: 'Read whether S0 is ready, stopping, held at measured standstill, or unknown. This never commands motion.',
+      description: 'Read whether S0 is ready, stopping, held at measured standstill, or unknown. This never commands motion.'
+        + (capabilities?.body === 'agibot-g1' ? ' liftM reports the measured lift extension from its lowest position.' : ''),
       parameters: {},
       output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
       execute: async (_args, exec) => json(await ego.motionStatus(exec.signal)),
@@ -534,6 +554,46 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
     }),
   ]
   const s0 = capabilities?.s0Tools
+  if (s0?.body_execute_rab_actions === 'control' && capabilities?.rabTimingIssue === null) {
+    tools.push(defineTool({
+      name: 'body_execute_rab_actions',
+      description: 'Apply physical-unit RobotAgentBench G1 native22 action frames at 20 Hz on the MuJoCo clock. '
+        + 'Use the current robot observation identity. Each frame applies whole-body targets together.',
+      parameters: {
+        episode_id: { type: 'string', required: true },
+        expected_step: { type: 'number', required: true },
+        time_s: { type: 'number', required: true },
+        actions: { type: 'array', items: { type: 'array', items: { type: 'number' } }, required: true },
+      },
+      output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
+      execute: async (rabActions, exec) => json(await ego.directBody({ rabActions }, exec.signal)),
+    }))
+  }
+  if (s0?.body_set_lift === 'control') {
+    tools.push(defineTool({
+      name: 'body_set_lift',
+      description: 'Move the shared G1 lift column while keeping both arms’ joint targets. Returns the measured lift extension.',
+      parameters: {
+        liftM: { type: 'number', required: true, description: 'Absolute lift extension in metres above the lowest position.' },
+      },
+      output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
+      execute: async ({ liftM }, exec) => json(await ego.directBody({ liftM }, exec.signal)),
+    }))
+  }
+  if (s0?.body_move_base === 'control') {
+    tools.push(defineTool({
+      name: 'body_move_base',
+      description: 'Execute a short G1 base-relative move without path planning. Read the measured base encoders on arrival. Use navigate for obstacle-aware travel.',
+      parameters: {
+        forwardM: { type: 'number', required: true, description: 'Forward translation in metres; negative goes backward.' },
+        leftM: { type: 'number', required: true, description: 'Left translation in metres; combined translation at most 0.20 m.' },
+        yawRad: { type: 'number', required: true, description: 'Counterclockwise turn in radians, between -0.35 and 0.35.' },
+      },
+      output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
+      execute: async ({ forwardM, leftM, yawRad }, exec) =>
+        json(await ego.directBody({ baseDelta: [forwardM, leftM, yawRad] }, exec.signal)),
+    }))
+  }
   if (s0?.body_set_pose === 'control') {
     tools.push(defineTool({
       name: 'body_set_pose',
@@ -543,10 +603,11 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
           description: 'Three coordinates [x, y, z] in metres, base axes forward, left, up.' },
         orientation: { type: 'array', items: { type: 'number' }, required: true,
           description: 'Unit quaternion [w, x, y, z] rotating the tool frame into the base frame.' },
+        ...armParameter,
       },
       output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
-      execute: async ({ position, orientation }, exec) =>
-        json(await ego.directBody({ pose: { position, orientation } }, exec.signal)),
+      execute: async ({ position, orientation, arm }, exec) =>
+        json(await ego.directBody({ pose: { position, orientation }, ...(arm === undefined ? {} : { arm }) }, exec.signal)),
     }))
   }
   if (allowDirectS0 && (s0 === undefined || s0.body_set_joints === 'control')) {
@@ -576,22 +637,29 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
         + 'Returns the finger encoders and whether the gripper holds anything.',
       parameters: {
         action: { type: 'string', enum: ['open', 'close'], required: true },
+        ...armParameter,
       },
       output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
-      execute: async ({ action }, exec) => json(await ego.directBody({ gripper: action }, exec.signal)),
+      execute: async ({ action, arm }, exec) =>
+        json(await ego.directBody({ gripper: action, ...(arm === undefined ? {} : { arm }) }, exec.signal)),
     }))
   }
-  return describeTools(tools, capabilities)
+  return describeTools(tools, skills, readOnly, capabilities)
 }
 
 export async function apply(ctx: Context, config: { allowDirectS0?: boolean } = {}): Promise<void> {
   const profile = await ctx.ego.assemblyProfile()
-  const tools = egoTools(ctx.ego, profile, config.allowDirectS0, await ctx.ego.capabilities?.())
+  const tools = egoTools(ctx.ego, profile, config.allowDirectS0, await ctx.ego.capabilities?.(), ctx.ego.readOnly)
   if (profile === 'toy') {
     console.error('STEWARD_HARNESS_INTERFACE ' + JSON.stringify({ profile: 'toy', module: import.meta.url,
       tools: tools.map(tool => tool.name), predict: tools.find(tool => tool.name === 'ego_predict')?.parameters }))
   }
-  for (const tool of tools) ctx.tools.register(tool)
+  for (const tool of tools) {
+    if (PERCEPTION_TOOLS.has(tool.name)) egoTaskGroups.set(tool, 'perception')
+    else if (SKILL_TOOLS.has(tool.name)) egoTaskGroups.set(tool, 'skill')
+    else if (DIRECT_READS.has(tool.name) || tool.name.startsWith('body_')) egoTaskGroups.set(tool, 'direct')
+    ctx.effect(() => ctx.tools.register(tool))
+  }
 }
 
 
@@ -694,7 +762,7 @@ function assemblyJobView(job: SkillJob): JsonObject {
  * @param ego - the `ctx.ego` service.
  * @returns tool definitions in registration order.
  */
-function assemblyTools(ego: EgoService, capabilities?: EgoCapabilities): ToolDefinition[] {
+function assemblyTools(ego: EgoService, skills: EgoSkill[]): ToolDefinition[] {
   return [
     defineTool({
       name: 'ego_state',
@@ -819,7 +887,7 @@ function assemblyTools(ego: EgoService, capabilities?: EgoCapabilities): ToolDef
         return json(assemblyJobView(await ego.wait(job.id, timeoutS + 1, exec.signal)))
       },
     }),
-    defineTool({
+    ...(skills.length ? [defineTool({
       name: 'ego_predict',
       description: 'Predict the consequences of a skill before doing it. Returns a receipt with a risk score, the '
         + 'issues found (for example a target whose position is too uncertain to grasp reliably), and the planned '
@@ -908,7 +976,7 @@ function assemblyTools(ego: EgoService, capabilities?: EgoCapabilities): ToolDef
         + 'A correction proposal keeps the measured centre: re-identify the object, predict pick, then predict '
         + 'the supplied place parameters and reobserve. Confirm asymmetric features before accepting a directed orientation.',
       parameters: {
-        skill: { type: 'string', enum: skillChoices(['complete_assembly', 'regrasp_upright', 'assemble_onto', 'fasten_onto', 'seat_screw', 'drive_screw', 'flip_assembly', 'navigate', 'pick', 'place', 'pour', 'wipe', 'open', 'close'], capabilities), required: true, description: 'Skill to predict.' },
+        skill: { type: 'string', enum: skills, required: true, description: 'Skill to predict.' },
         interfaces: { type: 'json', description: 'complete_assembly: user-selected [{part,body,hole?,heldHole?}], each one complete compatible interface. Support dependencies and reachability determine internal order.' },
         materials: { type: 'json', description: 'complete_assembly: explicitly bound [{entity,source}] from current observations and user task; no category-wide or cross-task supply.' },
         tools: { type: 'json', description: 'complete_assembly: {mode:"none"|"one"|"all",entity?}; a tool entity is required for one/all. Tool actions run only after every requested interface is released without contradiction.' },
@@ -953,7 +1021,7 @@ function assemblyTools(ego: EgoService, capabilities?: EgoCapabilities): ToolDef
         }
         return json(assemblyReceiptView(await ego.predict(args.skill, params, exec.signal)))
       },
-    }),
+    })] : []),
     defineTool({
       name: 'ego_inspect',
       description: 'Look closely at the top face of an object with one fresh frame of each camera, read from the camera that sees most of it: its colours on a px x px '

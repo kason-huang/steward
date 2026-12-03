@@ -52,7 +52,7 @@ EMBODIMENTS: dict[str, dict] = {
     },
     "agibot-g1": {
         "label": "AgiBot G1 Omnipicker",
-        "description": "Native MuJoCo G1 with planar drive, a working left arm and a head RGB-D camera",
+        "description": "Native MuJoCo G1 with planar drive, dual-arm direct control and a head RGB-D camera",
         "profile": "agibot-g1.yaml", "ego": "ego", "runs_mission": False, "skills": True,
     },
     "xlerobot": {

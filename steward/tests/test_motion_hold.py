@@ -116,7 +116,7 @@ def test_console_resumes_only_the_displayed_settled_protection_hold(kitchen_root
     host = StewardHost(kitchen_root, scenario="phase0-kitchen", speed=6).start()
     link = RobotLink(host.robot_servers[ROBOT].url)
     runtime = EgoRuntime(link, steward_bot().to_dict())
-    api = ego_api(runtime).start()
+    api = ego_api(runtime, robot_identity=link.identity()).start()
     host.attach_ego_api(ROBOT, api.url)
     try:
         route = f"{host.wca.url}/console/motion/resume"

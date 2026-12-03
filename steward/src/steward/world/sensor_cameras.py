@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from steward.assembly_profile import enabled as _assembly_enabled
+from steward.assets.agibot_g1 import BODY_ID as G1_BODY, RAB_CAMS
 
 
 import base64
@@ -69,12 +70,7 @@ class CameraRenderer:
 
     def render(self, sim, robot):
         with sim.lock:
-            if self.source is not sim.model:
-                self.close()
-                self.source = sim.model
-                self.model = copy.deepcopy(sim.model)
-                self.data = mujoco.MjData(self.model)
-            mujoco.mj_copyData(self.data, self.model, sim.data)
+            self._copy_snapshot(sim)
             packet = _sensor_kinematics(sim, robot)
             if _assembly_enabled():
                 calibration = {s["id"]: dict(s["intrinsics"], **{k:s[k] for k in ("renderNearM",) if k in s}) for s in sim.robot_cameras(robot)}
@@ -83,9 +79,31 @@ class CameraRenderer:
                 calibration = {s["id"]: dict(s["intrinsics"]) for s in sim.robot_cameras(robot)
                                if s["id"] in packet["views"]}
             camera_names = {camera: sim.robot_camera_name(robot, camera) for camera in calibration}
-        return {**packet, "images": self.render_data(camera_names, calibration)["views"]}
+            depth = sim.template.entity(robot).category.value == G1_BODY
+        return {**packet, "images": self.render_data(camera_names, calibration, depth=depth)["views"]}
 
-    def render_data(self, camera_names, calibration):
+    def _copy_snapshot(self, sim):
+        if self.source is not sim.model:
+            self.close()
+            self.source = sim.model
+            self.model = copy.deepcopy(sim.model)
+            self.data = mujoco.MjData(self.model)
+        mujoco.mj_copyData(self.data, self.model, sim.data)
+
+    def rab(self, sim, robot):
+        """Render the three RAB cameras from the same snapshot as the native joint state."""
+        with sim.lock:
+            state = sim.rab_state(robot)
+            self._copy_snapshot(sim)
+        names = {key: f"{robot}/rab_{key}" for key in RAB_CAMS}
+        cameras = {key: {"width": width, "height": height, "fovy": math.degrees(2 * math.atan(height / (2 * fy)))}
+                   for key, (_, _, _, (width, height), (_, fy, _, _)) in RAB_CAMS.items()}
+        views = self.render_data(names, cameras)["views"]
+        return state | {
+            "image_step": state["step"], "images": {key: base64.b64encode(encode_image(view["rgb"])).decode("ascii")
+                                                   for key, view in views.items()}}
+
+    def render_data(self, camera_names, calibration, *, depth=False):
         """Render each sensor id using its compiled name in the installed model and data."""
         mujoco.mj_forward(self.model, self.data)
         views = {}
@@ -109,6 +127,14 @@ class CameraRenderer:
                 renderer = self.renderers[key]
                 renderer.update_scene(self.data, camera=name)
                 views[camera] = intrinsic | {"rgb": renderer.render().copy()}
+                if depth:
+                    renderer.enable_depth_rendering()
+                    try:
+                        metres = renderer.render()
+                        valid = np.isfinite(metres) & (metres > 0) & (metres < 65.535)
+                        views[camera]["depth"] = np.rint(np.where(valid, metres, 0) * 1000).astype(np.uint16)
+                    finally:
+                        renderer.disable_depth_rendering()
         return {"stamp": float(self.data.time), "views": views}
 
     def close(self):
@@ -138,6 +164,8 @@ class SensorCameras:
         for key, view in images.items():
             packet["views"][key].update({k: view[k] for k in ("width", "height", "K")})
             packet["views"][key]["image"] = "data:image/jpeg;base64," + base64.b64encode(encode_image(view["rgb"], "jpeg")).decode("ascii")
+            if "depth" in view:
+                packet["views"][key]["depth"] = "data:image/png;base64," + base64.b64encode(encode_image(view["depth"])).decode("ascii")
         return packet
 
     def kinematics(self, robot):
@@ -147,6 +175,13 @@ class SensorCameras:
             sim = self.sim()
             with sim.lock:
                 return _sensor_kinematics(sim, robot)
+
+    def rab_observation(self, robot):
+        """Read a policy exposure using the dedicated render worker."""
+        with self.lock:
+            if self.closed:
+                raise HttpError(503, "Camera evidence service is closed")
+            return self.worker.submit(self.renderer.rab, self.sim(), robot).result()
 
     def calibration(self, robot):
         if _assembly_enabled():

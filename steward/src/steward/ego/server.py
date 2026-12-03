@@ -19,7 +19,6 @@ from steward.assembly_profile import enabled as _assembly_enabled
 from concurrent.futures import CancelledError
 
 from steward.ego.identity import EgoIdentity
-from steward.assets.piper import BODY_ID as PIPER_BODY
 from steward.ego.runtime import EgoRuntime
 from steward.ego.skill_catalog import PUBLIC_SKILLS
 from steward.ego.s0 import ORIENTATION_TOLERANCE_RAD, POSITION_TOLERANCE_M
@@ -39,6 +38,12 @@ _S0_TOOL_ROUTES = {
 
 def _s0_tools(routes: dict, runtime: EgoRuntime) -> dict[str, str]:
     tools = {name: access for name, (access, route) in _S0_TOOL_ROUTES.items() if route in routes}
+    if runtime.body_id == "agibot-g1":
+        tools.update({name: "read" for name, route in {
+            "ego_capture_cameras": ("POST", "/ego/cameras/capture"),
+            "ego_camera_calibration": ("GET", "/ego/cameras/calibration"),
+            "ego_observe": ("POST", "/ego/observe"),
+        }.items() if route in routes})
     if _DIRECT_BODY_ROUTE in routes and runtime.body_control is not None:
         tools.update(dict.fromkeys(runtime.body_control.tools, "control"))
     return tools
@@ -46,7 +51,13 @@ def _s0_tools(routes: dict, runtime: EgoRuntime) -> dict[str, str]:
 
 def _capabilities(routes: dict, runtime: EgoRuntime) -> dict:
     tools = _s0_tools(routes, runtime)
-    result = {**runtime.describe_body(), "s0Tools": tools}
+    result = {**runtime.describe_body(), "s0Tools": tools, "skillStatus": ("GET", "/skill/status") in routes}
+    if "body_execute_rab_actions" in tools:
+        identity = runtime.link.identity()
+        if "rabTimingIssue" in identity:
+            result["rabTimingIssue"] = identity["rabTimingIssue"]
+        if "rabTimingIssue" not in identity or identity["rabTimingIssue"] is not None:
+            del tools["body_execute_rab_actions"]
     if "body_set_pose" in tools:
         result["tcp"] = {"frame": "base", "baseAxes": "x_forward_y_left_z_up", "toolTipAxis": "+z",
                          "positionUnit": "m", "orientationOrder": "wxyz",
@@ -68,7 +79,7 @@ UNRECORDED = frozenset({
     ("POST", "/skill/stop"), ("GET", "/ego/motion"), ("POST", "/ego/motion/resume"),
     ("POST", "/ego/intent/revise"),
     # Direct S0 commands wait for live encoders; they cannot pin the simulated clock.
-    _DIRECT_BODY_ROUTE,
+    _DIRECT_BODY_ROUTE, ("GET", "/ego/rab/contract"), ("GET", "/ego/rab/observation"),
     ("GET", "/ego/events"),
     ("GET", "/ego/verifications"),
 })
@@ -101,6 +112,9 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
         return lambda q, b: runtime.apply({"method": method, "path": path, "query": q, "body": b}, lambda: fn(q, b))
 
     routes = _routes(runtime)
+    if _DIRECT_BODY_ROUTE in routes and runtime.body_id == "agibot-g1":
+        routes[("GET", "/ego/rab/contract")] = lambda q, b: runtime.rab_contract()
+        routes[("GET", "/ego/rab/observation")] = lambda q, b: runtime.rab_observation()
     handlers = {k: guarded(k, recorded(k, v)) for k, v in routes.items()}
     match_route = ("POST", "/ego/match-face")
 
@@ -122,9 +136,8 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
         model = runtime.estimator.robot_model
         sensors = {sensor["id"] for link in model["body"]["links"] for sensor in link.get("sensors", [])}
         identity = EgoIdentity.create(robot_identity["robotId"], robot_identity["embodiment"],
-                                      skills=tuple(s for s in PUBLIC_SKILLS
-                                                   if not (runtime.fixed_base and s in ("navigate", "look_around"))),
-                                      arms=runtime.selectable_arms, fixed_base=runtime.fixed_base,
+                                      skills=tuple(runtime.available_skills()), arms=runtime.selectable_arms,
+                                      fixed_base=getattr(runtime, "fixed_base", False),
                                       fixed_heading=getattr(runtime, "fixed_heading", False),
                                       head_recording="head_camera" in sensors and ("POST", "/ego/rgb/record/start") in routes,
                                       prediction=("POST", "/ego/predict") in routes)
@@ -204,7 +217,7 @@ def _routes(runtime: EgoRuntime) -> dict:
             ("POST", "/ego/observe"): lambda q, b: runtime.observe(),
             ("POST", "/ego/cameras/capture"): lambda q, b: runtime.capture_cameras(),
             ("GET", "/ego/cameras/calibration"): lambda q, b: runtime.camera_calibration(),
-            ("GET", "/ego/gripper/pose"): lambda q, b: runtime.gripper_pose(),
+            ("GET", "/ego/gripper/pose"): lambda q, b: runtime.gripper_pose(q.get("arm")),
             ("POST", "/ego/rgb/record/start"): lambda q, b: runtime.link.rgb_recording_start(b),
             ("GET", "/ego/rgb/record/status"): lambda q, b: runtime.link.rgb_recording_status(q["recording_id"]),
             ("POST", "/ego/rgb/record/stop"): lambda q, b: runtime.link.rgb_recording_stop(b["recording_id"], b.get("cancel", False)),
@@ -270,7 +283,7 @@ def _routes(runtime: EgoRuntime) -> dict:
         ("POST", "/ego/observe"): lambda q, b: runtime.observe(),
         ("POST", "/ego/cameras/capture"): lambda q, b: runtime.capture_cameras(),
         ("GET", "/ego/cameras/calibration"): lambda q, b: runtime.camera_calibration(),
-        ("GET", "/ego/gripper/pose"): lambda q, b: runtime.gripper_pose(),
+        ("GET", "/ego/gripper/pose"): lambda q, b: runtime.gripper_pose(q.get("arm")),
         ("POST", "/ego/rgb/record/start"): lambda q, b: runtime.link.rgb_recording_start(b),
         ("GET", "/ego/rgb/record/status"): lambda q, b: runtime.link.rgb_recording_status(q["recording_id"]),
         ("POST", "/ego/rgb/record/stop"): lambda q, b: runtime.link.rgb_recording_stop(b["recording_id"], b.get("cancel", False)),

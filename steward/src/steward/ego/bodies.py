@@ -185,6 +185,12 @@ def body_arm(body: str, model: dict) -> Arm | None:
 
 def direct_control(body: str, model: dict, arm: Arm | None) -> BodyControl | None:
     """Select the direct control adapter once when connecting the body."""
+    if body == "agibot-g1":
+        from steward.ego.agibot_g1_arm import AgiBotG1Arm, AgiBotG1S0
+
+        if not isinstance(arm, AgiBotG1Arm):
+            raise ValueError("G1 direct control requires its arm model")
+        return AgiBotG1S0(model, arm)
     if body == "xlerobot":
         from steward.ego.xlerobot_arm import XLeRobotArm, XLeRobotS0
 

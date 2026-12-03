@@ -97,7 +97,11 @@ export function parseGripperPose(value: unknown): JsonObject {
   const finiteJoint = (id: string) => typeof joints[id] === 'number' && Number.isFinite(joints[id])
   const planar = ['lift', 'reach']
   const articulated = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6']
-  const jointIds = planar.every(finiteJoint) ? planar : articulated
+  const g1Right = ['idx01_body_joint1', 'idx02_body_joint2',
+    ...Array.from({ length: 7 }, (_, index) => `idx${61 + index}_arm_r_joint${index + 1}`)]
+  const g1Link = pose.gripper_link === 'steward_left_tcp' || pose.gripper_link === 'steward_right_tcp'
+    ? pose.gripper_link : undefined
+  const jointIds = g1Link === 'steward_right_tcp' ? g1Right : planar.every(finiteJoint) ? planar : articulated
   if (typeof pose.stamp !== 'number' || !Number.isFinite(pose.stamp) || pose.stamp < 0
     || pose.pose_source !== 'joint_encoders_and_robot_model' || pose.gripper_frame !== 'gripper'
     || pose.gripper_axes !== 'x_forward_y_left_z_up' || pose.camera_axes !== 'opencv_x_right_y_down_z_forward'
@@ -116,6 +120,7 @@ export function parseGripperPose(value: unknown): JsonObject {
   }
   return { stamp: pose.stamp, pose_source: pose.pose_source, gripper_frame: pose.gripper_frame,
     gripper_axes: pose.gripper_axes, camera_axes: pose.camera_axes,
+    ...(g1Link === undefined ? {} : { gripper_link: g1Link }),
     ...(tcp === undefined ? {} : { tcp_pose: tcp }),
     joint_positions: Object.fromEntries(jointIds.map(id => [id, joints[id]])),
     gripper_to_base: transform(pose.gripper_to_base),

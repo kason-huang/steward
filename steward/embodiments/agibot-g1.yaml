@@ -6,8 +6,8 @@ source:
   local_mjcf: STEWARD_AGIBOT_G1_MJCF
 simulation:
   base: planar
-  gripper: left four-bar linkage with physical finger contact
-  arm: left arm and torso lift
+  gripper: both four-bar linkages with physical finger contact
+  arm: left and right S0 poses, shared torso lift, left S1 manipulation
   camera: simulated head RGB-D
 acceptance:
   scenario: phase0-kitchen

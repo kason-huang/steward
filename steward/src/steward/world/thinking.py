@@ -18,7 +18,7 @@ import zstandard
 
 _TEXT_LIMIT = 2000
 _TIME_BUDGET_S = 0.5
-_S0_COMMANDS = frozenset({"body_set_joints", "body_set_pose", "body_set_gripper", "body_stop"})
+_S0_COMMANDS = frozenset({"body_set_joints", "body_set_pose", "body_set_gripper", "body_move_base", "body_stop"})
 
 _cache: dict[str, tuple[float, int, list[dict]]] = {}
 _lock = threading.Lock()

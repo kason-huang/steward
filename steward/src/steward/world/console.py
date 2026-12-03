@@ -11,6 +11,7 @@ import json
 import math
 from pathlib import Path
 
+from steward.assets.agibot_g1 import BODY_ID as G1_BODY
 from steward.math3d import quat_rotate, yaw_from_quat
 from steward.net import HttpError
 from steward.world.thinking import thinking_state, thinking_text
@@ -34,7 +35,7 @@ def console_state(host) -> dict:
     """Everything one console refresh needs, in a single response."""
     sim = host.sim
     if sim is None:
-        return {"loaded": False, "scenario": None}
+        return {"loaded": False, "scenario": None, "appearance": host.appearance}
     ground_truth = []
     truth_parts = {}
     for ent in sim.template.entities:
@@ -74,6 +75,8 @@ def console_state(host) -> dict:
             "motion": sim.motion_status(rid),
             "canRequestMotionResume": rid in host.ego_apis,
         }
+        if sim.template.entity(rid).category.value == G1_BODY:
+            robots[rid]["rabTimingIssue"] = sim.rab_timing_issue()
     floor = next((g for g in ground_truth if g["category"] == "floor"), None)
     cx, cy = (floor["center"][0], floor["center"][1]) if floor else (0.0, 0.0)
     span = max(floor["size"][0], floor["size"][1]) if floor else 6.0
@@ -87,6 +90,7 @@ def console_state(host) -> dict:
         "loaded": True,
         "view": view,
         "scenario": (host.scenario or {}).get("name"),
+        "appearance": sim.appearance,
         "embodiments": host.embodiments,
         "phase": host.phase_state(),
         "task": (host.scenario or {}).get("task"),

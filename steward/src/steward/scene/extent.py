@@ -94,6 +94,16 @@ def entity_obb(model: mujoco.MjModel, data: mujoco.MjData, names: EntityNames,
                 continue
             r_g = data.geom_xmat[gid].reshape(3, 3)
             p_g = data.geom_xpos[gid]
+            if bid in contact_bounds and model.geom_type[gid] == _MESH:
+                mesh = model.geom_dataid[gid]
+                first_vert = model.mesh_vertadr[mesh]
+                verts = model.mesh_vert[first_vert:first_vert + model.mesh_vertnum[mesh]]
+                # Re-project the collider vertices since MuJoCo aligns each mesh's local AABB
+                # to its own axes, which need not match the entity root.
+                points = verts @ (r_g.T @ r_root) + (p_g - p_root) @ r_root
+                lo = np.minimum(lo, points.min(axis=0))
+                hi = np.maximum(hi, points.max(axis=0))
+                continue
             if model.geom_type[gid] == _MESH:
                 points = (_mesh_hull(model, int(model.geom_dataid[gid])) @ r_g.T + p_g - p_root) @ r_root
                 lo = np.minimum(lo, points.min(axis=0))

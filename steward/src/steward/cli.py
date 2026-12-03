@@ -297,8 +297,9 @@ def _start_ego(robot_url: str, api_port: int, out_dir: Path, bind_wait_s: float 
     setup.config.localization_apply = localization_apply
     runtime = EgoRuntime(link, setup.model, setup.config, out_dir=out_dir, segmenter=segmenter,
                          arm=setup.arm)
+    api = ego_api(runtime, port=api_port, bind_wait_s=bind_wait_s, robot_identity=identity)
     runtime.start()
-    api = ego_api(runtime, port=api_port, bind_wait_s=bind_wait_s, robot_identity=identity).start()
+    api.start()
     return runtime, api
 
 
@@ -323,9 +324,10 @@ def cmd_cobot_ego(args) -> int:
     out_dir = Path(args.out_dir) if args.out_dir else Path(args.root) / "ego" / "observations"
     mission_kwargs = json.loads(args.mission_config) if args.mission_config else {}
     link = RobotLink(args.robot_url)
+    identity = link.require_body("cobot-magic")
     runtime = CobotEgoRuntime(link, task=args.task, out_dir=out_dir, mission_kwargs=mission_kwargs)
     api = cobot_ego_api(runtime.estimator, port=args.api_port, bind_wait_s=args.bind_wait,
-                        live=runtime.proprioception, robot_id=link.identity()["robotId"])
+                        live=runtime.proprioception, robot_id=identity["robotId"])
     # The first line is the contract with the launcher: everything after it is the runtime's own.
     print(json.dumps({"egoApi": api.url, "robot": args.robot_url, "mission": args.task}), flush=True)
     runtime.start()
@@ -1107,6 +1109,8 @@ def _speed(text: str) -> float:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from steward.scene.mjcf import APPEARANCE_MODES
+
     parser = argparse.ArgumentParser(prog="steward")
     parser.add_argument("--root", default=str(DEFAULT_ROOT), help="Steward data root (assets, scenes, runs)")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -1159,7 +1163,7 @@ def main(argv: list[str] | None = None) -> int:
                        help="no world time passes while no robot acts, e.g. while the agents think")
         p.add_argument("--seed", type=int, default=0)
         if name in ("up", "world"):
-            p.add_argument("--appearance", choices=("flat", "textured"), default="flat",
+            p.add_argument("--appearance", choices=APPEARANCE_MODES, default="flat",
                            help="flat keeps the primitive colours; textured draws the open mesh assets")
         p.add_argument("--phase", choices=sorted(PHASES), default=None,
                        help="phase level of the replaceable modules for every episode (switchable at run time "

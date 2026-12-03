@@ -72,6 +72,36 @@ def test_phase_switch_updates_the_robot_sensor_interface(kitchen_root, tmp_path,
         host.stop()
 
 
+def test_console_appearance_applies_on_load_and_survives_reset(kitchen_root, tmp_path):
+    host = StewardHost(kitchen_root, scenario="phase0-kitchen", appearance="textured", run_dir=tmp_path).start()
+    try:
+        wca = host.wca.url
+        initial = host.sim.episode
+        before_load = []
+        host.before_episode_load = before_load.append
+        state = call("GET", f"{wca}/console/state")
+        assert state["appearance"] == "textured"
+        assert "rabTimingIssue" not in state["robots"]["w:robot-1"]
+        assert host.sim.build.shadows
+
+        load = {"action": "load", "scenario": "phase0-kitchen"}
+        for invalid in ("invalid", None, []):
+            with pytest.raises(HttpError) as rejected:
+                call("POST", f"{wca}/wca/episode", {**load, "appearance": invalid})
+            assert rejected.value.status == 400
+        assert not before_load and host.sim.episode == initial
+        assert call("GET", f"{wca}/console/state")["appearance"] == "textured"
+
+        for request in ({**load, "appearance": "flat"}, {"action": "reset"}, load):
+            response = _pump_while(host, lambda: call("POST", f"{wca}/wca/episode", request))
+            assert "value" in response, response
+            assert call("GET", f"{wca}/console/state")["appearance"] == "flat"
+            assert not host.sim.build.shadows
+        assert host.sim.episode != initial
+    finally:
+        host.stop()
+
+
 def test_studio_stream_follows_world_motion_reset_and_scene_load(kitchen_root, tmp_path):
     pytest.importorskip("mujoco_studio_wasm")
     websocket = pytest.importorskip("websockets.sync.client")

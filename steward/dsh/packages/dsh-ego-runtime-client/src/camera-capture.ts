@@ -10,7 +10,7 @@ import { object, matrix, parseGripperPose, validCameraId } from './sensor-packet
  * Save a validated packet from the robot's existing cameras; incomplete directories are removed on failure.
  * @param value - untrusted Ego API response.
  * @param directory - configured output root.
- * @param maxBytes - maximum total decoded RGB JPEG size.
+ * @param maxBytes - maximum total decoded image size.
  * @param signal - caller cancellation.
  * @returns metadata, manifest path and saved image paths without image bytes or absolute camera poses.
  */
@@ -46,7 +46,24 @@ export async function saveCameraCapture(value: unknown, directory: string, maxBy
     const bytes = Buffer.from(encoded, 'base64')
     if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new EgoError('Camera image is not a JPEG')
     totalBytes += bytes.length
-    return { id, bytes, metadata: { width: view.width, height: view.height, K, camera_to_reference } }
+    let depth: Buffer | undefined
+    if (view.depth !== undefined) {
+      if (typeof view.depth !== 'string' || !/^data:image\/png;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(view.depth)) {
+        throw new EgoError('Invalid depth PNG')
+      }
+      const encoded = view.depth.slice('data:image/png;base64,'.length)
+      if (totalBytes + Math.floor(encoded.length * 3 / 4) - (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0) > maxBytes) {
+        throw new EgoError('Camera capture exceeds cameraMaxBytes')
+      }
+      depth = Buffer.from(encoded, 'base64')
+      if (depth.length < 33 || depth.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
+        || depth.toString('ascii', 12, 16) !== 'IHDR' || depth.readUInt32BE(16) !== view.width
+        || depth.readUInt32BE(20) !== view.height || depth[24] !== 16 || depth[25] !== 0) {
+        throw new EgoError('Depth must be a matching 16-bit grayscale PNG')
+      }
+      totalBytes += depth.length
+    }
+    return { id, bytes, depth, metadata: { width: view.width, height: view.height, K, camera_to_reference } }
   })
   signal?.throwIfAborted()
   const root = resolve(directory)
@@ -57,7 +74,13 @@ export async function saveCameraCapture(value: unknown, directory: string, maxBy
     for (const view of decoded) {
       const filename = `${view.id}.jpg`
       await writeFile(join(captureDir, filename), view.bytes, { signal, flag: 'wx' })
-      saved[view.id] = { ...view.metadata, image_path: join(captureDir, filename), bytes: view.bytes.length }
+      const entry: JsonObject = { ...view.metadata, image_path: join(captureDir, filename), bytes: view.bytes.length }
+      if (view.depth) {
+        const depthPath = join(captureDir, `${view.id}-depth.png`)
+        await writeFile(depthPath, view.depth, { signal, flag: 'wx' })
+        Object.assign(entry, { depth_path: depthPath, depth_unit: 'mm', invalid_depth: 0 })
+      }
+      saved[view.id] = entry
     }
     const result: JsonObject = { stamp: packet.stamp, reference_camera: packet.reference_camera,
       camera_axes: packet.camera_axes, calibration_source: packet.calibration_source, views: saved, gripper_pose }

@@ -54,8 +54,13 @@ export class EgoRuntimeClient extends EgoService {
     super(ctx)
     this.base = baseUrl(config.endpoint)
     if (process.env.STEWARD_CONSOLE_SESSION_TOOLS === '1') {
-      reportSessionTools(ctx, config.readOnly === true)
+      reportSessionTools(ctx, config.readOnly === true, process.env.STEWARD_CONSOLE_TURN_ID)
     }
+  }
+
+  /** Whether motion is blocked in this session, including with legacy robot descriptors. */
+  override get readOnly(): boolean {
+    return this.config.readOnly === true
   }
 
   /** Resolve and cache the profile from the runtime's unrecorded control response. */
@@ -67,19 +72,24 @@ export class EgoRuntimeClient extends EgoService {
     const response = await this.call<JsonObject>('GET', '/ego/control')
     if (response.capabilities !== undefined) {
       const value = object(response.capabilities)
-      const { body, skills, cameras, arms, tcp } = value
+      const { body, skills, cameras, arms, tcp, skillStatus, rabTimingIssue } = value
       const tools = object(value.s0Tools)
       if (typeof body !== 'string'
         || !Array.isArray(skills) || !skills.every(item => typeof item === 'string')
         || !Array.isArray(cameras) || !cameras.every(item => typeof item === 'string')
-        || !Array.isArray(arms)) throw new EgoError('Invalid Ego capabilities response')
+        || !Array.isArray(arms)
+        || (skillStatus !== undefined && typeof skillStatus !== 'boolean')
+        || (rabTimingIssue !== undefined && rabTimingIssue !== null &&
+          rabTimingIssue !== 'freeze_idle' && rabTimingIssue !== 'timestep')) throw new EgoError('Invalid Ego capabilities response')
       const s0Tools: EgoCapabilities['s0Tools'] = {}
       for (const [name, access] of Object.entries(tools)) {
         if (access !== 'read' && access !== 'control') throw new EgoError('Invalid S0 access mode')
         if (access === 'read' || !this.config.readOnly) s0Tools[name] = access
       }
       this.bodyCapabilities = { body, skills, cameras, arms: arms.map(object), s0Tools, readOnly: this.config.readOnly,
-        ...(tcp === undefined ? {} : { tcp: object(tcp) }) }
+        ...(tcp === undefined ? {} : { tcp: object(tcp) }),
+        ...(skillStatus === undefined ? {} : { skillStatus }),
+        ...(rabTimingIssue === undefined ? {} : { rabTimingIssue }) }
     }
     const profile = response.assemblyProfile === undefined ? 'off' : response.assemblyProfile
     if (profile !== 'off' && profile !== 'toy') throw new EgoError('Unsupported Ego assembly profile')
@@ -167,8 +177,9 @@ export class EgoRuntimeClient extends EgoService {
   }
 
 
-  async gripperPose(signal?: AbortSignal): Promise<JsonObject> {
-    return parseGripperPose(await this.call<unknown>('GET', '/ego/gripper/pose', undefined, signal))
+  async gripperPose(signal?: AbortSignal, arm?: 'left' | 'right'): Promise<JsonObject> {
+    const path = arm === undefined ? '/ego/gripper/pose' : '/ego/gripper/pose?arm=' + encodeURIComponent(arm)
+    return parseGripperPose(await this.call<unknown>('GET', path, undefined, signal))
   }
 
 
@@ -259,10 +270,11 @@ export class EgoRuntimeClient extends EgoService {
 
   directBody(command: DirectBodyCommand, signal?: AbortSignal): Promise<JsonObject> {
     if (this.config.readOnly) throw new EgoError('This protection review only permits observation')
+    const timeoutMs = this.config.timeoutMs + ('rabActions' in command ? 250 * command.rabActions.actions.length : 0)
     return this.call('POST', '/ego/body/command', {
       ...command, owner: this.config.owner, intentRevision: this.config.intentRevision,
       taskId: this.config.taskId,
-    }, signal)
+    }, signal, timeoutMs)
   }
 
   reportProblem(report: ProblemReport, signal?: AbortSignal): Promise<JsonObject> {

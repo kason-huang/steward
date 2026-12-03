@@ -33,6 +33,7 @@ from steward.authoring.service import AuthoringError, AuthoringService
 from steward.ego.identity import EgoIdentity, EgoTarget
 from steward.authoring.host_guests import ROBOT as HOST_GUESTS_ROBOT, SCENARIO as HOST_GUESTS_SCENARIO
 from steward.authoring.host_guests_original import SCENARIO as HOST_GUESTS_ORIGINAL_SCENARIO
+from steward.ego.identity import EgoIdentity, EgoTarget
 from steward.embodiments import EMBODIMENTS, embodiment_catalog, scenario_embodiments, with_body
 from steward.glrender import IMAGE_FORMATS
 from steward.net import NO_CONTENT, Binary, HttpError, JsonServer, call, fetch
@@ -40,7 +41,7 @@ from steward.observer.observer import Observer
 from steward.world.console import CONSOLE_HTML, console_state, console_thinking_text
 from steward.phases import DEFAULT_PHASE, phase_catalog, phase_modules
 from steward.scene.extent import entity_body_ids
-from steward.scene.mjcf import build_mjcf
+from steward.scene.mjcf import APPEARANCE_MODES, build_mjcf
 from steward.scene.schema import SceneState
 from steward.world.chat import ChatConfig, HarnessChat
 from steward.viewloop import ViewLoop, ViewSettings, frame_response
@@ -170,8 +171,10 @@ class StewardHost:
                                  f"robot: {'; '.join(blocked)}")
         return bodied
 
-    def load_episode(self, name: str) -> dict:
+    def load_episode(self, name: str, *, appearance: str | None = None) -> dict:
+        """Load the named scenario using the requested or currently applied appearance."""
         scenario = self.scenario_for(name)
+        mode = self.appearance if appearance is None else appearance
         if scenario.get("phase"):
             phase_modules(scenario["phase"])  # a scenario declares the level it was built for; unknown ones fail here
         self.phase = self._pinned_phase or scenario.get("phase") or self._fallback_phase
@@ -182,8 +185,9 @@ class StewardHost:
                                       masks=phase_modules(self.phase).get("masks", True),
                                       misnames=self._misnames_at(self.phase))
         self.sim = WorldSim(scenario["sceneState"], speed=self.speed, seed=self.seed, freeze_idle=self.freeze_idle,
-                            appearance=self.appearance, perception=perception.with_odometry_drift(self.odom_drift),
+                            appearance=mode, perception=perception.with_odometry_drift(self.odom_drift),
                             goal=scenario.get("goal"))
+        self.appearance = mode
         self.scenario = scenario
         self.embodiments = scenario_embodiments(scenario)
         self.observer.reset()
@@ -444,6 +448,8 @@ class StewardHost:
             if not self._episode_lock.acquire(blocking=False):
                 raise HttpError(409, "the world is already changing episodes")
             try:
+                if action == "load" and "appearance" in b and b["appearance"] not in APPEARANCE_MODES:
+                    raise HttpError(400, "appearance must be flat or textured")
                 if action == "load" and "body" in b:
                     self.set_body(b["body"] or None)
                 self.chat.suspend_robot()
@@ -462,7 +468,7 @@ class StewardHost:
                 def load() -> dict:
                     if self.before_episode_load is not None:
                         self.before_episode_load(self.scenario_for(b["scenario"]))
-                    result = self.load_episode(b["scenario"])
+                    result = self.load_episode(b["scenario"], appearance=b.get("appearance"))
                     self.sim.start()
                     return result
                 result = self.on_main(load)
@@ -617,8 +623,8 @@ class StewardHost:
         if not isinstance(robot, str) or not isinstance(epoch, str) or not robot or not epoch:
             raise HttpError(400, "需要指定机器人和当前保护状态")
         sim = self._require_sim()
-        url = self.ego_apis.get(robot)
-        if robot not in sim.robots or url is None:
+        target = self._ego_targets.get(robot)
+        if robot not in sim.robots or target is None or target.identity is None:
             raise HttpError(404, "此机器人暂未连接本体运行时")
         status = sim.motion_status(robot)
         if status["epoch"] != epoch or status["reason"] != "protection":
@@ -626,7 +632,7 @@ class StewardHost:
         if status["state"] != "held":
             raise HttpError(409, "等待本体确认停稳")
         try:
-            return call("POST", f"{url}/ego/motion/resume", {"epoch": epoch}, timeout=5)
+            return call("POST", f"{target.task_url}/ego/motion/resume", {"epoch": epoch}, timeout=5)
         except HttpError as exc:
             if exc.status == 409:
                 raise HttpError(409, "当前无法解除保护，请等待机器人结束当前操作并刷新状态") from exc
@@ -795,6 +801,14 @@ class StewardHost:
             raise HttpError(409, str(exc)) from None
         return result
 
+    def _robot_identity(self, rid: str) -> dict:
+        """Expose robot identity and stable G1 clock compatibility."""
+        embodiment = self.embodiments[rid]["id"]
+        identity = {"robotId": rid, "embodiment": embodiment}
+        if embodiment == "agibot-g1":
+            identity["rabTimingIssue"] = self._require_sim().rab_timing_issue()
+        return identity
+
     @staticmethod
     def _world_id(sim: WorldSim, entity: str, *, must_exist: bool) -> str:
         if entity.startswith("w:"):
@@ -859,6 +873,13 @@ class StewardHost:
             except PermissionError as exc:
                 raise HttpError(409, str(exc)) from exc
 
+        def rab_frame(q, b):
+            try:
+                self._require_sim().rab_frame(rid, b["frame"], b["episode_id"], b["time_s"], b["motionEpoch"])
+            except (PermissionError, ValueError) as exc:
+                raise HttpError(409, str(exc)) from exc
+            return {"applied": True}
+
         def hold_motion(q, b):
             reason = (b or {}).get("reason", "protection")
             if reason not in ("protection", "intent-revision", "control-handoff"):
@@ -866,7 +887,7 @@ class StewardHost:
             return self._require_sim().hold_motion(rid, reason)
 
         return {
-            ("GET", "/identity"): lambda q, b: {"robotId": rid, "embodiment": self.embodiments[rid]["id"]},
+            ("GET", "/identity"): lambda q, b: self._robot_identity(rid),
             ("GET", "/sensors"): lambda q, b: self._require_sim().sensors(rid),
             # The robot's own encoders without a perception sample: an Ego-State view polling
             # them at frame rate must not advance the detector's noise stream.
@@ -882,6 +903,9 @@ class StewardHost:
             ("GET", "/sensors/rgb/pose"): lambda q, b: self.sensor_cameras.odometry_kinematics(rid),
             ("GET", "/camera/rgb"): camera,
             ("POST", "/command"): command,
+            ("GET", "/rab/state"): lambda q, b: self._require_sim().rab_state(rid),
+            ("GET", "/rab/observation"): lambda q, b: self.sensor_cameras.rab_observation(rid),
+            ("POST", "/rab/frame"): rab_frame,
             ("GET", "/motion"): lambda q, b: self._require_sim().motion_status(rid),
             ("POST", "/motion/hold"): hold_motion,
             ("POST", "/motion/resume"): resume_motion,

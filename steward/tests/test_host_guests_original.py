@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
+import json
+import math
+
+import mujoco
 import numpy as np
 import pytest
 
@@ -9,9 +14,13 @@ from steward.assets.agibot_g1 import ARCHIVE_ENV, GRIPPER
 from steward.authoring.host_guests import (
     BOOK, COFFEE_TABLE, DISTRACTOR, OREO, ROBOT, SHELF, SIDE_TABLE, SOFA, SPRITE, TRAY,
 )
-from steward.authoring.host_guests_original import ASSETS_ENV, SCENARIO
+from steward.authoring.host_guests_original import ASSETS_ENV, SCENARIO, _CORNER_CABINET, _LEGACY_CORNER_BOXES
 from steward.authoring.service import AuthoringError, AuthoringService
+from steward.ego.bodies import prepare_body
+from steward.ego.runtime import EgoRuntime, RobotLink
+from steward.ego.server import ego_api
 from steward.embodiments import describe
+from steward.net import call
 from steward.scene.mjcf import build_mjcf
 from steward.world.server import StewardHost
 
@@ -35,6 +44,62 @@ def test_original_guest_visit_requires_its_room_bundle(tmp_path, monkeypatch):
     monkeypatch.setenv(ASSETS_ENV, str(bundle))
     with pytest.raises(AuthoringError, match="Episode 1, layout 43"):
         service.ensure_scenario(SCENARIO)
+
+
+def test_existing_original_guest_visit_loads_corrected_cabinet(tmp_path):
+    service = AuthoringService(tmp_path)
+    service.ensure_scenario(SCENARIO)
+    path = tmp_path / "scenes" / f"{SCENARIO}.json"
+
+    def cabinet_link(scene):
+        return next(e for e in scene["entities"] if e["id"] == _CORNER_CABINET)["body"]["links"][0]
+
+    saved = json.loads(path.read_text())
+    link = cabinet_link(saved)
+    fixed = deepcopy(link)
+    del link["inertial"]
+    link["geometry"]["collision"] = deepcopy(_LEGACY_CORNER_BOXES)
+    path.write_text(json.dumps(saved))
+    assert cabinet_link(service.load_scenario(SCENARIO)["sceneState"]) == fixed
+    assert json.loads(path.read_text()) == saved
+
+    link["geometry"]["collision"][0]["size"][0] = 0.85
+    path.write_text(json.dumps(saved))
+    assert cabinet_link(service.load_scenario(SCENARIO)["sceneState"]) == link
+
+
+def test_g1_turns_at_the_original_guest_visit_spawn(tmp_path):
+    host = StewardHost(tmp_path, scenario=SCENARIO, body="agibot-g1", freeze_idle=True, speed=4).start()
+    try:
+        sim = host.sim
+        cabinet = sim.model.body(sim.build.names[_CORNER_CABINET].bodies["body"])
+        for i in range(2):
+            geom = sim.model.geom(f"{cabinet.name}::c{i}")
+            for local_xy, should_hit in [((0.06, 0.09), True), ((0.4499, -0.4396), False)]:
+                origin = sim.data.xpos[cabinet.id] + [*local_xy, 2.0]
+                distance = mujoco.mj_rayMesh(sim.model, sim.data, geom.id, origin, np.array([0., 0., -1.]))
+                assert bool(distance >= 0) == should_hit
+
+        setup = prepare_body("agibot-g1")
+        link = RobotLink(host.robot_servers[ROBOT].url)
+        runtime = EgoRuntime(link, setup.model, setup.config, arm=setup.arm)
+        api = ego_api(runtime).start()
+        try:
+            runtime.acquire_control("operator")
+            start = link.proprioception()["joints"]
+            for yaw in [0.35] * 8 + [math.pi - 8 * 0.35]:
+                result = call("POST", f"{api.url}/ego/body/command",
+                              {"owner": "operator", "taskId": "cabinet-turn", "baseDelta": [0, 0, yaw]})
+                assert result["state"] == "reached"
+            end = link.proprioception()["joints"]
+            assert end["base_yaw"] - start["base_yaw"] == pytest.approx(math.pi, abs=0.02)
+            assert [end["base_x"], end["base_y"]] == pytest.approx([start["base_x"], start["base_y"]], abs=0.02)
+            assert link.motion_status()["state"] == "ready"
+        finally:
+            api.stop()
+            runtime.stop()
+    finally:
+        host.stop()
 
 
 def test_original_guest_visit_restores_native_spawn_and_supports(tmp_path, monkeypatch):

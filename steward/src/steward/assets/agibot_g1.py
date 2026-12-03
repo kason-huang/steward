@@ -27,21 +27,35 @@ TIMESTEP = 0.0005
 BASE_CLEARANCE = 0.003  # The base mesh extends 1.4 mm below its floor-level origin.
 LIFT = "idx01_body_joint1"
 ARM_JOINTS = tuple(f"idx{20 + i}_arm_l_joint{i}" for i in range(1, 8))
+RIGHT_ARM_JOINTS = tuple(f"idx{60 + i}_arm_r_joint{i}" for i in range(1, 8))
 JAW = "idx41_gripper_l_outer_joint1"
+RIGHT_JAW = "idx81_gripper_r_outer_joint1"
 GRIPPER = "steward_left_tcp"
+RIGHT_GRIPPER = "steward_right_tcp"
 FINGERS = ("gripper_l_inner_link4", "gripper_l_outer_link4")
+RIGHT_FINGERS = ("gripper_r_inner_link4", "gripper_r_outer_link4")
 CAMERA = "head_camera"
 GRIPPER_OPEN = 0.785398
 GRIPPER_CLOSED = -0.10  # Limited closing preload against the native joint stop.
+# RobotAgentBench G1_omnipicker/robot.usda camera transforms and OpenCV pinhole intrinsics.
+RAB_CAMS = {
+    "head": ("head_link2", (0.0858, -0.04119, 0), (0, 0.7071067812, 0, -0.7071067812),
+             (1280, 800), (646, 646, 640, 400)),
+    "left": ("gripper_l_base_link", (-0.075933761, 0.009, 0.0205),
+             (0.142199269, 0.686838304, -0.698931736, -0.139738832),
+             (848, 480), (433.96704, 433.44678, 424.9142, 241.96855)),
+    "right": ("gripper_r_base_link", (0.07593, -0.009, 0.021),
+              (-0.139738832, -0.698931736, -0.686838304, -0.142199269),
+              (848, 480), (433.73813, 433.21445, 425.91937, 236.6513)),
+}
 # The right arm and head use recorded source pose 042. The left arm starts above the worktop.
 HOME = {
     LIFT: 0.55, "idx02_body_joint2": 0.2618,
     "idx11_head_joint1": 0.0, "idx12_head_joint2": 0.436329,
     **dict(zip(ARM_JOINTS, (-1.30290, 0.96685, 0.84515, -1.79654, 1.94022, 2.02802, -0.94568), strict=True)),
-    **{f"idx{60 + i}_arm_r_joint{i}": q for i, q in enumerate(
-        (1.073699, -0.611476, -0.280692, 1.285297, -0.730429, -1.481055, 0.187509), 1)},
+    **dict(zip(RIGHT_ARM_JOINTS, (1.073699, -0.611476, -0.280692, 1.285297, -0.730429, -1.481055, 0.187509), strict=True)),
     JAW: GRIPPER_OPEN, "idx31_gripper_l_inner_joint1": -GRIPPER_OPEN,
-    "idx81_gripper_r_outer_joint1": GRIPPER_OPEN, "idx71_gripper_r_inner_joint1": -GRIPPER_OPEN,
+    RIGHT_JAW: GRIPPER_OPEN, "idx71_gripper_r_inner_joint1": -GRIPPER_OPEN,
 }
 
 
@@ -67,8 +81,14 @@ def _load(path: Path, revision: int) -> tuple[bytes, mujoco.MjModel]:
         axes = matrix_from_quat(mount["q"]) @ np.array([[0, 0, -1], [-1, 0, 0], [0, 1, 0]])
         camera = spec.camera(CAMERA) or spec.body(NATIVE_ROOT).add_camera(name=CAMERA)
         camera.pos, camera.quat, camera.fovy = mount["p"], quat_from_matrix(axes), sensor["intrinsics"]["fovy"]
+        for key, (link, pos, quat, (width, height), (fx, fy, cx, cy)) in RAB_CAMS.items():
+            spec.body(f"/G01/{link}").add_camera(
+                name=f"rab_{key}", pos=pos, quat=quat, resolution=(width, height), sensor_size=(1, height / width),
+                focal_pixel=(fx, fy), principal_pixel=(cx - width / 2, height / 2 - cy))
         # TCP at the calibrated native pad contact height.
         spec.body(GRIPPER).pos = [0.020, 0, 0.025]
+        right_tcp = spec.body(RIGHT_GRIPPER) or spec.body("/G01/gripper_r_center_link").add_body(name=RIGHT_GRIPPER)
+        right_tcp.pos = [0.020, 0, 0.025]
         for body in spec.bodies:
             if body.name.startswith("/G01/") and not body.name.startswith("/G01/gripper_"):
                 body.gravcomp = 0.8
@@ -76,9 +96,9 @@ def _load(path: Path, revision: int) -> tuple[bytes, mujoco.MjModel]:
         model.body(NATIVE_ROOT)
         model.body(GRIPPER)
         model.camera(CAMERA)
-        for name in FINGERS:
+        for name in (*FINGERS, *RIGHT_FINGERS):
             model.body(f"/G01/{name}")
-        for name in (*ROOT_JOINTS, *ARM_JOINTS, LIFT, JAW):
+        for name in (*ROOT_JOINTS, *ARM_JOINTS, *RIGHT_ARM_JOINTS, LIFT, JAW, RIGHT_JAW):
             model.joint(name if name in ROOT_JOINTS else f"/G01/joints/{name}")
         for name in (*ROOT_CONTROLS, *(joint for joint in HOME if "inner_joint" not in joint)):
             model.actuator(name)
@@ -97,7 +117,7 @@ def native_model() -> tuple[bytes, mujoco.MjModel]:
 
 def native_body_name(link: str) -> str:
     """Map a Steward link to its unprefixed native name."""
-    return link if link == GRIPPER else f"/G01/{'base_link' if link == 'base' else link}"
+    return link if link in (GRIPPER, RIGHT_GRIPPER) else f"/G01/{'base_link' if link == 'base' else link}"
 
 
 def native_joint_name(joint: str) -> str:
@@ -132,8 +152,9 @@ def g1_entity() -> Entity:
                                                      pose([0, 0, (low[2] + high[2]) / 2]))]
             link.sensors = [camera_sensor()]
             continue
-        if name == GRIPPER:
-            link.affordances = [exact("grasp-point"), exact({"finger-targets": {JAW: [GRIPPER_CLOSED, GRIPPER_OPEN]}})]
+        if name in (GRIPPER, RIGHT_GRIPPER):
+            jaw = JAW if name == GRIPPER else RIGHT_JAW
+            link.affordances = [exact("grasp-point"), exact({"finger-targets": {jaw: [GRIPPER_CLOSED, GRIPPER_OPEN]}})]
         parent = names[model.body_parentid[body]]
         origin = exact(pose(model.body_pos[body], model.body_quat[body]))
         if not model.body_jntnum[body]:
@@ -149,3 +170,12 @@ def g1_entity() -> Entity:
     return Entity(TEMPLATE_ID, "robot", exact(BODY_ID), exact(pose()),
                   body=RigidTree(exact("planar"), links, joints), asset={"id": BODY_ID},
                   state_vars={"gripper": exact("open")})
+
+
+def restore_right_tcp(entity: Entity) -> None:
+    """Add the right TCP link to older saved G1 scenes without replacing their joint settings."""
+    if any(link.id == RIGHT_GRIPPER for link in entity.rigid.links):
+        return
+    template = g1_entity().rigid
+    entity.rigid.links.append(template.link(RIGHT_GRIPPER))
+    entity.rigid.joints.append(next(joint for joint in template.joints if joint.child == RIGHT_GRIPPER))

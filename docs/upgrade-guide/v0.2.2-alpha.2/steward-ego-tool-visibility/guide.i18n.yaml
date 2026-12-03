@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-alpha.2/steward-ego-tool-visibility/guide.md
+/:
+  en: 3cc1eefff98e5eda
+  zh: 2b1f5aaad0701b3c
+/steward-filters-robot-tools-by-the-current-session:
+  en: 87d00d0e500240b7
+  zh: d703f8516249b875
+/steward-filters-robot-tools-by-the-current-session/change:
+  en: 4ea55dd99dc19068
+  zh: 93fc14c2a6a4b541
+/steward-filters-robot-tools-by-the-current-session/migration:
+  en: 0aee3f8debe21407
+  zh: 08155c63052369b9

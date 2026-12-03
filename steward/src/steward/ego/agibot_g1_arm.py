@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import threading
 from functools import lru_cache
 from typing import TYPE_CHECKING
@@ -11,10 +12,14 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
-from steward.assets.agibot_g1 import ARM_JOINTS, GRIPPER, HOME, LIFT, native_joint_name, native_model
+from steward.assets.agibot_g1 import (ARM_JOINTS, GRIPPER, GRIPPER_OPEN,
+                                      HOME, JAW, LIFT, RIGHT_ARM_JOINTS, RIGHT_GRIPPER, RIGHT_JAW,
+                                      ROOT_JOINTS, native_joint_name, native_model)
 from steward.ego.arm import Arm, ArmGeometry, VIRTUAL_JOINTS
 from steward.ego.motion_errors import OutOfReach
 from steward.ego.motion_policy import MotionPolicyConfig, PlanarMotionPolicy
+from steward.ego.s0 import BodyControl, BodyMove, TcpPose
+from steward.math3d import matrix_from_quat, quat_from_matrix
 
 if TYPE_CHECKING:
     from steward.ego.skills import Job, SkillExecutor
@@ -53,17 +58,20 @@ class AgiBotG1MotionPolicy(PlanarMotionPolicy):
 
 
 class AgiBotG1Arm(Arm):
-    """Solve the left arm and torso height from native joint limits and measured encoders."""
+    """Solve one arm and torso height from native joint limits and measured encoders."""
 
-    def __init__(self):
+    def __init__(self, *, right: bool = False):
         _, self.model = native_model()
         self.data = mujoco.MjData(self.model)
         self._lock = threading.Lock()
-        self.names = (LIFT, *ARM_JOINTS)
+        self.names = (LIFT, *(RIGHT_ARM_JOINTS if right else ARM_JOINTS))
+        gripper = RIGHT_GRIPPER if right else GRIPPER
         joints = [self.model.joint(native_joint_name(name)) for name in self.names]
         self.qadr = [int(j.qposadr[0]) for j in joints]
+        self._dofadr = [int(j.dofadr[0]) for j in joints]
+        self._servo_gain = np.array([self.model.actuator(name).gainprm[0] for name in self.names])
         self.bounds = np.array([j.range for j in joints]).T
-        self.tcp = self.model.body(GRIPPER).id
+        self.tcp = self.model.body(gripper).id
         self.home = np.array([HOME[name] for name in self.names])
         self._home_qpos = self.data.qpos.copy()
         for name, q in HOME.items():
@@ -74,10 +82,10 @@ class AgiBotG1Arm(Arm):
         self._endpoint = lru_cache(maxsize=512)(self._home_solution)
         self._target = None
         self._solution = None
-        super().__init__(ArmGeometry(tool_offset=0.28, lateral=0.24, reach_min=0.17, reach_max=0.48,
+        super().__init__(ArmGeometry(tool_offset=0.28, lateral=-0.24 if right else 0.24, reach_min=0.17, reach_max=0.48,
                                      lift_min=MIN_WORK_SURFACE_LIFT, lift_max=1.32,
                                      wrist_yaw_max=3.1, wrist_roll_max=0.25,
-                                     gripper=GRIPPER, wrist_pitch_max=0.65, jaw_opening=0.11),
+                                     gripper=gripper, wrist_pitch_max=0.65, jaw_opening=0.11),
                          AgiBotG1MotionPolicy(MotionPolicyConfig(approach_floor=STOW_LIFT,
                                                                intermediate_reaches=(0.22, 0.30, 0.38))))
 
@@ -124,8 +132,9 @@ class AgiBotG1Arm(Arm):
         lift, reach, yaw, roll, pitch = target
         p = np.array([self.geometry.tool_offset + reach, self.geometry.lateral, lift])
         r = self.tool_rotation(yaw, roll, pitch)
-        tilt = HOME["idx02_body_joint2"]
+        return self._solve_pose(p, r, seed, HOME["idx02_body_joint2"])
 
+    def _solve_pose(self, p, r, seed, tilt):
         def error(q):
             pos, rot = self._fk(q, tilt)
             angles = Rotation.from_matrix(r @ rot.T).as_rotvec()
@@ -139,6 +148,17 @@ class AgiBotG1Arm(Arm):
 
     def _home_solution(self, target: tuple[float, ...]) -> np.ndarray | None:
         return self._solve(target, self.home)
+
+    def _static_targets(self, joints: np.ndarray, encoders: dict) -> np.ndarray:
+        """Offset position servos by the static load at the desired joint configuration."""
+        self.data.qpos[:] = self._home_qpos
+        for name in HOME:
+            self.data.qpos[self.model.joint(native_joint_name(name)).qposadr[0]] = encoders[name]
+        self.data.qpos[self.qadr] = joints
+        self.data.qvel[:] = 0
+        mujoco.mj_forward(self.model, self.data)
+        load = (self.data.qfrc_bias - self.data.qfrc_passive)[self._dofadr]
+        return np.clip(joints + load / self._servo_gain, *self.bounds)
 
     def reachable(self, lift: float, reach: float, wrist_yaw: float = 0.0,
                   wrist_roll: float = 0.0, wrist_pitch: float = 0.0) -> bool:
@@ -178,3 +198,87 @@ class AgiBotG1Arm(Arm):
                 self._target, self._solution = target, solution
             out["joints"] = {**out.get("joints", {}), **dict(zip(self.names, self._solution.tolist(), strict=True))}
         return out
+
+
+class AgiBotG1S0(BodyControl):
+    """Direct, encoder-confirmed commands for the simulated G1's base and hands."""
+
+    tools = (*BodyControl.tools, "body_move_base", "body_set_lift", "body_execute_rab_actions")
+    _base_travel_m = 0.20
+    _base_turn_rad = 0.35
+
+    def __init__(self, model: dict, arm: AgiBotG1Arm, *, right: bool = False):
+        super().__init__(model)
+        self.arm = arm
+        self.side = "right" if right else "left"
+        self.jaw = RIGHT_JAW if right else JAW
+        self.other = None if right else AgiBotG1S0(model, AgiBotG1Arm(right=True), right=True)
+
+    def describe_arm(self) -> dict:
+        return {"id": self.side, "gripper": self.arm.geometry.gripper, "poseMode": "spatial",
+                "maxBaseStepM": self._base_travel_m, "maxBaseTurnRad": self._base_turn_rad}
+
+    def describe_arms(self) -> list[dict]:
+        return [self.describe_arm(), self.other.describe_arm()] if self.other else [self.describe_arm()]
+
+    def select_arm(self, side: object) -> BodyControl:
+        if side is None or side == self.side:
+            return self
+        if side == "right" and self.other is not None:
+            return self.other
+        raise ValueError("G1 arm must be 'left' or 'right'")
+
+    def measured_pose(self, encoders: dict) -> TcpPose:
+        angles = np.array([encoders[name] for name in self.arm.names])
+        with self.arm._lock:
+            p, r = self.arm._fk(angles, encoders["idx02_body_joint2"])
+        return TcpPose(tuple(p.tolist()), tuple(quat_from_matrix(r)))
+
+    def pose_move(self, value: object, encoders: dict) -> BodyMove:
+        target = TcpPose.parse(value)
+        angles = np.array([encoders[name] for name in self.arm.names])
+        with self.arm._lock:
+            solution = self.arm._solve_pose(np.asarray(target.position), matrix_from_quat(target.orientation),
+                                            angles, encoders["idx02_body_joint2"])
+            if solution is None:
+                raise ValueError(f"G1 {self.side} arm cannot reach the requested TCP pose")
+            # The right arm's unloaded pose error exceeds the S0 TCP tolerance without compensation.
+            setpoints = self.arm._static_targets(solution, encoders) if self.side == "right" else solution
+        joints = dict(zip(self.arm.names, solution.tolist(), strict=True))
+        controls = dict(zip(self.arm.names, setpoints.tolist(), strict=True))
+
+        def accept() -> None:
+            with self.arm._lock:
+                self.arm._observed = solution
+                self.arm._target = self.arm._solution = None
+
+        return BodyMove({"joints": controls}, joints, 0.045, target, accept)
+
+    def gripper_move(self, action: str) -> BodyMove:
+        # The simulated actuator applies closing preload past the physical jaw stop.
+        encoder_target = GRIPPER_OPEN if action == "open" else self.limits[self.jaw]["lo"]
+        return BodyMove({"gripper": {self.arm.geometry.gripper: action}}, {self.jaw: encoder_target}, 0.05)
+
+    def lift_move(self, extension: object) -> BodyMove:
+        lo, hi = self.limits[LIFT]["lo"], self.limits[LIFT]["hi"]
+        if type(extension) not in (float, int) or not lo <= extension <= hi:
+            raise ValueError(f"G1 liftM must be between {lo:g} and {hi:g} metres")
+        target = {LIFT: float(extension)}
+
+        def accept() -> None:
+            with self.arm._lock:
+                self.arm._target = self.arm._solution = None
+
+        return BodyMove({"joints": target}, target, 0.008, accepted=accept)
+
+    def base_move(self, delta: object, encoders: dict) -> BodyMove:
+        if (not isinstance(delta, list) or len(delta) != 3
+                or any(type(v) not in (int, float) or not math.isfinite(v) for v in delta)):
+            raise ValueError("baseDelta requires finite [forward metres, left metres, yaw radians]")
+        dx, dy, turn = delta
+        if math.hypot(dx, dy) > self._base_travel_m or abs(turn) > self._base_turn_rad:
+            raise ValueError("G1 base step exceeds 0.20 m or 0.35 rad; use navigate for longer moves")
+        x, y, yaw = (encoders[name] for name in ROOT_JOINTS)
+        c, s = math.cos(yaw), math.sin(yaw)
+        target = [x + c * dx - s * dy, y + s * dx + c * dy, yaw + turn]
+        return BodyMove({"base": target}, dict(zip(ROOT_JOINTS, target, strict=True)), 0.018)

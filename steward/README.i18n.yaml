@@ -9,8 +9,8 @@
   en: 785749ad4bb71264
   zh: 88786e826adbfbf6
 /steward/scene-appearance:
-  en: d36e8c5bae2f826a
-  zh: 3eb782c2ce0177f8
+  en: 25bfa96c6f666c4e
+  zh: 80c5f7eec922ba5f
 /steward/merom-house:
   en: 8d85f7281226e4de
   zh: 8b1299987495ed88
@@ -21,8 +21,11 @@
   en: 7ab023d67030643a
   zh: 3053ede7a815340a
 /steward/agibot-g1-in-the-kitchen:
-  en: 301acb07922e688e
-  zh: fd00b782ba9e31ef
+  en: db4eb29c0c681d47
+  zh: 9374fd823fd5f4fb
+/steward/agibot-g1-in-the-kitchen/run-robotagentbench-g1-policies:
+  en: bed60c730857df91
+  zh: 05bc26ee9b1842d3
 /steward/agibot-g1-in-the-kitchen/run-the-robotagentbench-wooden-tray-task:
   en: 7336c39d18362278
   zh: 1129ddc55651e393
@@ -30,14 +33,14 @@
   en: 4b125452fe5aa25b
   zh: f136aa95dc0e89a0
 /steward/xlerobot-in-the-kitchen:
-  en: 8bf851b356675e18
-  zh: 6f9249ed0d43e54f
+  en: ebf31e29c13fea0b
+  zh: c1eb69c3afaf963d
 /steward/piper-workstation:
   en: bc2196389ff43b29
   zh: 0688fb95a5f6271f
 /steward/run-with-deepseek-harness:
-  en: f7a4f50921e766e0
-  zh: 7dba57b689b6eba2
+  en: d8a657e83d484c1a
+  zh: ba9fc2d9cd12f296
 /steward/compare-git-revisions:
   en: 15cb1df5890c470a
   zh: 15f51949eb6fa5f4

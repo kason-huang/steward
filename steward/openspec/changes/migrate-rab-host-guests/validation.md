@@ -18,6 +18,12 @@
 - 左夹爪在改动前开场即垂直朝下，世界高度为 1.108 m。应用记录的七个左臂角度后，初始高度为 1.231 m。重置恢复该高度和朝向，对应场景的 2 项测试通过。新 Console 经 Ego API 完成一轮 `look_around`，左手在底盘坐标系中的高度从 1.228 m 稳定到 1.208 m，运动状态为 `ready`。更新后的 wheel 独立安装检查通过，SHA-256 为 `abe06c483a9e19a3d368d4d0ed3a2ba784425e22c9678d0143b4d6e5c4af8f7a`。
 - `tests/test_host_guests_original.py tests/test_embodiments.py` 共 11 项通过，覆盖新数据目录中的场景列表、原版场景所列的 G1 本体及其他场景切换。`node --test tests/console-navigation.test.mjs` 共 16 项通过。
 
+## 原版厨房转角柜
+
+- 规格校验通过。使用 OpenSpec 2.2.0 执行 `openspec validate migrate-rab-host-guests --strict --no-interactive`。
+- 行为回归使用 MuJoCo 4.0.1，执行 `.venv/bin/python -m pytest -q tests/test_host_guests_original.py tests/test_scene.py`，42 项通过。两块凸网格均覆盖实体内部，原误碰点外侧没有碰撞网格。旧场景装载时修正原装碰撞体，并保留改过的碰撞设置。
+- 在原版布局 43 的保存出生点，通过 `POST /ego/body/command` 完成九段原地左转。编码器累计角度在 180° 的 0.02 弧度容差内，底盘平移在 0.02 米容差内，运动状态为 `ready`。默认端口上的 Console 已装载柜体新网格。
+
 ## 紧凑回归场景的行为
 
 - 相同固定布局使用 seed 11、Phase 0、MuJoCo 4.0.1 和本地 G1 原生 MJCF。Chrome 在隔离 Console 验证来访请求、实时 G1 相机、重置生成新 Episode、世界侧结果初态，以及机器人端口对 `/wca/host-guests` 返回 404。

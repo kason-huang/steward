@@ -1,4 +1,4 @@
-/** Console regressions exercise the shipped camera handlers and label overlays. */
+/** Console regressions exercise the shipped tool panels, camera handlers and label overlays. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -34,72 +34,325 @@ test('Ego object truth uses the Observer match and the geometry of a matched par
   assert.match(controls.egoInspectorTruthNote.text, /暂无/);
 });
 
-test('the tool area groups the catalogue preview and the active session tools', () => {
-  const groups = ['perceptionTools', 'planningTools', 'actionTools', 'codeTools'];
-  const controls = Object.fromEntries(['sessionSkillBody', 'sessionSkillNote', 'savedCapabilities', ...groups].map(id => [id, {}]));
+function robotToolPanel() {
+  const controls = Object.fromEntries(Array.from(html.matchAll(/ id="([^"]+)"/g), ([, id]) => [id, {}]));
+  controls.savedCapabilities.querySelectorAll = () => [];
+  controls.savedCapabilities.querySelector = () => null;
   const robot = {
     available: true, profile: 'ego',
     plan: { body: 'xlerobot', availableSkills: ['pick', 'place', 'look_around'],
       availableS0Tools: { body_set_pose: 'control', ego_gripper_pose: 'read' } },
     sessionTools: null, sessionSkills: null, sessionS0Tools: null, savedCapabilities: [],
   };
+  const state = { loaded: true, robots: { robot: { embodiment: { id: 'xlerobot', label: 'XLeRobot' } } },
+    holding: { robot: { graspMode: 'contact' } } };
   const context = vm.createContext({
-    $: id => controls[id],
-    state: { loaded: true, robots: { robot: { embodiment: { id: 'xlerobot', label: 'XLeRobot' } } },
-      holding: { robot: { graspMode: 'contact' } } },
-    chatState: { agents: { robot } },
+    $: id => controls[id], state, chatState: { agents: { robot } },
     setText: (node, text) => { node.text = text; },
     setHtml: (node, markup) => { node.markup = markup; },
   });
   const esc = html.split('\n').find(line => line.startsWith('const esc = '));
   const renderer = html.slice(html.indexOf('const S1_SKILLS'), html.indexOf('let promptSession'));
-  vm.runInContext(`${esc}\n${renderer}\nrenderSessionSkills()`, context);
-  assert.match(controls.actionTools.markup, /<code>pick<\/code>.*双指接触与摩擦/);
-  assert.match(controls.actionTools.markup, /<code>place<\/code>.*S1 · 经 skill_run.*适用范围 · 夹爪已持物/);
-  assert.match(controls.perceptionTools.markup, /<code>ego_explore<\/code>.*会移动机器人/);
-  assert.match(controls.perceptionTools.markup, /<code>ego_verify_placement<\/code><span class="grasp-mode">结果核验<\/span>/);
-  assert.doesNotMatch(controls.actionTools.markup, /<code>ego_verify_placement<\/code>/);
-  assert.match(controls.planningTools.markup, /<code>ego_predict<\/code>/);
-  assert.match(controls.codeTools.markup, /<code>run_code<\/code>/);
-  assert.match(controls.savedCapabilities.markup, /尚未保存程序/);
-  assert.match(controls.sessionSkillNote.text, /工具目录预览/);
+  vm.runInContext(esc + '\n' + renderer, context);
+  function render() { vm.runInContext('renderSessionSkills()', context); }
+  return { robot, controls, state, render };
+}
 
-  robot.sessionTools = ['body_set_pose', 'ego_gripper_pose', 'ego_explore', 'ego_predict', 'skill_run', 'skill_status',
-    'run_code', 'capability_get'];
-  robot.sessionSkills = ['place', 'look_around'];
-  robot.sessionS0Tools = [{ name: 'body_set_pose', enabled: false }, { name: 'ego_gripper_pose', enabled: true }];
+test('the S2 library sits between S1 and S0 with its registered interfaces folded below its programs', () => {
+  const sections = Array.from(html.matchAll(/<section\b([^>]*class="[^"]*\btool-group\b[^"]*"[^>]*)>([\s\S]*?)<\/section>/g));
+  assert.deepEqual(sections.map(([, attrs]) => attrs.match(/aria-labelledby="([^"]+)"/)?.[1]),
+    ['perceptionToolsTitle', 'skillToolsTitle', 'capabilityTitle', 'directToolsTitle']);
+  const [, attributes, library] = sections[2];
+  assert.match(attributes, /id="capabilityGroup"/);
+  assert.match(library, /id="capabilityTitle"[^>]*>\s*S2 能力库/);
+  assert.match(library, /id="capabilityCount"/);
+  const interfaces = library.match(/<details\b([^>]*\bid="capabilityInterfaces"[^>]*)>([\s\S]*?)<\/details>/);
+  assert.ok(interfaces);
+  assert.doesNotMatch(interfaces[1], /\bopen\b/);
+  assert.match(interfaces[2], /能力库接口/);
+  assert.match(interfaces[2], /id="capabilityTools"/);
+  assert.ok(library.slice(0, interfaces.index).includes('id="savedCapabilities"'));
+  const support = html.match(/<details\b([^>]*\bid="supportGroup"[^>]*)>([\s\S]*?)<\/details>/);
+  assert.ok(support);
+  assert.doesNotMatch(support[1], /\bopen\b/);
+  assert.match(support[2], /id="supportTools"/);
+  assert.doesNotMatch(support[2], /id="(savedCapabilities|capabilityTools)"/);
+});
+
+test('robot tool preview separates perception, skill parameters and optional body control', () => {
+  const { controls, robot, state, render } = robotToolPanel();
+  robot.savedCapabilities = [{ name: 'move_cup', layer: 'recipe', status: 'verified' }];
+  render();
+  assert.match(controls.sessionSkillNote.text, /预览/);
+  assert.match(controls.savedCapabilities.markup, /move_cup/);
+  assert.match(controls.capabilityNote.text, /权限待确认|等.*上报|预览/);
+  assert.doesNotMatch(controls.capabilityTools.markup, /<code>capability_(list|get|save|delete)<\/code>/);
+  assert.match(controls.perceptionTools.markup, /<code>ego_state<\/code>/);
+  assert.match(controls.perceptionTools.markup, /<code>ego_explore<\/code>/);
+  assert.match(controls.skillTools.markup, /<code>ego_predict<\/code>/);
+  assert.match(controls.skillTools.markup, /<code>skill_run<\/code>/);
+  assert.match(controls.skillOptions.markup, /<code>pick<\/code>/);
+  assert.match(controls.skillOptions.markup, /双指接触与摩擦/);
+  assert.match(controls.skillOptions.markup, /<code>place<\/code>/);
+  assert.match(controls.skillOptions.markup, /技能选项/);
+  assert.doesNotMatch(controls.skillOptions.markup, /look_around|ego_explore/);
+  assert.match(controls.directTools.markup, /<code>body_set_pose<\/code>/);
+  assert.doesNotMatch(controls.directTools.markup, /body_set_lift|body_execute_rab_actions/);
+
+  state.robots.robot.embodiment = { id: 'agibot-g1', label: 'AgiBot G1' };
+  robot.plan = { body: 'agibot-g1', availableSkills: [],
+    availableS0Tools: { body_set_lift: 'control', body_execute_rab_actions: 'control' } };
+  render();
+  assert.match(controls.directTools.markup, /<code>body_set_lift<\/code>/);
+  assert.match(controls.directTools.markup, /<code>body_execute_rab_actions<\/code>/);
+  assert.doesNotMatch(controls.directTools.markup, /<code>body_set_pose<\/code>/);
+});
+
+test('a reported session displays its robot tools and skill choices separately from supporting tools', () => {
+  const { controls, robot, render } = robotToolPanel();
+  robot.plan.availableS0Tools = { ego_capture_cameras: 'read', ego_gripper_pose: 'read', body_future_sensor: 'read' };
+  robot.sessionTools = ['ego_capture_cameras', 'ego_gripper_pose', 'body_future_sensor', 'ego_predict',
+    'skill_run', 'skill_status', 'run_code', 'capability_get', 'reflect', 'tool_<unsafe>', 'ego_capture_cameras'];
+  robot.sessionS0Tools = Object.keys(robot.plan.availableS0Tools).map(name => ({ name, enabled: true }));
+  robot.sessionSkills = ['place'];
   robot.savedCapabilities = [{ name: 'move_apple', layer: 'recipe', status: 'verified',
     description: '移动苹果 <test>', requires: '苹果可见', ensures: '苹果在柜面上',
     tools: ['ego_predict', 'skill_run'], skills: ['pick', 'place'] }];
-  vm.runInContext('renderSessionSkills()', context);
-  assert.doesNotMatch(controls.actionTools.markup, /<code>(pick|look_around|ego_explore)<\/code>/);
+  render();
+  assert.match(controls.sessionSkillNote.text, /当前会话/);
+  assert.match(controls.sessionSkillNote.text, /run_code.*tools\.<工具名>/);
+  assert.match(controls.perceptionTools.markup, /<code>ego_capture_cameras<\/code>/);
+  assert.equal(controls.perceptionCount.text, '1 项');
   assert.doesNotMatch(controls.perceptionTools.markup, /<code>(ego_state|ego_verify_placement)<\/code>/);
-  assert.match(controls.actionTools.markup, /<code>body_set_pose<\/code>.*S0 · 直调.*只读复查停用/);
-  assert.match(controls.actionTools.markup, /<code>skill_run<\/code><span class="grasp-mode">S1 · 执行<\/span>/);
-  assert.match(controls.actionTools.markup, /<code>skill_status<\/code><span class="grasp-mode">S1 · 只读<\/span>/);
-  assert.match(controls.perceptionTools.markup, /<code>ego_gripper_pose<\/code>.*S0 · 只读/);
-  assert.match(controls.codeTools.markup, /<code>capability_get<\/code>/);
-  assert.match(controls.savedCapabilities.markup, /move_apple.*Capability.*组合流程.*已验证/);
-  assert.match(controls.savedCapabilities.markup, /移动苹果 &lt;test&gt;.*使用条件 · 苹果可见.*预期结果 · 苹果在柜面上/);
-  assert.match(controls.savedCapabilities.markup, /组合工具 · <code>ego_predict<\/code>、<code>skill_run<\/code>/);
-  assert.match(controls.savedCapabilities.markup, /S1 工具 · 抓取 <code>pick<\/code>、放置 <code>place<\/code>/);
-  assert.doesNotMatch(controls.actionTools.markup, /move_apple/);
-  assert.equal(controls.sessionSkillNote.text, '');
+  assert.match(controls.directTools.markup, /<code>ego_gripper_pose<\/code>/);
+  assert.match(controls.directTools.markup, /<code>body_future_sensor<\/code>/);
+  assert.doesNotMatch(controls.directTools.markup, /ego_capture_cameras/);
+  assert.match(controls.skillTools.markup, /<code>ego_predict<\/code>/);
+  assert.match(controls.skillTools.markup, /<code>skill_run<\/code>/);
+  assert.match(controls.skillTools.markup, /<code>skill_status<\/code>/);
+  assert.match(controls.skillOptions.markup, /<code>place<\/code>/);
+  assert.doesNotMatch(controls.skillOptions.markup, /<code>(pick|skill_run)<\/code>/);
+  assert.match(controls.capabilityTools.markup, /<code>capability_get<\/code>/);
+  assert.doesNotMatch(controls.capabilityTools.markup, /<code>(?:capability_(?:list|save|delete)|run_code|tool_&lt;unsafe&gt;)<\/code>/);
+  assert.doesNotMatch(controls.supportTools.markup, /<code>capability_get<\/code>|move_apple/);
+  assert.match(controls.supportTools.markup, /<code>run_code<\/code>/);
+  assert.match(controls.supportTools.markup, /<code>reflect<\/code>/);
+  assert.match(controls.supportTools.markup, /<code>tool_&lt;unsafe&gt;<\/code>/);
+  assert.doesNotMatch(controls.supportTools.markup, /<unsafe>/);
+  assert.equal(controls.supportGroup.hidden, false);
+  for (const group of ['perceptionTools', 'skillTools', 'skillOptions', 'directTools']) {
+    assert.doesNotMatch(controls[group].markup, /move_apple|capability_get|tool_&lt;unsafe&gt;|<code>(run_code|reflect)<\/code>/);
+  }
+  assert.match(controls.savedCapabilities.markup, /move_apple/);
+  assert.match(controls.savedCapabilities.markup, /移动苹果 &lt;test&gt;/);
+  assert.match(controls.savedCapabilities.markup, /<code>ego_predict<\/code>/);
+  assert.match(controls.savedCapabilities.markup, /<code>skill_run<\/code>/);
+});
 
+test('the reported provider classifies a new perception tool and describes the call mode', () => {
+  const { controls, robot, render } = robotToolPanel();
+  robot.sessionTools = ['future_camera_probe'];
+  robot.sessionToolGroups = { future_camera_probe: 'perception' };
+  robot.sessionToolInvocation = 'native';
+  render();
+  assert.match(controls.perceptionTools.markup, /future_camera_probe/);
+  assert.doesNotMatch(controls.supportTools.markup, /future_camera_probe/);
+  assert.match(controls.sessionSkillNote.text, /直接按工具名调用/);
+});
+
+test('S2 program summaries show the stored version, layer and status and expand to show parameters and dependencies', () => {
+  const { controls, robot, render } = robotToolPanel();
+  robot.savedCapabilities = [{ name: 'move_<cup>', layer: 'skill', version: 2, status: 'candidate',
+    parameters: { '<target>': '杯子 <ID>' }, description: '整理茶几', requires: '能看到杯子',
+    ensures: '杯子已释放', tools: ['ego_predict', 'skill_run'], skills: ['pick', 'place'] },
+  { name: 'serve_guest', layer: 'recipe', status: 'verified', description: '整理招待区', tools: [] }];
+  robot.sessionTools = ['run_code', 'ego_predict', 'skill_run', 'capability_list', 'capability_get',
+    'capability_save', 'capability_delete', 'capability_get'];
+  robot.sessionPredictionSkills = ['pick', 'place'];
+  render();
+  assert.equal(controls.capabilityCount.text, '2 项');
+  const entries = Array.from(controls.savedCapabilities.markup.matchAll(/<details\b[^>]*>\s*<summary\b[^>]*>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g));
+  assert.equal(entries.length, 2);
+  const move = entries.find(([, summary]) => summary.includes('move_&lt;cup&gt;'));
+  assert.ok(move);
+  for (const label of ['可复用操作', 'v2', '候选']) assert.ok(move[1].includes(label), label);
+  for (const detail of ['&lt;target&gt;', '杯子 &lt;ID&gt;', '整理茶几', '能看到杯子', '杯子已释放',
+    'ego_predict', 'skill_run', 'pick', 'place']) assert.ok(move[2].includes(detail), detail);
+  assert.doesNotMatch(controls.savedCapabilities.markup, /<target>|<ID>|<cup>|undefined/);
+  const recipe = entries.find(([, summary]) => summary.includes('serve_guest'));
+  assert.ok(recipe);
+  assert.match(recipe[1], /组合流程/);
+  assert.match(recipe[1], /已验证/);
+  assert.doesNotMatch(recipe[1], /\bv\d+/);
+  for (const name of ['capability_get', 'capability_list', 'capability_save', 'capability_delete']) {
+    assert.equal(controls.capabilityTools.markup.split('<code>' + name + '</code>').length - 1, 1, name);
+    assert.ok(!controls.supportTools.markup.includes(name), name);
+  }
+  assert.doesNotMatch(controls.skillOptions.markup, /move_|serve_guest/);
+});
+
+test('S2 distinguishes protected movements, readable programs, missing read permission and an empty library', () => {
+  const { controls, robot, render } = robotToolPanel();
+  robot.savedCapabilities = [{ name: 'place_cup', layer: 'recipe', status: 'candidate', tools: ['skill_run'] },
+    { name: 'find_cup', layer: 'skill', status: 'verified', tools: ['ego_state'] }];
+  robot.sessionTools = ['run_code', 'capability_get', 'ego_state', 'skill_run'];
   robot.readOnly = true;
-  vm.runInContext('renderSessionSkills()', context);
-  assert.match(controls.actionTools.markup, /<li class="restricted">[^]*?<code>place<\/code>/);
-  assert.match(controls.sessionSkillNote.text, /运动能力受限/);
-  robot.sessionTools = ['ego_gripper_pose'];
-  robot.sessionSkills = null;
-  vm.runInContext('renderSessionSkills()', context);
-  assert.match(controls.actionTools.markup, /当前会话未开放此类工具/);
-  assert.doesNotMatch(controls.actionTools.markup, /<code>/);
-  assert.equal(controls.savedCapabilities.markup, '');
+  render();
+  const cards = () => controls.savedCapabilities.markup.match(/<details\b[\s\S]*?<\/details>/g) ?? [];
+  assert.match(cards().find(card => card.includes('place_cup')), /可读取 · 运动受限/);
+  assert.doesNotMatch(cards().find(card => card.includes('find_cup')), /运动受限/);
+  robot.readOnly = false;
+  robot.sessionTools = ['run_code', 'capability_get', 'ego_state'];
+  render();
+  assert.match(cards().find(card => card.includes('place_cup')), /可读取 · 运动受限/);
+  robot.sessionTools = [];
+  render();
+  assert.match(controls.savedCapabilities.markup, /place_cup/);
+  assert.match(controls.capabilityNote.text, /未开放|仅供查看/);
+  assert.doesNotMatch(controls.savedCapabilities.markup, /可读取|可执行/);
+  assert.doesNotMatch(controls.capabilityTools.markup, /<code>capability_get<\/code>/);
+  robot.available = false;
+  render();
+  assert.match(controls.savedCapabilities.markup, /place_cup/);
+  assert.match(controls.capabilityNote.text, /权限待确认/);
+  robot.available = true;
+  robot.savedCapabilities = [];
+  robot.sessionTools = ['run_code', 'capability_get'];
+  render();
+  assert.equal(controls.capabilityCount.text, '0 项');
+  assert.match(controls.capabilityNote.text, /尚未保存|暂无|还没有/);
+  assert.deepEqual(cards(), []);
+  delete robot.savedCapabilities;
+  render();
+  assert.notEqual(controls.capabilityCount.text, '0 项');
+  assert.doesNotMatch(controls.capabilityNote.text, /尚未保存/);
+  assert.match(controls.capabilityNote.text, /未知|未上报|未提供|等待|待上报|未报告|未返回/);
+});
 
+test('motion protection shows unavailable actions separately while preserving observations and predict-only skills', () => {
+  const { controls, robot, render } = robotToolPanel();
+  robot.readOnly = true;
+  robot.plan.availableS0Tools = { ego_gripper_pose: 'read', body_future_sensor: 'read', body_execute_rab_actions: 'control', body_stop: 'control' };
+  robot.sessionTools = ['ego_state', 'ego_explore', 'ego_predict', 'skill_run', 'skill_status',
+    'ego_gripper_pose', 'body_future_sensor', 'body_execute_rab_actions', 'body_stop'];
+  robot.sessionSkills = ['pick', 'look_around'];
+  robot.sessionS0Tools = [
+    { name: 'ego_gripper_pose', enabled: true }, { name: 'body_execute_rab_actions', enabled: false },
+    { name: 'body_stop', enabled: false },
+  ];
+  render();
+  assert.match(controls.perceptionTools.markup, /<code>ego_state<\/code>/);
+  assert.doesNotMatch(controls.perceptionTools.markup, /<code>ego_explore<\/code>/);
+  assert.match(controls.skillTools.markup, /<code>ego_predict<\/code>/);
+  assert.match(controls.skillTools.markup, /<code>skill_status<\/code>/);
+  assert.doesNotMatch(controls.skillTools.markup, /<code>skill_run<\/code>/);
+  assert.match(controls.skillOptions.markup, /<code>pick<\/code>/);
+  assert.match(controls.skillOptions.markup, /仅可预测/);
+  assert.match(controls.directTools.markup, /<code>ego_gripper_pose<\/code>/);
+  assert.match(controls.directTools.markup, /<code>body_future_sensor<\/code>/);
+  assert.doesNotMatch(controls.directTools.markup, /body_stop|body_execute_rab_actions/);
+  for (const name of ['body_stop', 'body_execute_rab_actions', 'ego_explore', 'skill_run']) {
+    assert.ok(controls.unavailableTools.markup.includes('<code>' + name + '</code>'), name);
+  }
+  assert.match(controls.unavailableTools.markup, /运动保护复查/);
+  assert.doesNotMatch(controls.unavailableTools.markup, /运动保护复查期间禁止此动作。 运动保护复查/);
+  assert.equal(controls.unavailableGroup.hidden, false);
+
+  robot.sessionTools = ['skill_status'];
+  robot.sessionSkills = ['pick'];
+  render();
+  assert.doesNotMatch(controls.skillOptions.markup, /<code>pick<\/code>/);
+});
+
+test('a confirmed empty catalogue, missing legacy details and a changing body remain distinct', () => {
+  const { controls, robot, render } = robotToolPanel();
+  robot.sessionTools = ['ego_predict', 'ego_state'];
+  delete robot.plan.availableSkills;
+  render();
+  assert.match(controls.sessionSkillNote.text, /未上报|未知/);
+  assert.match(controls.perceptionTools.markup, /<code>ego_state<\/code>/);
+  assert.match(controls.skillTools.markup, /<code>ego_predict<\/code>/);
+  assert.doesNotMatch(controls.skillOptions.markup, /<code>pick<\/code>/);
+  assert.doesNotMatch(controls.directTools.markup, /<code>body_set_pose<\/code>/);
+
+  robot.sessionTools = [];
+  robot.sessionSkills = [];
+  robot.sessionS0Tools = [];
+  render();
+  assert.doesNotMatch(controls.sessionSkillNote.text, /预览/);
+  assert.doesNotMatch(controls.savedCapabilities.markup, /<details\b|可执行/);
+  assert.equal(controls.supportGroup.hidden, true);
+  for (const id of ['perceptionTools', 'skillTools', 'skillOptions', 'directTools', 'capabilityTools', 'supportTools']) {
+    assert.doesNotMatch(controls[id].markup, /<code>/);
+  }
+
+  robot.sessionTools = ['ego_state', 'capability_get'];
+  robot.savedCapabilities = [{ name: 'from_old_body', layer: 'skill', status: 'candidate' }];
   robot.plan.body = 'other';
-  vm.runInContext('renderSessionSkills()', context);
-  for (const id of groups) assert.equal(controls[id].markup, '');
+  render();
+  assert.match(controls.sessionSkillNote.text, /等待|读取新本体/);
+  assert.doesNotMatch(controls.savedCapabilities.markup, /from_old_body/);
+  for (const id of ['perceptionTools', 'skillTools', 'skillOptions', 'directTools', 'capabilityTools', 'supportTools', 'unavailableTools']) {
+    assert.doesNotMatch(controls[id].markup, /<code>/);
+  }
+});
+
+test('prediction parameters follow the reported schema even without an execution tool', () => {
+  const { controls, robot, render } = robotToolPanel();
+  robot.sessionTools = ['ego_predict'];
+  robot.sessionSkills = ['pick'];
+  robot.sessionPredictionSkills = ['place'];
+  render();
+  assert.match(controls.skillTools.markup, /<code>ego_predict<\/code>/);
+  assert.doesNotMatch(controls.skillTools.markup, /<code>skill_run<\/code>/);
+  assert.match(controls.skillOptions.markup, /<code>place<\/code>/);
+  assert.match(controls.skillOptions.markup, /仅可预测/);
+  assert.doesNotMatch(controls.skillOptions.markup, /<code>pick<\/code>/);
+
+  robot.sessionPredictionSkills = [];
+  render();
+  assert.doesNotMatch(controls.skillOptions.markup, /<code>(pick|place)<\/code>/);
+  assert.doesNotMatch(controls.sessionSkillNote.text, /未上报|未知/);
+  robot.sessionPredictionSkills = null;
+  render();
+  assert.doesNotMatch(controls.skillOptions.markup, /<code>(pick|place)<\/code>/);
+  assert.match(controls.sessionSkillNote.text, /未上报|未知/);
+  delete robot.sessionPredictionSkills;
+  render();
+  assert.match(controls.skillOptions.markup, /<code>pick<\/code>/);
+});
+
+test('the G1 action stream and PiPER joint control explain their registration conditions', () => {
+  const { controls, robot, state, render } = robotToolPanel();
+  state.robots.robot.embodiment = { id: 'agibot-g1', label: 'AgiBot G1' };
+  robot.plan = { body: 'agibot-g1', availableSkills: [], availableS0Tools: { body_set_lift: 'control' } };
+  robot.sessionTools = ['body_set_lift'];
+  robot.sessionS0Tools = [{ name: 'body_set_lift', enabled: true }];
+  for (const [issue, reason] of [['freeze_idle', /--freeze-idle/], ['timestep', /步长|50\s*ms/i]]) {
+    state.robots.robot.rabTimingIssue = issue;
+    render();
+    assert.match(controls.unavailableTools.markup, /<code>body_execute_rab_actions<\/code>/);
+    assert.match(controls.unavailableTools.markup, reason);
+    assert.doesNotMatch(controls.directTools.markup, /body_execute_rab_actions/);
+  }
+  delete state.robots.robot.rabTimingIssue;
+  render();
+  assert.doesNotMatch(controls.unavailableTools.markup, /<code>body_execute_rab_actions<\/code>.*(?:--freeze-idle|50\s*ms)/i);
+
+  state.robots.robot.embodiment = { id: 'phyagent-piper', label: 'PiPER' };
+  robot.plan = { body: 'phyagent-piper', availableSkills: [], availableS0Tools: { body_set_joints: 'control' } };
+  robot.sessionTools = [];
+  robot.sessionS0Tools = [];
+  render();
+  assert.match(controls.unavailableTools.markup, /<code>body_set_joints<\/code>/);
+  assert.match(controls.unavailableTools.markup, /allowDirectS0/);
+  assert.doesNotMatch(controls.directTools.markup, /body_set_joints/);
+
+  robot.sessionTools = ['body_set_joints'];
+  robot.sessionS0Tools = [{ name: 'body_set_joints', enabled: true }];
+  render();
+  assert.match(controls.directTools.markup, /<code>body_set_joints<\/code>/);
+  assert.doesNotMatch(controls.unavailableTools.markup, /body_set_joints/);
 });
 
 test('the thinking panel shows fetched capabilities and S0 encoder confirmation', () => {

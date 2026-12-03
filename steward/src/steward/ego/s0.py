@@ -63,6 +63,16 @@ class BodyControl:
     def describe_arm(self) -> dict:
         raise NotImplementedError
 
+    def describe_arms(self) -> list[dict]:
+        """Return the arms selectable through S0."""
+        return [self.describe_arm()]
+
+    def select_arm(self, side: object) -> BodyControl:
+        """Resolve an optional arm selector to the controlling adapter."""
+        if side is not None:
+            raise ValueError("this body does not accept an arm selector")
+        return self
+
     def measured_pose(self, encoders: dict) -> TcpPose:
         raise NotImplementedError
 
@@ -74,6 +84,14 @@ class BodyControl:
 
     def joint_move(self, joints: object) -> BodyMove:
         raise ValueError("this body does not support direct joint targets")
+
+    def base_move(self, delta: object, encoders: dict) -> BodyMove:
+        """Resolve a short base-relative movement against measured base encoders."""
+        raise ValueError("this body does not support direct base moves")
+
+    def lift_move(self, extension: object) -> BodyMove:
+        """Resolve an absolute lift extension to one native encoder target."""
+        raise ValueError("this body does not support direct lift moves")
 
     def prepare_resume(self, read_encoders: Callable[[], dict]) -> Callable[[], None] | None:
         """Stage any encoder-based setpoint update until motion resume succeeds."""

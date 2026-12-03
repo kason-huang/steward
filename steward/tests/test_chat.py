@@ -15,12 +15,12 @@ from steward.assets.generators import steward_bot
 from steward.authoring.robot_tests import ROBOT_TESTS
 from steward.authoring.service import AuthoringService
 from steward.ego.identity import EgoIdentity, EgoTarget
-from steward.ego.skill_catalog import PUBLIC_SKILLS
+from steward.ego.monitor import MonitorConfig
 from steward.ego.runtime import EgoRuntime, RobotLink, RuntimeConfig
+from steward.ego.server import ego_api
+from steward.ego.skill_catalog import PUBLIC_SKILLS
 from steward.net import HttpError, JsonServer, call
 from steward.world.chat import ChatConfig, HarnessChat, capabilities_digest, robot_brief
-from steward.ego.monitor import MonitorConfig
-from steward.ego.server import ego_api
 from steward.world.server import StewardHost
 
 EVENTS = [
@@ -140,11 +140,13 @@ def test_console_catalogue_matches_the_tools_reported_by_the_robot_session(tmp_p
         chat.agents["robot"].after_turn = None
         assert chat.state()["agents"]["robot"]["sessionTools"] is None
         assert chat.state()["agents"]["robot"]["sessionSkills"] is None
+        assert chat.state()["agents"]["robot"]["sessionPredictionSkills"] is None
         chat.send("robot", "观察")
         _wait_idle(chat, "robot")
         robot = chat.state()["agents"]["robot"]
         assert robot["sessionTools"] == sorted(event["tools"])
         assert robot["sessionSkills"] == ["pick", "look_around"]
+        assert robot["sessionPredictionSkills"] == ["pick"]
         assert robot["profile"] == "ego" and robot["readOnly"]
         assert robot["sessionS0Tools"] == [{"name": "body_stop", "enabled": False},
                                            {"name": "ego_motion_status", "enabled": True},
@@ -158,12 +160,50 @@ def test_console_catalogue_matches_the_tools_reported_by_the_robot_session(tmp_p
         robot = chat.state()["agents"]["robot"]
         assert robot["sessionTools"] == sorted(event["tools"])
         assert robot["sessionSkills"] == []
+        assert robot["sessionPredictionSkills"] == ["pick"]
         assert robot["sessionS0Tools"] == [{"name": "body_stop", "enabled": True},
                                            {"name": "ego_gripper_pose", "enabled": True},
                                            {"name": "body_set_joints", "enabled": True}]
+        first_turn = robot["sessionToolTurnId"]
+        packet = {**event, "tools": ["run_code", "ego_predict", "new_perception"],
+                  "predictSkills": ["place"], "groups": {"new_perception": "perception", "omitted": "direct"},
+                  "invocation": "ptc"}
+        stale = {**packet, "turnId": first_turn, "tools": []}
+        _launcher(tmp_path, f"sys.stdin.read()\n"
+                  f"import json\npacket = {packet!r}\npacket['turnId'] = os.environ['STEWARD_CONSOLE_TURN_ID']\n"
+                  f"print(json.dumps(packet))\nprint({json.dumps(stale)!r})\nprint(json.dumps(packet))\n")
+        chat.send("robot", "查看本轮工具")
+        _wait_idle(chat, "robot")
+        robot = chat.state()["agents"]["robot"]
+        assert robot["sessionToolTurnId"] != first_turn
+        assert robot["sessionToolGroups"] == {"new_perception": "perception"}
+        assert robot["sessionToolInvocation"] == "ptc"
+        assert robot["sessionTools"] == sorted(packet["tools"])
+
+        event.update(tools=["ego_predict", "skill_run"], readOnly=True)
+        for fields, prediction_skills, execution_skills in [
+            ({}, None, []),
+            ({"predictSkills": None}, None, ["pick", "place"]),
+            ({"predictSkills": []}, [], []),
+            ({"predictSkills": ["place"], "tools": ["ego_predict"]}, ["place"], []),
+            ({"predictSkills": ["place"], "tools": ["skill_run"]}, [], []),
+        ]:
+            packet = {k: v for k, v in event.items() if k != "predictSkills"} | fields
+            _launcher(tmp_path, f"sys.stdin.read()\nprint({json.dumps(packet)!r})\n")
+            chat.send("robot", "检查当前目录")
+            _wait_idle(chat, "robot")
+            robot = chat.state()["agents"]["robot"]
+            assert robot["sessionPredictionSkills"] == prediction_skills
+            assert robot["sessionSkills"] == execution_skills
+        identity = EgoIdentity.create("w:robot-1", "xlerobot", skills=("pick",))
+        chat.bind_robot(EgoTarget(api.url, identity))
+        changed = chat.state()["agents"]["robot"]
+        assert changed["sessionTools"] is None
+        assert changed["sessionToolTurnId"] is None
         chat.reset("robot")
         assert chat.state()["agents"]["robot"]["sessionTools"] is None
         assert chat.state()["agents"]["robot"]["sessionSkills"] is None
+        assert chat.state()["agents"]["robot"]["sessionPredictionSkills"] is None
         assert chat.state()["agents"]["robot"]["sessionS0Tools"] is None
     finally:
         api.stop()
@@ -177,6 +217,7 @@ def test_robot_chat_takes_control_for_the_turn_and_gives_it_back(tmp_path):
         "name": "flip_flat_objects_face_up", "layer": "skill", "status": "verified",
         "description": "Inspects flat objects and flips face-down ones picture side up.",
         "requires": "Flat object in view.", "ensures": "Picture side up.",
+        "version": 2, "parameters": {"target": "Object ID from the current observation."},
         "code": ("// tools.fake()\nawait tools.ego_state({}); await tools['skill_run']({});"
                  "await tools.ego_predict({target, skill: 'pick'});"
                  "await tools['ego_predict']({other: {skill: 'fake'}, 'skill': /* next */ 'place'});"
@@ -207,7 +248,18 @@ def test_robot_chat_takes_control_for_the_turn_and_gives_it_back(tmp_path):
             "description": "Inspects flat objects and flips face-down ones picture side up.",
             "requires": "Flat object in view.", "ensures": "Picture side up.",
             "tools": ["ego_state", "skill_run", "ego_predict"], "skills": ["pick", "place"],
+            "version": 2, "parameters": {"target": "Object ID from the current observation."},
         }]
+        for fields, expected in [
+            ({}, {}),
+            ({"version": True, "parameters": []}, {}),
+            ({"version": 0, "parameters": {"target": {"code": "private"}}}, {}),
+            ({"parameters": {}}, {"parameters": {}}),
+        ]:
+            (library / "legacy.json").write_text(json.dumps({"name": "legacy", **fields}), encoding="utf-8")
+            records = chat.state()["agents"]["robot"]["savedCapabilities"]
+            legacy = next(entry for entry in records if entry["name"] == "legacy")
+            assert {key: legacy[key] for key in ("version", "parameters") if key in legacy} == expected
     finally:
         ego.stop()
     assert calls == ["acquire", "release"]
@@ -427,9 +479,11 @@ def test_intent_revision_resumes_the_same_ego_session_in_simulation(kitchen_root
     link = RobotLink(host.robot_servers["w:robot-1"].url)
     runtime = EgoRuntime(link, steward_bot().to_dict())
     runtime.start()
-    ego = ego_api(runtime).start()
+    ego = ego_api(runtime, robot_identity=link.identity()).start()
+    target = EgoTarget(ego.url, EgoIdentity.read(ego.url))
     chat = HarnessChat(ChatConfig(dsh=_recording_dsh(tmp_path), cwd=tmp_path, env_file=tmp_path / ".env",
-                                  robot_home=robot, ego_api=ego.url), lambda: "unused")
+                                  robot_home=robot), lambda: "unused")
+    chat.bind_robot(target)
     try:
         chat.send("robot", "把杯子放到左边⏳")
         deadline = time.monotonic() + 5
@@ -440,7 +494,7 @@ def test_intent_revision_resumes_the_same_ego_session_in_simulation(kitchen_root
         before = link.motion_status()
         updated = chat.revise_robot_intent("改放右边")
         with pytest.raises(HttpError, match="task intent is stale"):
-            call("POST", f"{ego.url}/ego/explore", {"owner": "operator"})
+            call("POST", f"{target.task_url}/ego/explore", {"owner": "operator"})
         deadline = time.monotonic() + 10
         while (chat.agents["robot"].revising or chat.agents["robot"].busy) and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -510,9 +564,11 @@ def test_detached_job_routes_events_to_its_original_task(kitchen_root, tmp_path,
     config = RuntimeConfig(monitor=MonitorConfig(poll_s=0.05, job_timeout_s=0.7 if outcome == "protection" else None))
     runtime = EgoRuntime(link, steward_bot().to_dict(), config)
     runtime.start()
-    ego = ego_api(runtime).start()
+    ego = ego_api(runtime, robot_identity=link.identity()).start()
+    target = EgoTarget(ego.url, EgoIdentity.read(ego.url))
     chat = HarnessChat(ChatConfig(dsh=_recording_dsh(tmp_path, wait_for_dispatch=True), cwd=tmp_path,
-                                  env_file=tmp_path / ".env", robot_home=robot, ego_api=ego.url), lambda: "unused")
+                                  env_file=tmp_path / ".env", robot_home=robot), lambda: "unused")
+    chat.bind_robot(target)
     try:
         chat.send("robot", "执行后继续核验")
         agent = chat.agents["robot"]
@@ -530,10 +586,10 @@ def test_detached_job_routes_events_to_its_original_task(kitchen_root, tmp_path,
             # navigation can otherwise finish before the process exits on a loaded host.
             with host.sim.lock:
                 host.sim.paused = True
-            job = call("POST", f"{ego.url}/skill/run", {"receipt": receipt["id"], "owner": "operator",
-                                                       "taskId": task.id, "notifyCompletion": True})
+            job = call("POST", f"{target.task_url}/skill/run", {"receipt": receipt["id"], "owner": "operator",
+                                                               "taskId": task.id, "notifyCompletion": True})
         else:
-            job = call("POST", f"{ego.url}/ego/explore", {"owner": "operator", "taskId": task.id})
+            job = call("POST", f"{target.task_url}/ego/explore", {"owner": "operator", "taskId": task.id})
         (robot / "job-dispatched").touch()
         _wait_idle(chat, "robot")
         assert runtime.job(job["id"])["state"] == "running"
@@ -570,12 +626,15 @@ def test_detached_job_routes_events_to_its_original_task(kitchen_root, tmp_path,
 
 def test_operator_preferences_have_an_auditable_lifetime_across_new_tasks(kitchen_root, tmp_path):
     robot = _home(tmp_path, "robot-1", "ego")
-    ego = _robot_ego([])
+    identity = EgoIdentity.create("w:robot-1", "steward-bot", skills=("pick",))
+    ego = _robot_ego([], lambda: identity)
     config = ChatConfig(dsh=_recording_dsh(tmp_path), cwd=tmp_path, env_file=tmp_path / ".env",
-                        robot_home=robot, ego_api=ego.url)
+                        robot_home=robot)
 
     def start():
-        return StewardHost(kitchen_root, scenario="phase0-kitchen", chat=config).start()
+        host = StewardHost(kitchen_root, scenario="phase0-kitchen", chat=config)
+        host.attach_ego_api(identity.robot_id, ego.url)
+        return host.start()
 
     def set_preference(host, value):
         return call("POST", f"{host.wca.url}/console/preferences", {"key": "默认落点", "value": value})
