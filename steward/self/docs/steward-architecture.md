@@ -446,6 +446,12 @@ flowchart TB
 
 按 S2／S1／S0 的分工，S2 是 Agent 的任务推理与程序编排，S1 是导航和抓放等技能执行，S0 是底层控制器根据反馈跟踪目标。Ego Runtime 提供 S1 以及感知和预测，仿真指令由 WorldSim 应用。 [分层控制与时间尺度](../../../steward.md#44-分层控制与时间尺度)
 
+Ego Harness 的工具接口向模型暴露 S1 技能和当前会话获准的 S0 接口。分层执行时，S2 通过 Ego API 调用技能，S1 的 `SkillExecutor` 运行技能 Job 并向 S0 下发控制目标。S2 也可经 Ego API 直接调用获准的 S0 接口。两条路径均由 S0 的本体控制环跟踪目标。 [技能可见性与执行权限](#技能可见性与执行权限)
+
+![Steward Ego 侧架构图，展示 Harness 工具接口、S1 技能执行、S2 直调 S0 的路径，以及 S0 本体控制。](assets/steward-ego-architecture.png)
+
+图 · Steward Ego 侧架构（MuJoCo 仿真部署），参考 Grid Robotics《Envisioning Agentic Robotics》第 7 页 Figure 3。 [可编辑 SVG](assets/steward-ego-architecture.svg)
+
 ### 世界与实验侧模块
 
 | 要追踪的环节 | 从哪里读代码 |
