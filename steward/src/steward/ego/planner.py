@@ -18,6 +18,8 @@ from steward.math3d import yaw_from_quat
 from steward.scene.schema import SceneState
 
 FLOOR_LYING_M = 0.05  # an object whose estimated base is lower than this lies on the floor
+_FLOOR_COVER_MAX_TOP_M = 0.015
+_FLOOR_COVER_MIN_HALF_SPAN_M = 0.15
 
 
 @dataclass
@@ -58,17 +60,24 @@ def entity_box(ent) -> tuple[Box2D, float, float]:
 
 
 def floor_obstacles(es: SceneState, exclude: set[str], floor_obstacle_height: float = 0.35,
-                    min_existence: float = 0.3, ground_clearance: float = 0.0) -> list[Box2D]:
-    """Footprints the base must keep out of: what reaches below ``floor_obstacle_height``, except a
-    flat thing lying on the floor no thicker than the base's ``ground_clearance``, which it drives
-    over (judged by its thickness: its height estimate is the noisier one)."""
+                    min_existence: float = 0.3, ground_clearance: float = 0.0, *,
+                    floor_cover_max_thickness_m: float = 0.0) -> list[Box2D]:
+    """Return obstacle footprints using perceived geometry.
+
+    The body can drive over flat objects within its ground clearance. A body that configures
+    floor cover thickness also allows wide thin covers whose top is close to the floor.
+    """
     out = []
     for ent in es.entities:
         if ent.id == es.self_id or ent.id in exclude or ent.existence < min_existence:
             continue
         box, bottom, top = entity_box(ent)
-        flat_on_floor = top - bottom <= ground_clearance and bottom < FLOOR_LYING_M
-        if bottom < floor_obstacle_height and not flat_on_floor:
+        thickness = top - bottom
+        flat_on_floor = thickness <= ground_clearance and bottom < FLOOR_LYING_M
+        floor_cover = (0 < thickness <= floor_cover_max_thickness_m
+                       and top <= _FLOOR_COVER_MAX_TOP_M
+                       and min(box.hx, box.hy) >= _FLOOR_COVER_MIN_HALF_SPAN_M)
+        if bottom < floor_obstacle_height and not (flat_on_floor or floor_cover):
             out.append(box)
     return out
 

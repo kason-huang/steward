@@ -6,8 +6,8 @@
   en: c9d5c4f189c5f348
   zh: 75573f6f183f5645
 /steward/quick-start:
-  en: 785749ad4bb71264
-  zh: 88786e826adbfbf6
+  en: 9b13336c622352d5
+  zh: 6620eb7ead697c7c
 /steward/scene-appearance:
   en: 25bfa96c6f666c4e
   zh: 80c5f7eec922ba5f
@@ -21,8 +21,8 @@
   en: 7ab023d67030643a
   zh: 3053ede7a815340a
 /steward/agibot-g1-in-the-kitchen:
-  en: db4eb29c0c681d47
-  zh: 9374fd823fd5f4fb
+  en: 7e5d0764a41fd65e
+  zh: b333fe8b7b9eb00f
 /steward/agibot-g1-in-the-kitchen/run-robotagentbench-g1-policies:
   en: bed60c730857df91
   zh: 05bc26ee9b1842d3
@@ -30,8 +30,8 @@
   en: 7336c39d18362278
   zh: 1129ddc55651e393
 /steward/agibot-g1-in-the-kitchen/run-the-robotagentbench-guest-visit:
-  en: 4b125452fe5aa25b
-  zh: f136aa95dc0e89a0
+  en: 9cedcc25c4b231b2
+  zh: 490cbb6f290f26f3
 /steward/xlerobot-in-the-kitchen:
   en: ebf31e29c13fea0b
   zh: c1eb69c3afaf963d
@@ -39,8 +39,8 @@
   en: bc2196389ff43b29
   zh: 0688fb95a5f6271f
 /steward/run-with-deepseek-harness:
-  en: d8a657e83d484c1a
-  zh: ba9fc2d9cd12f296
+  en: 2a33b8daebf88f40
+  zh: 2d0c409e3a71e9a3
 /steward/compare-git-revisions:
   en: 15cb1df5890c470a
   zh: 15f51949eb6fa5f4

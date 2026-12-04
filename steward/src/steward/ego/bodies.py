@@ -265,6 +265,7 @@ def runtime_config(body: str, base: RuntimeConfig | None = None) -> RuntimeConfi
                                      untilted_exit_lift=STOW_LIFT, tilted_exit_lift=STOW_LIFT,
                                      tilted_carry_floor=STOW_LIFT)
         esim = dataclasses.replace(cfg.esim, dock_gap=0.05, receipt_ttl=180.0,
+                                   floor_cover_max_thickness_m=0.006,
                                    elevated_grasp_floor=MIN_WORK_SURFACE_LIFT, tilted_carry_floor=STOW_LIFT,
                                    place_edge_margin=0.07, place_pitch_change=0.0, gentle_carry=True)
         return dataclasses.replace(cfg, motion=motion, esim=esim, cameras=(CAMERA,), near_camera=CAMERA)

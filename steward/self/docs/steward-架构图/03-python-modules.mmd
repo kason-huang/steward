@@ -1,0 +1,37 @@
+flowchart LR
+    CLI["cli.py<br/>cmd_up / EgoSupervisor"] --> Host
+    CLI --> Runtime
+    subgraph WorldModules["世界侧 Python"]
+        Host["world/server.py<br/>StewardHost / WCA / 机器人端口"]
+        Author["authoring/service.py<br/>资产发布 / 场景组合 / Scenario"]
+        Assets["assets/<br/>生成器 / 资产库 / 校验"]
+        Schema["scene/<br/>SceneState / 验证 / MJCF"]
+        Sim["world/sim.py<br/>WorldSim"]
+        Obs["observer/observer.py"]
+        Goals["world/goals.py<br/>world/chores_check.py"]
+        Host --> Author --> Assets
+        Author --> Schema
+        Host --> Sim --> Schema
+        Host --> Obs
+        Host --> Goals
+    end
+    subgraph EgoModules["机器人侧 Python"]
+        Api["ego/server.py<br/>Ego API"]
+        Runtime["ego/runtime.py<br/>EgoRuntime / RobotLink"]
+        Per["perception.py / segmenter.py<br/>观测处理 / 分割"]
+        Est["estimator.py<br/>Track / 融合 / 关系 / 外观"]
+        Meaning["classify.py / priors.py / roles.py<br/>类别 / 先验 / 用途角色"]
+        Predict["esim.py + planner.py<br/>预测收据 / 路径 / 风险"]
+        Exec["skills.py<br/>SkillExecutor / Job"]
+        Body["bodies.py / arm.py / cobot_arm.py<br/>构型设置 / 运动学 / IK"]
+        Api --> Runtime
+        Runtime --> Per
+        Runtime --> Est --> Meaning
+        Runtime --> Predict
+        Runtime --> Exec
+        Predict --> Body
+        Exec --> Body
+    end
+    Runtime <-->|"仅经机器人端口"| Host
+    Obs -.->|"只读比较"| Sim
+    Obs -.->|"接收 ES 遥测"| Host

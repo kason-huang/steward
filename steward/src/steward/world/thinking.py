@@ -1,4 +1,4 @@
-"""The robot agent's live thinking, S0 commands and capability fetches from the latest
+"""The robot agent's live thinking and tool calls from the latest
 DSH session under its Harness home, read from the newest ``session.v4.jsonl.zstd`` file.
 
 Reads are cached per file: a session file that did not change (same modification time and size)
@@ -18,7 +18,11 @@ import zstandard
 
 _TEXT_LIMIT = 2000
 _TIME_BUDGET_S = 0.5
-_S0_COMMANDS = frozenset({"body_set_joints", "body_set_pose", "body_set_gripper", "body_move_base", "body_stop"})
+_S0_COMMANDS = frozenset({
+    "body_set_joints", "body_set_pose", "body_set_gripper", "body_move_base", "body_stop",
+    "body_set_lift", "body_execute_rab_actions",
+})
+_CAPABILITY_TOOLS = frozenset({"capability_list", "capability_get", "capability_save", "capability_delete"})
 
 _cache: dict[str, tuple[float, int, list[dict]]] = {}
 _lock = threading.Lock()
@@ -73,10 +77,14 @@ def _prompt_text(message: dict) -> str:
         block["text"] for block in content if block.get("type") == "text")
 
 
+def _session_by_id(home: str, session_id: str) -> str | None:
+    return next((path for path in session_files(home)
+                 if os.path.basename(os.path.dirname(path)) == session_id), None)
+
+
 def session_prompts(home: str, session_id: str, after: str = "") -> dict:
     """Read the latest logged prompts for the console's active session."""
-    path = next((path for path in session_files(home)
-                 if os.path.basename(os.path.dirname(path)) == session_id), None)
+    path = _session_by_id(home, session_id)
     if path is None:
         return {"sessionId": session_id, "ready": False}
     rows = _rows(path, time.monotonic() + _TIME_BUDGET_S)
@@ -105,32 +113,130 @@ def _reasoning(row: dict) -> str:
     return "".join(p["text"] for p in row["data"]["message"]["content"] if p["type"] == "reasoning").strip()
 
 
-def _thinking_dispatches(rows: list[dict]) -> dict[str, dict[str, dict]]:
-    """Index relevant nested dispatches by root tool call, retaining one row per invocation."""
-    calls: dict[str, dict[str, dict]] = {}
+def _recorded_calls(rows: list[dict]) -> dict[tuple, dict]:
+    """Merge call and result events in order of first appearance."""
+    calls: dict[tuple, dict] = {}
     for row in rows:
-        if row.get("type") not in ("tool/ptc-dispatch-start", "tool/ptc-dispatch"):
+        kind = row.get("type")
+        if kind in ("tool/ptc-dispatch-start", "tool/ptc-dispatch"):
+            data = row["data"]
+            key = ("ptc", data["rootCallId"], data["subCallId"])
+        elif kind == "tool/call":
+            data = row["data"]
+            key = ("direct", data.get("turn"), data.get("step"), data["callId"])
+        elif kind == "tool/result":
+            event = row["data"]
+            data = event["message"]
+            key = ("direct", event.get("turn"), event.get("step"), data["toolCallId"])
+        else:
             continue
-        data = row["data"]
-        name = data.get("name")
-        if name in _S0_COMMANDS or name == "capability_get":
-            calls.setdefault(data["rootCallId"], {})[data["subCallId"]] = data
+        calls[key] = {**calls.get(key, {}), **data}
     return calls
+
+
+def _thinking_calls(
+    rows: list[dict],
+) -> tuple[dict[str, dict[str, dict]], dict[tuple[int | None, int | None, str], dict]]:
+    """Index recorded calls by the tool-call keys on each thinking step."""
+    nested: dict[str, dict[str, dict]] = {}
+    direct: dict[tuple[int | None, int | None, str], dict] = {}
+    for key, data in _recorded_calls(rows).items():
+        if key[0] == "ptc":
+            _, root, sub = key
+            nested.setdefault(root, {})[sub] = data
+        else:
+            _, turn, step, call_id = key
+            direct[(turn, step, call_id)] = data
+    return nested, direct
+
+
+def _arguments(data: dict) -> dict | None:
+    """Normalize nested arguments and raw JSON arguments from direct calls."""
+    arguments = data.get("arguments")
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except json.JSONDecodeError:
+            return None
+    return arguments if isinstance(arguments, dict) else None
+
+
+def _call_status(data: dict) -> str:
+    """Use the recorded result to distinguish pending, successful and failed calls."""
+    if "isError" not in data:
+        return "started"
+    return "failed" if data["isError"] else "completed"
+
+
+def _call_result(data: dict) -> dict:
+    try:
+        value = json.loads(_prompt_text(data))
+    except json.JSONDecodeError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def session_skill_calls(home: str, session_id: str) -> list[dict]:
+    """Project the current session's recent motion and capability calls for the activity panel."""
+    path = _session_by_id(home, session_id)
+    if path is None:
+        return []
+    recent = []
+    receipts: dict[str, str] = {}
+    for data in _recorded_calls(_rows(path, time.monotonic() + _TIME_BUDGET_S)).values():
+        tool = data.get("name")
+        status = _call_status(data)
+        if tool in _S0_COMMANDS:
+            command = _s0_call(data)
+            call = {"level": "S0", "tool": tool, "action": "control", "status": command["status"]}
+            if tool == "body_set_lift":
+                lift = (command["arguments"] or {}).get("liftM")
+                if type(lift) in (int, float):
+                    call["targetLiftM"] = lift
+            recent.append(call)
+        elif tool in _CAPABILITY_TOOLS:
+            call = {"level": "S2", "tool": tool, "action": tool.removeprefix("capability_"), "status": status}
+            name = (_arguments(data) or {}).get("name")
+            if isinstance(name, str) and name:
+                call["name"] = name
+            recent.append(call)
+        elif tool in ("ego_predict", "skill_run", "ego_explore"):
+            args = _arguments(data) or {}
+            result = _call_result(data) if status == "completed" else {}
+            name = result.get("skill") or args.get("skill")
+            if tool == "ego_predict":
+                receipt = result.get("receipt")
+                if isinstance(receipt, str) and isinstance(name, str):
+                    receipts[receipt] = name
+                if isinstance(result.get("feasible"), bool):
+                    status = "feasible" if result["feasible"] else "infeasible"
+            elif tool == "ego_explore":
+                name = name or "look_around"
+            elif not name and isinstance(args.get("receipt"), str):
+                name = receipts.get(args["receipt"])
+            if tool != "ego_predict" and result.get("state") in (
+                "running", "queued", "succeeded", "failed", "cancelled", "interrupted",
+            ):
+                status = result["state"]
+            call = {"level": "S1", "tool": tool,
+                    "action": "predict" if tool == "ego_predict" else "execute", "status": status}
+            if isinstance(name, str) and name:
+                call["name"] = name
+            recent.append(call)
+    return recent[-40:]
 
 
 def _s0_call(data: dict) -> dict:
     """Expose the command and status with encoder values from confirmed arrivals."""
-    call = {"name": data["name"], "arguments": data.get("arguments"), "status": "started"}
-    if "isError" not in data:
+    arguments = _arguments(data)
+    if data["name"] == "body_execute_rab_actions" and arguments is not None:
+        actions = arguments.get("actions")
+        arguments = {"frames": len(actions)} if isinstance(actions, list) else None
+    call = {"name": data["name"], "arguments": arguments, "status": _call_status(data)}
+    if call["status"] != "completed":
         return call
-    if data["isError"]:
-        return {**call, "status": "failed"}
-    call["status"] = "completed"
-    try:
-        result = json.loads(_prompt_text(data))
-    except json.JSONDecodeError:
-        return call  # Some direct tools return plain text.
-    if isinstance(result, dict) and result.get("state") == "reached":
+    result = _call_result(data)
+    if result.get("state") == "reached":
         call["status"] = "reached"
         call["measuredJoints"] = result.get("joints")
         if data["name"] == "body_set_pose":
@@ -139,47 +245,60 @@ def _s0_call(data: dict) -> dict:
 
 
 def _thinking_of(rows: list[dict], limit: int, path: str) -> list[dict]:
-    """Preview steps with reasoning, nested S0 commands or successful capability fetches, oldest first.
-
-    Include the step number, recency, top-level tool names, recorded S0 calls and names of
-    fetched capabilities. Reasoning previews carry an opaque full-text id, original character
-    count and truncation flag.
-    """
+    """Preview steps with reasoning or tool calls, oldest first."""
     starts = [r for r in rows if r.get("type") == "step/start"]
     last_start = starts[-1]["time"] if starts else 0
-    dispatches_by_root = _thinking_dispatches(rows)
+    nested, direct = _thinking_calls(rows)
     out = []
-    for index, row in enumerate(rows):
+    for index in range(len(rows) - 1, -1, -1):
+        row = rows[index]
         if row.get("type") != "assistant/message":
             continue
         reasoning = _reasoning(row)
-        message = row["data"]["message"]
-        tools = [p for p in message["content"] if p["type"] == "tool-call"]
-        dispatches = (data for tool in tools for data in dispatches_by_root.get(tool.get("id"), {}).values())
-        s0 = []
-        capabilities: dict[str, None] = {}
-        for data in dispatches:
-            if data["name"] in _S0_COMMANDS:
-                s0.append(data)
-            elif data["name"] == "capability_get" and data.get("isError") is False:
-                arguments = data.get("arguments")
-                if isinstance(arguments, dict) and isinstance(name := arguments.get("name"), str):
-                    capabilities[name] = None
-        if not (reasoning or s0 or capabilities):
+        assistant = row["data"]
+        tools = [p for p in assistant["message"]["content"] if p["type"] == "tool-call"]
+        if not (reasoning or tools):
             continue
-        out.append((index, row, reasoning, tools, s0, capabilities))
-    return [
-        {"id": _entry_id(path, index), "step": row["data"]["step"], "active": row["time"] >= last_start,
-         "text": reasoning[-_TEXT_LIMIT:], "truncated": len(reasoning) > _TEXT_LIMIT,
-         "totalChars": len(reasoning), "conclusion": [p["name"] for p in tools],
-         **({"s0Calls": [_s0_call(data) for data in s0]} if s0 else {}),
-         **({"capabilities": list(capabilities)} if capabilities else {})}
-        for index, row, reasoning, tools, s0, capabilities in out[-limit:]
-    ]
+        calls = []
+        for tool in tools:
+            call_id = tool.get("id")
+            recorded = direct.get((assistant.get("turn"), assistant["step"], call_id))
+            if recorded is not None:
+                calls.append({**tool, **recorded})
+            calls.extend(nested.get(call_id, {}).values())
+        s0_calls = []
+        tool_calls = []
+        capability_calls = []
+        capabilities: dict[str, None] = {}
+        for data in calls:
+            name = data["name"]
+            status = _call_status(data)
+            if name in _S0_COMMANDS:
+                s0_calls.append(_s0_call(data))
+            elif name in _CAPABILITY_TOOLS:
+                call = {"name": name, "status": status}
+                capability = (_arguments(data) or {}).get("name")
+                if isinstance(capability, str) and capability:
+                    call["capability"] = capability
+                    if name == "capability_get" and status == "completed":
+                        capabilities[capability] = None
+                capability_calls.append(call)
+            else:
+                tool_calls.append({"name": name, "status": status})
+        out.append({"id": _entry_id(path, index), "step": assistant["step"], "active": row["time"] >= last_start,
+                    "text": reasoning[-_TEXT_LIMIT:], "truncated": len(reasoning) > _TEXT_LIMIT,
+                    "totalChars": len(reasoning), "conclusion": [tool["name"] for tool in tools],
+                    **({"s0Calls": s0_calls} if s0_calls else {}),
+                    **({"toolCalls": tool_calls} if tool_calls else {}),
+                    **({"capabilityCalls": capability_calls} if capability_calls else {}),
+                    **({"capabilities": list(capabilities)} if capabilities else {})})
+        if len(out) == limit:
+            break
+    return out[::-1]
 
 
 def thinking_state(robot_homes: dict[str, str], limit: int = 3, exclude: frozenset[str] = frozenset()) -> dict[str, dict]:
-    """Live thinking per robot, including recorded S0 commands and fetched capabilities.
+    """Live thinking per robot, including recorded tool and capability-library calls.
 
     :param robot_homes: robot id to its DSH home directory.
     :param limit: displayed steps per robot, newest last.

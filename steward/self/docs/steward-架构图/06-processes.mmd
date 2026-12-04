@@ -1,0 +1,23 @@
+flowchart TB
+    Browser["浏览器 Console"] --> Host
+    subgraph HostProc["进程 A · steward up"]
+        Host["StewardHost<br/>HTTP 路由 / Console / HarnessChat"]
+        World["WorldSim / MuJoCo<br/>世界状态 / 渲染 / 时钟"]
+        Super["EgoSupervisor<br/>启动、停止与构型切换"]
+        Host <--> World
+    end
+    subgraph RobotProc["进程 B · 每个注册机器人的 steward ego"]
+        API["Ego API"]
+        Runtime["EgoRuntime<br/>感知循环 / 技能执行 / ES 视图"]
+        API --> Runtime
+    end
+    Super -->|"管理生命周期"| RobotProc
+    Runtime <-->|"机器人专用端口"| Host
+    Host <-->|"Ego API / 状态转发"| API
+    Host -->|"机器人消息"| EH["按需 Harness 子进程<br/>ego profile / 独立 DSH_HOME"]
+    Host -->|"世界消息"| WH["按需 Harness 子进程<br/>world-task profile / 独立 DSH_HOME"]
+    EH --> API
+    WH --> Host
+    EH <--> LLM["远程 LLM 服务"]
+    WH <--> LLM
+    Runtime -.-> SAM["可选远程 SAM 服务"]

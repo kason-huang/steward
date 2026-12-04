@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import pytest
+import zstandard
 
 from steward.assets.generators import steward_bot
 from steward.authoring.robot_tests import ROBOT_TESTS
@@ -122,6 +123,13 @@ def test_console_catalogue_matches_the_tools_reported_by_the_robot_session(tmp_p
     api = JsonServer({("GET", "/ego/plan"): lambda q, b: plan}).start()
     try:
         home = _home(tmp_path, "robot-1", "ego")
+        log = home / "sessions/workspace/session-1/session.v4.jsonl.zstd"
+        log.parent.mkdir(parents=True)
+        row = {"type": "tool/ptc-dispatch-start", "data": {
+            "rootCallId": "root", "subCallId": "child", "name": "ego_predict",
+            "arguments": {"skill": "pick"},
+        }}
+        log.write_bytes(zstandard.ZstdCompressor().compress((json.dumps(row) + "\n").encode()))
         event = {"type": "steward_tool_catalog", "sessionId": "session-1",
                  "tools": ["run_code", "ego_predict", "skill_run", "ego_explore",
                            "body_stop", "ego_motion_status", "body_set_joints", "body_set_gripper", "body_resume"],
@@ -144,6 +152,9 @@ def test_console_catalogue_matches_the_tools_reported_by_the_robot_session(tmp_p
         chat.send("robot", "观察")
         _wait_idle(chat, "robot")
         robot = chat.state()["agents"]["robot"]
+        assert robot["skillCalls"] == [
+            {"level": "S1", "tool": "ego_predict", "action": "predict", "status": "started", "name": "pick"},
+        ]
         assert robot["sessionTools"] == sorted(event["tools"])
         assert robot["sessionSkills"] == ["pick", "look_around"]
         assert robot["sessionPredictionSkills"] == ["pick"]

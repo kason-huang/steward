@@ -1,0 +1,13 @@
+flowchart TB
+    L1["L1 交互与实验<br/>Console / CLI / 场景选择 / benchmark"]
+    L2["L2 任务推理 · S2<br/>Ego Harness / LLM / 反思"]
+    L3["L3 任务策略 · Code<br/>PTC run_code / 参数化 skill 与 recipe"]
+    L4["L4 机器人能力接口<br/>ego_state / ego_predict / skill_run / wait / stop"]
+    L5["L5 认知与预测<br/>感知融合 / ES / ESim / 几何规划"]
+    L6["L6 技能执行 · S1<br/>SkillExecutor / 关节与底盘控制 / 反馈"]
+    L7["L7 仿真传感与执行<br/>RobotLink / 机器人端口 / MuJoCo"]
+    L1 --> L2 --> L3 --> L4 --> L5 --> L6 --> L7
+    L7 -->|"传感器 / 编码器 / 里程计"| L5
+    L6 -->|"job 状态 / 执行结果"| L4
+    L4 -->|"观测 / 风险 / 失败证据"| L2
+    Lib["长期能力库 JSON"] <--> L3

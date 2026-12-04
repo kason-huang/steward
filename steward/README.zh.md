@@ -48,7 +48,7 @@ open http://127.0.0.1:7400/console   # 浏览器控制台：斜视主视图、�
 
 Ego State 预览在同一坐标系中绘制机器人和感知到的物体。PiPER 等固定机械臂使用实际安装位姿，其中包含工作台高度。
 
-控制台的“当前思考”为每个分块标明模型步骤，用分隔线区分正文和后续工具调用，并突出最近一步。突出显示表示最近记录的步骤，不代表模型仍在生成。每段不超过2000字符时原样显示，超出时保留末尾2000字符、标明已截断，并提供展开／收起入口。全文通过 `GET /console/thinking?robot=<id>&entry=<id>` 按需读取；同一记录的展开状态在轮询刷新时保留，离开可见记录窗口后清除。读取失败保留预览并提供重试；场景重置后，旧会话也不能通过全文接口读取。每步会列出 `run_code` 中通过 `capability_get` 成功读取的 Capability 名称，同一个名称只显示一次。每步还会显示 `run_code` 中有记录的 S0 指令及目标和状态。控制器确认到达时，会同时显示编码器读数。
+控制台的“当前思考”为每个分块标明模型步骤，用分隔线区分正文和后续工具调用，并突出最近一步。突出显示表示最近记录的步骤，不代表模型仍在生成。每段不超过2000字符时原样显示，超出时保留末尾2000字符、标明已截断，并提供展开／收起入口。全文通过 `GET /console/thinking?robot=<id>&entry=<id>` 按需读取；同一记录的展开状态在轮询刷新时保留，离开可见记录窗口后清除。读取失败保留预览并提供重试；场景重置后，旧会话也不能通过全文接口读取。每步显示直接调用或通过 `run_code` 派发的工具及其状态。能力库调用同时显示可用的程序名称。S0 指令会显示目标和到位时的编码器读数。机器人活动框列出会话最近的 S0、S1、S2 调用、层级和记录状态，并区分 S1 预测与执行。
 
 聊天回合预算包含向 Harness 进程发送提示词的时间。操作员取消机器人回合时，Steward 会先请求停止动作，再交还机器人控制权。
 
@@ -189,7 +189,7 @@ uv run --locked steward up --scenario phase0-kitchen --body agibot-g1
 
 [G1 配置](embodiments/agibot-g1.yaml)使用 Steward 的平面底盘、仿真头部 RGB-D 和左右两只原生夹爪。MJCF 保留左右夹爪的四连杆闭链。转换器恢复 USD 的机身分面配色，默认视图隐藏碰撞几何。每次转换请指定新的输出路径，包括重新生成旧版灰色归档。
 
-在持有控制权的 G1 Ego Harness 任务中，S2 通过 `run_code` 调用 S0。使用 `ego_capabilities` 查询可用接口，使用 `body_move_base` 在车体系内微调底盘。`body_set_pose`、`body_set_gripper` 和 `ego_gripper_pose` 接受 `arm: "left"` 或 `arm: "right"`，默认左手。`body_set_lift` 独立控制共用升降柱，保持两臂的关节目标。`liftM` 表示从最低点起算的行程，单位为米。`ego_motion_status` 返回编码器实测行程。`ego_capture_cameras` 保存 `head_camera` 同步采集的 RGB 和深度文件。通过 `body_stop` 停止运动。直控需要确认路径畅通。需要避障导航或用左手拿放物件时，使用 `ego_predict` 和 `skill_run`。
+在持有控制权的 G1 Ego Harness 任务中，S2 通过 `run_code` 调用 S0。使用 `ego_capabilities` 查询可用接口，使用 `body_move_base` 在车体系内微调底盘。`body_set_pose`、`body_set_gripper` 和 `ego_gripper_pose` 接受 `arm: "left"` 或 `arm: "right"`，默认左手。`body_set_lift` 独立控制共用升降柱，保持两臂的关节目标。`liftM` 表示从最低点起算的行程，单位为米。`ego_motion_status` 返回编码器实测行程。`ego_capture_cameras` 保存 `head_camera` 同步采集的 RGB 和深度文件。通过 `body_stop` 停止运动。直控需要确认路径畅通。需要避障导航或用左手拿放物件时，使用 `ego_predict` 和 `skill_run`。G1 仿真的导航和技能停靠允许通过宽幅贴地薄覆盖物，同时检查其他障碍和抓取风险。
 
 ### 运行 RobotAgentBench G1 策略
 
@@ -218,7 +218,7 @@ uv run --locked steward demo --scenario phase0-stock-wooden-tray --seed 11
 
 ### 运行 RobotAgentBench 招待客人场景
 
-`phase0-rab-host-guests-original` 加载随项目提供的 `host_guests_seed001` 原版整屋，布局 ID 为 43。场景保留原版客厅、厨房、家具和物件的位置，G1 从保存的厨房位姿启动，并使用记录的左臂关节角。新 checkout 或 wheel 安装随附整屋资产和 G1 归档。换机器时使用新的 Steward 数据目录，让场景记录绑定到该机器的资产路径。
+`phase0-rab-host-guests-original` 加载随项目提供的 `host_guests_seed001` 原版整屋，布局 ID 为 43。场景保留原版客厅、厨房、家具和物件的位置，G1 默认从茶几东侧 `(-1.95, 0.98, 0)` 米处面向茶几启动，并使用记录的左臂关节角。新 checkout 或 wheel 安装随附整屋资产和 G1 归档。换机器时使用新的 Steward 数据目录，让场景记录绑定到该机器的资产路径。
 
 可以在 Console 的场景列表中选择原版会客场景，也可以在 Steward 目录下通过命令启动。
 
@@ -291,7 +291,7 @@ STEWARD_TEST_XLEROBOT=1 .venv/bin/python -m pytest -q tests/test_xlerobot.py
 
 ## 与 DeepSeek Harness 一起运行
 
-在本机 Console 的 **World State** 旁可以切换「图像」和「Studio 3D」。Studio 打开时沿用当前视角的近侧墙剖切，随后使用独立镜头。图像视图提供物体标签和 World/Ego 共用镜头。Studio 预览需要 Chrome 或 Edge，以及 MuJoCo 4.0.1 的 Studio Web Viewer。在本目录运行 `uv pip install --python .venv/bin/python "mujoco==4.0.1"` 更新本机虚拟环境后，重新启动 Steward。
+在本机 Console 的 **World State** 旁可以切换「图像」和「Studio 3D」。Studio 打开时沿用当前视角的近侧墙剖切，随后使用独立镜头。图像视图提供物体标签和 World/Ego 共用镜头。Studio 预览需要 Chrome 或 Edge。在本目录运行 `uv sync --locked` 安装 MuJoCo 4.0.1 和 Web Viewer，然后重启 Steward。
 
 下方「机器人相机」面板有独立的「图像 / Studio 3D」切换。Studio 一次显示一台已注册的相机，跟随它的实际位姿。切回「图像」可查看相机列表。上方 World Studio 与下方相机 Studio 可以同时显示。
 

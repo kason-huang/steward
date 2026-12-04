@@ -1,0 +1,8 @@
+Built-in imagegen prompt (scientific-educational)
+
+Use case: scientific-educational. Create a polished illustrated Chinese scientific infographic, landscape 3:2, titled "ASPIRE × GR00T 2：从技能开发到协作执行". Clear readable Chinese labels, generous spacing, ivory background, navy text, teal and amber accents, tiny realistic robot workbenches and software-agent illustrations. Two distinct horizontal zones connected by a library arrow.
+TOP heading "开发阶段：ASPIRE". Show left-to-right "任务与技能检索" → "Actor 编写程序" → "机器人执行与记录" → "诊断、修复与候选搜索", curved arrow back to writing. Evidence shown as camera snapshots and execution trace. Separate branch "提炼技能" → "独立 Verifier 复现" → "共享技能库", return retrieval arrow. Side box "独立测试" separated from repair loop; never feed test results into repair. Small note "基础 LLM 权重冻结". No invented metrics or fake logs.
+BOTTOM heading "运行阶段：S2 与 GR00T 2 协作". Library arrow labeled "任务程序 / CaP 技能". Two illustrated panels:
+A "正常协作": S2 task sequence and reasoning → CaP localization, grasp and preposition → GR00T 2 precision insertion → S2 result verification. Emphasize GR00T 2 label "难以脚本化的接触密集操作" in bold large amber box. Show connector insertion robot.
+B "异常恢复": GR00T 2 toy assembly → S2 detects dropped part → "协调停止" → "CaP 修复与验证" → "交回 GR00T 2". Show fallen toy wheel recovered by robot, and clear return arrow.
+Bottom role ribbon "ASPIRE：开发可复用技能    S2：组织、监控与验证    GR00T 2：完成物理操作". Small footer "程序技能更新 ≠ GR00T 2 权重更新 · 依据 ASPIRE §2、GR00T 2 G.1 / J.2.4 绘制". Avoid dense paragraphs, logos, success scores. This is a conceptual educational illustration, not official paper artwork.

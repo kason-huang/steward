@@ -1,0 +1,7 @@
+工具：内置 Image Gen
+
+Use case: infographic-diagram. Make a single wide landscape technical flow diagram for the ORIGINAL SIMULATION Steward Console, in large crisp Simplified Chinese, white background and neat orthogonal arrows. Navy type, blue for shell configuration, teal for inputs and results. No hardware, no real robot branch, no decorative illustration. Title exactly “仿真 Console 如何启动一轮会话”.
+
+Put a top centered “浏览器 Console” box with smaller text “POST /console/chat”. Its single arrow points straight down into “StewardHost · HarnessChat”. Treat the next two cards as the two outputs of this host. Place them next to each other below it, with separate arrows from the host. Left card first line “临时 YAML · --patch”, second line “仿真 ER 地址 · owner”. Right card first line “标准输入 · stdin”, second line “任务文本”. BOTH cards point down and meet at ONE lower center box “DSH · ego profile”, small text “原有 bundle 与机器人工具”. Draw a clear rightward arrow from the DSH box to a box on its right “仿真 Ego Runtime” labeled “Ego API”. Further if there is a return arrow between exactly the same two boxes, it must be parallel and clearly bidirectional, no additional branches.
+
+Below the main boxes, draw a compact one-line caption, exact wording “启动前取得控制权；回合结束删除临时文件并释放控制权”. No arrow from either input card or browser directly to the runtime. The temporary YAML contains connection settings; the user's task enters over a separate stdin path. Keep arrowheads visible, enough gutters, large text, no extra labels. Output one horizontal image, 3:2 or 16:9.

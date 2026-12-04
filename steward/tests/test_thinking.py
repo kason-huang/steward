@@ -10,7 +10,7 @@ import zstandard
 
 from steward.net import HttpError
 from steward.world.console import _thinking, _thinking_homes, console_thinking_text
-from steward.world.thinking import session_files, session_prompts, thinking_state, thinking_text
+from steward.world.thinking import session_files, session_prompts, session_skill_calls, thinking_state, thinking_text
 
 pytestmark = pytest.mark.steward_extension
 
@@ -93,7 +93,10 @@ def test_thinking_names_capabilities_fetched_inside_their_run_code_step(tmp_path
             program(2, 7), _row("tool/ptc-dispatch-start", 8, fetch("run-2", "spread", "spread_pieces_on_table"))]
     path.write_bytes(compressor.compress(b"".join(rows)))
 
-    first, = thinking_state(homes)["robot-1"]["entries"]
+    first, pending = thinking_state(homes)["robot-1"]["entries"]
+    assert pending["capabilityCalls"] == [
+        {"name": "capability_get", "capability": "spread_pieces_on_table", "status": "started"},
+    ]
     assert first["step"] == 1 and first["conclusion"] == ["run_code"]
     assert first["capabilities"] == ["puzzle_cat_task", "plan_puzzle_table_layout"]
 
@@ -103,6 +106,51 @@ def test_thinking_names_capabilities_fetched_inside_their_run_code_step(tmp_path
     previous, latest = thinking_state(homes)["robot-1"]["entries"]
     assert previous == first
     assert latest["step"] == 2 and latest["capabilities"] == ["spread_pieces_on_table"]
+
+
+def test_tool_only_step_shows_lift_other_tools_and_capability_operations(tmp_path):
+    path = tmp_path / "sessions/workspace/session-1/session.v4.jsonl.zstd"
+    path.parent.mkdir(parents=True)
+    compressor = zstandard.ZstdCompressor()
+    message = {"content": [
+        {"type": "tool-call", "id": "run-1", "name": "run_code"},
+        {"type": "tool-call", "id": "direct", "name": "capability_delete",
+         "arguments": '{"name":"old_recipe"}'},
+    ]}
+
+    def dispatch(sub_call_id, name, arguments):
+        return {"rootCallId": "run-1", "subCallId": sub_call_id, "name": name, "arguments": arguments}
+
+    lift = dispatch("lift", "body_set_lift", {"liftM": 0.35})
+    ordinary = dispatch("observe", "ego_observe", {})
+    saved = dispatch("saved", "capability_save", {"name": "new_recipe", "code": "internal program"})
+    reached = {"state": "reached", "joints": {"idx01_body_joint1": 0.34893066060287253}}
+    rows = [
+        _row("assistant/message", 1, {"step": 1, "message": message}),
+        _row("tool/ptc-dispatch-start", 2, lift),
+        _row("tool/ptc-dispatch", 3, {**ordinary, "isError": False}),
+        _row("tool/ptc-dispatch-start", 4, saved),
+        _row("tool/result", 5, {"step": 1, "message": {"toolCallId": "direct", "isError": True}}),
+    ]
+    path.write_bytes(compressor.compress(b"".join(rows)))
+    homes = {"robot-1": str(tmp_path)}
+    before, = thinking_state(homes)["robot-1"]["entries"]
+    assert before["s0Calls"] == [{"name": "body_set_lift", "arguments": {"liftM": 0.35}, "status": "started"}]
+    assert before["toolCalls"] == [{"name": "ego_observe", "status": "completed"}]
+    assert before["capabilityCalls"] == [
+        {"name": "capability_save", "capability": "new_recipe", "status": "started"},
+        {"name": "capability_delete", "capability": "old_recipe", "status": "failed"},
+    ]
+
+    with path.open("ab") as stream:
+        stream.write(compressor.compress(_row("tool/ptc-dispatch", 6, {
+            **lift, "isError": False, "content": [{"type": "text", "text": json.dumps(reached)}],
+        })))
+    updated, = thinking_state(homes)["robot-1"]["entries"]
+    assert updated["id"] == before["id"]
+    assert updated["s0Calls"] == [{
+        **before["s0Calls"][0], "status": "reached", "measuredJoints": reached["joints"],
+    }]
 
 
 def test_a_corrupt_session_file_is_reported_not_raised(tmp_path):
@@ -233,3 +281,43 @@ def test_prompt_inspection_reads_the_named_session_and_its_latest_operator_input
     assert result["injectedPrompts"] == [{"source": "runtime-context", "text": "本轮运行时提示"}]
     assert session_prompts(str(tmp_path), "session-active", result["revision"])["unchanged"]
     assert not session_prompts(str(tmp_path), "missing")["ready"]
+
+def test_activity_skill_levels_use_named_session_and_distinguish_prediction_from_execution(tmp_path):
+    path = tmp_path / "sessions/workspace/active/session.v4.jsonl.zstd"
+    path.parent.mkdir(parents=True)
+
+    def nested(sub, tool, args):
+        return {"rootCallId": "run", "subCallId": sub, "name": tool, "arguments": args}
+
+    def result(call, value):
+        return {**call, "isError": False, "content": [{"type": "text", "text": json.dumps(value)}]}
+
+    predict = nested("predict", "ego_predict", {"skill": "pick"})
+    execute = nested("execute", "skill_run", {"receipt": "receipt-1"})
+    cap = nested("cap", "capability_get", {"name": "shelf_pick"})
+    rows = [
+        _row("tool/call", 1, {"turn": 1, "step": 1, "callId": "lift", "name": "body_set_lift",
+                              "arguments": '{"liftM": 0.35}'}),
+        _row("tool/ptc-dispatch-start", 2, predict),
+        _row("tool/ptc-dispatch", 3, result(predict, {"receipt": "receipt-1", "feasible": False})),
+        _row("tool/ptc-dispatch-start", 4, execute),
+        _row("tool/ptc-dispatch", 5, {**cap, "isError": True}),
+        _row("tool/ptc-dispatch", 6, result(nested("state", "ego_state", {}), {})),
+        _row("tool/result", 7, {"turn": 1, "step": 1, "message":
+                               result({"toolCallId": "lift"}, {"state": "reached"})}),
+    ]
+    compressor = zstandard.ZstdCompressor()
+    path.write_bytes(compressor.compress(b"".join(rows)))
+
+    calls = session_skill_calls(str(tmp_path), "active")
+    assert calls == [
+        {"level": "S0", "tool": "body_set_lift", "action": "control", "status": "reached",
+         "targetLiftM": 0.35},
+        {"level": "S1", "tool": "ego_predict", "action": "predict", "status": "infeasible", "name": "pick"},
+        {"level": "S1", "tool": "skill_run", "action": "execute", "status": "started", "name": "pick"},
+        {"level": "S2", "tool": "capability_get", "action": "get", "status": "failed", "name": "shelf_pick"},
+    ]
+    assert session_skill_calls(str(tmp_path), "other") == []
+    with path.open("ab") as stream:
+        stream.write(compressor.compress(_row("tool/ptc-dispatch", 8, result(execute, {"state": "failed"}))))
+    assert session_skill_calls(str(tmp_path), "active")[2] == {**calls[2], "status": "failed"}

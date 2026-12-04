@@ -1,0 +1,3174 @@
+{
+  "info": {
+    "name": "Steward 当前 HTTP API（2026-11-12）",
+    "description": "按 2026-11-12 当前工作区源码导出，包含未提交修改。所有主要 JsonServer 接口默认绑定127.0.0.1，无HTTP鉴权。WCA只供操作员/World Harness，机器人端口只含自身传感器与控制，Ego供机器人本地使用。外部感知供应商属于依赖服务，不计入Steward自身接口。请求示例中的实体/场景/模板变量需按实际响应替换。集合Runner会执行状态变更，请逐条调试。未实际启动服务执行请求。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "wca_url",
+      "value": "http://127.0.0.1:7400",
+      "type": "string"
+    },
+    {
+      "key": "robot_url",
+      "value": "http://127.0.0.1:7410",
+      "type": "string"
+    },
+    {
+      "key": "ego_url",
+      "value": "http://127.0.0.1:7420",
+      "type": "string"
+    },
+    {
+      "key": "cobot_ego_url",
+      "value": "http://127.0.0.1:7420",
+      "type": "string"
+    },
+    {
+      "key": "segmentation_url",
+      "value": "http://127.0.0.1:8117",
+      "type": "string"
+    },
+    {
+      "key": "scenario",
+      "value": "phase0-kitchen",
+      "type": "string"
+    },
+    {
+      "key": "scene_name",
+      "value": "postman-scene",
+      "type": "string"
+    },
+    {
+      "key": "asset_name",
+      "value": "postman-cup",
+      "type": "string"
+    },
+    {
+      "key": "asset_template",
+      "value": "{}",
+      "type": "string"
+    },
+    {
+      "key": "ego_scene",
+      "value": "{}",
+      "type": "string"
+    },
+    {
+      "key": "robot_id",
+      "value": "w:robot-1",
+      "type": "string"
+    },
+    {
+      "key": "world_entity",
+      "value": "w:cup-1",
+      "type": "string"
+    },
+    {
+      "key": "ego_entity",
+      "value": "REPLACE_WITH_EGO_OBJECT_ID",
+      "type": "string"
+    },
+    {
+      "key": "reference_entity",
+      "value": "REPLACE_WITH_EGO_LID_ID",
+      "type": "string"
+    },
+    {
+      "key": "receipt_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "job_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "recording_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "request_key",
+      "value": "postman-record-001",
+      "type": "string"
+    },
+    {
+      "key": "owner",
+      "value": "postman",
+      "type": "string"
+    },
+    {
+      "key": "hold",
+      "value": "postman-hold",
+      "type": "string"
+    },
+    {
+      "key": "image_base64",
+      "value": "REPLACE_WITH_BASE64_IMAGE",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "世界控制与控制台 WCA",
+      "item": [
+        {
+          "name": "GET /",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": []
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:449`\n\n```python\nconsole_page\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /console",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/console",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "console"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:450`\n\n```python\nconsole_page\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /console/state",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/console/state",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "console",
+                "state"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:451`\n\n```python\nguard(lambda q, b: console_state(self))\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /console/frame",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/console/frame?view=world&after=0",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "console",
+                "frame"
+              ],
+              "query": [
+                {
+                  "key": "view",
+                  "value": "world"
+                },
+                {
+                  "key": "after",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "view: world / ego；ego 可选 robot 世界ID；after 为上一帧序号，无新帧返回204。\n\n当前工作区实现：`steward/src/steward/world/server.py:452`\n\n```python\nguard(frame)\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /console/view",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/console/view",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "console",
+                "view"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:453`\n\n```python\nguard(lambda q, b: self.view_state())\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /console/view",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/console/view",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "console",
+                "view"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:454`\n\n```python\nguard(lambda q, b: self.set_view(b))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"camera\": {\n    \"lookat\": [\n      0,\n      0,\n      0.7\n    ],\n    \"distance\": 4,\n    \"azimuth\": 90,\n    \"elevation\": -35\n  },\n  \"fps\": 10,\n  \"width\": 800,\n  \"height\": 600\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /wca/status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/wca/status",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "status"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:455`\n\n```python\nguard(lambda q, b: {\"scenario\": (self.scenario or {}).get(\"name\"),\n                                                        **(self.sim.status() if self.sim else {\"loaded\": False})})\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /wca/scene",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/wca/scene",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "scene"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:457`\n\n```python\nguard(lambda q, b: self._require_sim().world_state())\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /wca/goal",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/wca/goal",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "goal"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:458`\n\n```python\nguard(lambda q, b: {\"goal\": self.goal_progress()})\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /wca/clock",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/wca/clock",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "clock"
+              ]
+            },
+            "description": "action: pause / resume / speed；speed 需要 value: 数字或 \"max\"。\n\n当前工作区实现：`steward/src/steward/world/server.py:459`\n\n```python\nguard(clock)\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"pause\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /wca/episode",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/wca/episode",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "episode"
+              ]
+            },
+            "description": "action: load（scenario 必填，可选 body）/ reset。加载与重置会更换世界，可能触发场景任务自动执行。\n\n当前工作区实现：`steward/src/steward/world/server.py:460`\n\n```python\nguard(episode)\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"load\",\n  \"scenario\": \"{{scenario}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /wca/render",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/wca/render?camera=overview&width=800&height=600&format=png",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "render"
+              ],
+              "query": [
+                {
+                  "key": "camera",
+                  "value": "overview"
+                },
+                {
+                  "key": "width",
+                  "value": "800"
+                },
+                {
+                  "key": "height",
+                  "value": "600"
+                },
+                {
+                  "key": "format",
+                  "value": "png"
+                }
+              ]
+            },
+            "description": "返回 PNG/JPEG。camera: overview / robot:<世界机器人ID> / free；free 另需 lookat=x,y,z、distance、azimuth、elevation。robot 相机可选 sensor。\n\n当前工作区实现：`steward/src/steward/world/server.py:461`\n\n```python\nguard(render)\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /observer/latest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/observer/latest",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "observer",
+                "latest"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:462`\n\n```python\nguard(lambda q, b: self.observer.latest)\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /observer/report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/observer/report",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "observer",
+                "report"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:463`\n\n```python\nguard(lambda q, b: self.observer.report())\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /assets/generators",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/assets/generators",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "assets",
+                "generators"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:464`\n\n```python\nguard(lambda q, b: {\"generators\": a.generators()})\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /assets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/assets?query=cup",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "assets"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "cup"
+                }
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:465`\n\n```python\nguard(lambda q, b: {\"assets\": a.library.search(q.get(\"query\"), q.get(\"category\"))})\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /assets/get",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/assets/get?name={{asset_name}}",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "assets",
+                "get"
+              ],
+              "query": [
+                {
+                  "key": "name",
+                  "value": "{{asset_name}}"
+                }
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:466`\n\n```python\nguard(lambda q, b: a.library.get(q[\"name\"], q.get(\"version\")))\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /assets/create",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/assets/create",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "assets",
+                "create"
+              ]
+            },
+            "description": "generator + params 与 template 二选一。先 GET /assets/generators 查询可用生成器。响应 template 会保存为集合变量 asset_template。\n\n当前工作区实现：`steward/src/steward/world/server.py:467`\n\n```python\nguard(lambda q, b: a.create_asset(b.get(\"generator\"), b.get(\"params\"),\n                                                                          b.get(\"template\")))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"generator\": \"cup\",\n  \"params\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.template !== undefined) pm.collectionVariables.set(\"asset_template\", JSON.stringify(data.template));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /assets/preview",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/assets/preview",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "assets",
+                "preview"
+              ]
+            },
+            "description": "template 是资产模板对象。返回服务端图片文件路径。\n\n当前工作区实现：`steward/src/steward/world/server.py:469`\n\n```python\nguard(lambda q, b: {\"images\": self.on_main(\n                lambda: a.preview_asset(b[\"template\"], b.get(\"stem\", \"draft\")))})\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template\": {{asset_template}},\n  \"stem\": \"postman-draft\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /assets/publish",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/assets/publish",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "assets",
+                "publish"
+              ]
+            },
+            "description": "template 是资产模板对象；发布会写入资产库。\n\n当前工作区实现：`steward/src/steward/world/server.py:471`\n\n```python\nguard(lambda q, b: self.on_main(\n                lambda: a.publish_asset(b[\"name\"], b[\"template\"], b.get(\"meta\"))))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{asset_name}}\",\n  \"template\": {{asset_template}},\n  \"meta\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /scenes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/scenes",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "scenes"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:473`\n\n```python\nguard(lambda q, b: {\"scenes\": a.list_scenes()})\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /scenes/compose",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/scenes/compose",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "scenes",
+                "compose"
+              ]
+            },
+            "description": "实体引用已发布资产，按依赖顺序放置；支持 at 或 on/in + offset。场景必须通过物理检查。\n\n当前工作区实现：`steward/src/steward/world/server.py:474`\n\n```python\nguard(lambda q, b: a.compose_scene(b))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{scene_name}}\",\n  \"entities\": [\n    {\n      \"id\": \"w:cup-postman\",\n      \"asset\": \"{{asset_name}}\",\n      \"at\": {\n        \"x\": 0,\n        \"y\": 0\n      }\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /scenes/render",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/scenes/render",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "scenes",
+                "render"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:475`\n\n```python\nguard(lambda q, b: {\"images\": self.on_main(\n                lambda: a.render_scene_views(b[\"name\"]))})\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{scene_name}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /scenarios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/scenarios",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "scenarios"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:477`\n\n```python\nguard(lambda q, b: {\"scenarios\": a.list_scenarios(),\n                                                       \"catalog\": a.scenario_catalog(),\n                                                       \"bodies\": embodiment_catalog(), \"body\": self.body})\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /scenarios/save",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/scenarios/save",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "scenarios",
+                "save"
+              ]
+            },
+            "description": "scene 必须已存在，robots 必须为该场景的机器人实体。\n\n当前工作区实现：`steward/src/steward/world/server.py:480`\n\n```python\nguard(lambda q, b: a.save_scenario(b))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{scenario}}\",\n  \"scene\": \"{{scene_name}}\",\n  \"robots\": [\n    \"{{robot_id}}\"\n  ],\n  \"task\": \"把杯子放到桌上\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /wca/edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/wca/edit",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "edit"
+              ]
+            },
+            "description": "action: move / spawn / remove。spawn 另需 asset，可选 version。位置用 at:{x,y,yaw?,z?} 或 on + offset:[dx,dy] + yaw。\n\n当前工作区实现：`steward/src/steward/world/server.py:481`\n\n```python\nguard(lambda q, b: self.edit(b))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"move\",\n  \"entity\": \"{{world_entity}}\",\n  \"at\": {\n    \"x\": 0,\n    \"y\": 0\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /wca/phase",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/wca/phase",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "phase"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:482`\n\n```python\nguard(lambda q, b: self.phase_state())\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /wca/phase",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/wca/phase",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "phase"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:483`\n\n```python\nguard(lambda q, b: self._set_phase_request(b))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"level\": \"phase0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /console/chat",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wca_url}}/console/chat?since=0&activity=0",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "console",
+                "chat"
+              ],
+              "query": [
+                {
+                  "key": "since",
+                  "value": "0"
+                },
+                {
+                  "key": "activity",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "GET: since/activity 增量游标。POST: agent 为 world 或 robot，需要已配置 Harness。\n\n当前工作区实现：`steward/src/steward/world/server.py:484`\n\n```python\nguard(lambda q, b: self.chat.state(int(q.get(\"since\", 0)), int(q.get(\"activity\", 0))))\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /console/chat",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/console/chat",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "console",
+                "chat"
+              ]
+            },
+            "description": "GET: since/activity 增量游标。POST: agent 为 world 或 robot，需要已配置 Harness。\n\n当前工作区实现：`steward/src/steward/world/server.py:485`\n\n```python\nguard(lambda q, b: self.chat.send(b.get(\"agent\", \"world\"), b.get(\"message\", \"\")))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"agent\": \"world\",\n  \"message\": \"请描述当前场景\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /console/chat/reset",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/console/chat/reset",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "console",
+                "chat",
+                "reset"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:486`\n\n```python\nguard(lambda q, b: self.chat.reset(b.get(\"agent\", \"world\")))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"agent\": \"world\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /console/chat/stop",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/console/chat/stop",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "console",
+                "chat",
+                "stop"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:487`\n\n```python\nguard(lambda q, b: self.chat.cancel(b.get(\"agent\", \"world\")))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"agent\": \"world\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /console/alerts/ack",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/console/alerts/ack",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "console",
+                "alerts",
+                "ack"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:488`\n\n```python\nguard(lambda q, b: self.acknowledge_alerts())\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "机器人传感器与执行器",
+      "item": [
+        {
+          "name": "GET /sensors",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{robot_url}}/sensors",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:659`\n\n```python\nlambda q, b: self._require_sim().sensors(rid)\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /sensors/proprioception",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{robot_url}}/sensors/proprioception",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors",
+                "proprioception"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:662`\n\n```python\nlambda q, b: self._require_sim().proprioception(rid)\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /sensors/rgbd",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{robot_url}}/sensors/rgbd",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors",
+                "rgbd"
+              ]
+            },
+            "description": "返回 application/octet-stream 二进制；可选 camera 传感器ID。\n\n当前工作区实现：`steward/src/steward/world/server.py:663`\n\n```python\nlambda q, b: Binary(self._require_sim().rgbd(rid, camera_id(q)), \"application/octet-stream\")\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /sensors/cameras",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{robot_url}}/sensors/cameras",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors",
+                "cameras"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:664`\n\n```python\nlambda q, b: self.sensor_cameras.sensor_snapshot(rid)\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /sensors/kinematics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{robot_url}}/sensors/kinematics",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors",
+                "kinematics"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:665`\n\n```python\nlambda q, b: self.sensor_cameras.kinematics(rid)\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /sensors/cameras/calibration",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{robot_url}}/sensors/cameras/calibration",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors",
+                "cameras",
+                "calibration"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:666`\n\n```python\nlambda q, b: self.sensor_cameras.calibration(rid)\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /sensors/rgb/record/start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{robot_url}}/sensors/rgb/record/start",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors",
+                "rgb",
+                "record",
+                "start"
+              ]
+            },
+            "description": "request_key 必填，8–128字符，同一次启动重试保持不变，新录制换新值；fps 默认2且(0,30]，周期须为仿真步长整数倍；max_frames 默认256，范围2–256。响应 recording_id 自动保存。\n\n当前工作区实现：`steward/src/steward/world/server.py:667`\n\n```python\nlambda q, b: self.sensor_cameras.recordings.start(rid, b or {})\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fps\": 2,\n  \"max_frames\": 20,\n  \"request_key\": \"{{request_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.recording_id !== undefined) pm.collectionVariables.set(\"recording_id\", data.recording_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /sensors/rgb/record/status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{robot_url}}/sensors/rgb/record/status?recording_id={{recording_id}}",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors",
+                "rgb",
+                "record",
+                "status"
+              ],
+              "query": [
+                {
+                  "key": "recording_id",
+                  "value": "{{recording_id}}"
+                }
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:668`\n\n```python\nlambda q, b: self.sensor_cameras.recordings.get(rid, q[\"recording_id\"]).status()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /sensors/rgb/record/stop",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{robot_url}}/sensors/rgb/record/stop",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors",
+                "rgb",
+                "record",
+                "stop"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:669`\n\n```python\nlambda q, b: self.sensor_cameras.recordings.get(rid, b[\"recording_id\"]).finish(b.get(\"cancel\", False))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recording_id\": \"{{recording_id}}\",\n  \"cancel\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /sensors/rgb/record/result",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{robot_url}}/sensors/rgb/record/result?recording_id={{recording_id}}",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors",
+                "rgb",
+                "record",
+                "result"
+              ],
+              "query": [
+                {
+                  "key": "recording_id",
+                  "value": "{{recording_id}}"
+                }
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:670`\n\n```python\nlambda q, b: self.sensor_cameras.recordings.get(rid, q[\"recording_id\"]).result()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /sensors/rgb/pose",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{robot_url}}/sensors/rgb/pose",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "sensors",
+                "rgb",
+                "pose"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/world/server.py:671`\n\n```python\nlambda q, b: self.sensor_cameras.odometry_kinematics(rid)\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /camera/rgb",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{robot_url}}/camera/rgb?width=320&height=240&format=png",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "camera",
+                "rgb"
+              ],
+              "query": [
+                {
+                  "key": "width",
+                  "value": "320"
+                },
+                {
+                  "key": "height",
+                  "value": "240"
+                },
+                {
+                  "key": "format",
+                  "value": "png"
+                }
+              ]
+            },
+            "description": "返回图片，camera 可选；默认主相机。\n\n当前工作区实现：`steward/src/steward/world/server.py:672`\n\n```python\ncamera\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /command",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{robot_url}}/command",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "command"
+              ]
+            },
+            "description": "实际执行低层控制。可用 base:[x,y,yaw]、lift/reach/wrist_yaw/wrist_roll、joints:{关节ID:目标值}、gripper:\"open\"/\"close\"；多夹爪 gripper:{抓取点linkID:\"open\"/\"close\"}。字段依机器人构型而定。\n\n当前工作区实现：`steward/src/steward/world/server.py:673`\n\n```python\nlambda q, b: self._require_sim().command(rid, b or {})\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gripper\": \"open\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /telemetry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{robot_url}}/telemetry",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "telemetry"
+              ]
+            },
+            "description": "整个 body 为 Ego SceneState 对象，供 Observer 接收。示例变量必须替换成有效 Ego SceneState。\n\n当前工作区实现：`steward/src/steward/world/server.py:674`\n\n```python\ntelemetry\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{{ego_scene}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /clock/wait",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{robot_url}}/clock/wait",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "clock",
+                "wait"
+              ]
+            },
+            "description": "until 绝对模拟时间或 seconds 相对时间；可选 hold/rank/pulls/timeoutS。无进展会504，调用方可继续等待。\n\n当前工作区实现：`steward/src/steward/world/server.py:675`\n\n```python\nclock_wait\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seconds\": 0.1,\n  \"timeoutS\": 5,\n  \"pulls\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /clock/release",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{robot_url}}/clock/release",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "clock",
+                "release"
+              ]
+            },
+            "description": "hold 需与先前注册的时钟 hold 相同。\n\n当前工作区实现：`steward/src/steward/world/server.py:676`\n\n```python\nlambda q, b: self._require_sim().release(f\"{rid}/{b['hold']}\") or {}\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hold\": \"{{hold}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /clock/renew",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{robot_url}}/clock/renew",
+              "host": [
+                "{{robot_url}}"
+              ],
+              "path": [
+                "clock",
+                "renew"
+              ]
+            },
+            "description": "续租已有 hold。\n\n当前工作区实现：`steward/src/steward/world/server.py:677`\n\n```python\nlambda q, b: self._require_sim().renew(f\"{rid}/{b['hold']}\") or {}\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hold\": \"{{hold}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Ego API",
+      "item": [
+        {
+          "name": "GET /ego/summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/summary",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "summary"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:117`\n\n```python\nlambda q, b: runtime.summary()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/state",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/state",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "state"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:118`\n\n```python\nlambda q, b: runtime.ego_state().to_dict()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/query",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/query",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "query"
+              ]
+            },
+            "description": "可选 category、near、radius（米）查询参数。\n\n当前工作区实现：`steward/src/steward/ego/server.py:119`\n\n```python\nlambda q, b: {\"objects\": runtime.query(\n            q.get(\"category\"), q.get(\"near\"), float(q[\"radius\"]) if \"radius\" in q else None)}\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/observe",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/observe",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "observe"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:121`\n\n```python\nlambda q, b: runtime.observe()\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/cameras/capture",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/cameras/capture",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "cameras",
+                "capture"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:122`\n\n```python\nlambda q, b: runtime.capture_cameras()\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/cameras/calibration",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/cameras/calibration",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "cameras",
+                "calibration"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:123`\n\n```python\nlambda q, b: runtime.camera_calibration()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/gripper/pose",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/gripper/pose",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "gripper",
+                "pose"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:124`\n\n```python\nlambda q, b: runtime.gripper_pose()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/rgb/record/start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/rgb/record/start",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "rgb",
+                "record",
+                "start"
+              ]
+            },
+            "description": "request_key 必填，8–128字符，同一次启动重试保持不变，新录制换新值；fps 默认2且(0,30]，周期须为仿真步长整数倍；max_frames 默认256，范围2–256。响应 recording_id 自动保存。\n\n当前工作区实现：`steward/src/steward/ego/server.py:125`\n\n```python\nlambda q, b: runtime.link.rgb_recording_start(b)\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fps\": 2,\n  \"max_frames\": 20,\n  \"request_key\": \"{{request_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.recording_id !== undefined) pm.collectionVariables.set(\"recording_id\", data.recording_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /ego/rgb/record/status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/rgb/record/status?recording_id={{recording_id}}",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "rgb",
+                "record",
+                "status"
+              ],
+              "query": [
+                {
+                  "key": "recording_id",
+                  "value": "{{recording_id}}"
+                }
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:126`\n\n```python\nlambda q, b: runtime.link.rgb_recording_status(q[\"recording_id\"])\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/rgb/record/stop",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/rgb/record/stop",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "rgb",
+                "record",
+                "stop"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:127`\n\n```python\nlambda q, b: runtime.link.rgb_recording_stop(b[\"recording_id\"], b.get(\"cancel\", False))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recording_id\": \"{{recording_id}}\",\n  \"cancel\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/rgb/record/export",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/rgb/record/export",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "rgb",
+                "record",
+                "export"
+              ]
+            },
+            "description": "导出成功录制的传感器证据到服务端文件。\n\n当前工作区实现：`steward/src/steward/ego/server.py:128`\n\n```python\nlambda q, b: runtime.recording_evidence(b[\"recording_id\"])\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recording_id\": \"{{recording_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/rgb/prepare-novelanything",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/rgb/prepare-novelanything",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "rgb",
+                "prepare-novelanything"
+              ]
+            },
+            "description": "需要成功结束的 recording_id，可选 num_source_views。\n\n当前工作区实现：`steward/src/steward/ego/server.py:129`\n\n```python\nlambda q, b: runtime.prepare_novelanything(b[\"recording_id\"], b.get(\"num_source_views\"))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recording_id\": \"{{recording_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/explore",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/explore",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "explore"
+              ]
+            },
+            "description": "启动探索任务，可能移动机器人；已有独占控制时 body 需加 owner。\n\n当前工作区实现：`steward/src/steward/ego/server.py:130`\n\n```python\nlambda q, b: runtime.explore(b.get(\"owner\"))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.id !== undefined) pm.collectionVariables.set(\"job_id\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /ego/control",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/control",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "control"
+              ]
+            },
+            "description": "acquire/release 与 owner。owner 是独占技能控制标识，不是 HTTP 鉴权。\n\n当前工作区实现：`steward/src/steward/ego/server.py:131`\n\n```python\nlambda q, b: runtime.control()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/alerts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/alerts",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "alerts"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:132`\n\n```python\nlambda q, b: runtime.alerts_view()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/dropped",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/dropped",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "dropped"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:133`\n\n```python\nlambda q, b: {\"dropped\": runtime.dropped()}\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/alert",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/alert",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "alert"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:134`\n\n```python\nlambda q, b: report(b)\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Postman 人工上报\",\n  \"source\": \"agent\",\n  \"level\": \"blocked\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/alerts/ack",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/alerts/ack",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "alerts",
+                "ack"
+              ]
+            },
+            "description": "可选 id，不传则确认全部。\n\n当前工作区实现：`steward/src/steward/ego/server.py:135`\n\n```python\nlambda q, b: runtime.acknowledge(b.get(\"id\"))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/view",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/view",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "view"
+              ]
+            },
+            "description": "POST 需要完整 camera/fps/width/height。fps:(0,30]；宽高64–2048。\n\n当前工作区实现：`steward/src/steward/ego/server.py:136`\n\n```python\nlambda q, b: runtime.view.status()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/view",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/view",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "view"
+              ]
+            },
+            "description": "POST 需要完整 camera/fps/width/height。fps:(0,30]；宽高64–2048。\n\n当前工作区实现：`steward/src/steward/ego/server.py:137`\n\n```python\nlambda q, b: runtime.view.configure(ViewSettings.parse(b))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"camera\": {\n    \"lookat\": [\n      0,\n      0,\n      0.7\n    ],\n    \"distance\": 4,\n    \"azimuth\": 90,\n    \"elevation\": -35\n  },\n  \"fps\": 10,\n  \"width\": 800,\n  \"height\": 600\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/view/frame",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/view/frame?after=0",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "view",
+                "frame"
+              ],
+              "query": [
+                {
+                  "key": "after",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "先 POST /ego/view 配置。返回JPEG；无新帧204。\n\n当前工作区实现：`steward/src/steward/ego/server.py:138`\n\n```python\nlambda q, b: view_frame(q)\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/plan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/plan?since=0",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "plan"
+              ],
+              "query": [
+                {
+                  "key": "since",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "GET: since 活动游标；POST: goal 必填，steps[].status 为 pending/active/done/failed/skipped；可选 source/round/current/difficulty/state。\n\n当前工作区实现：`steward/src/steward/ego/server.py:139`\n\n```python\nlambda q, b: runtime.plan_view(int(q.get(\"since\", 0)))\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/plan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/plan",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "plan"
+              ]
+            },
+            "description": "GET: since 活动游标；POST: goal 必填，steps[].status 为 pending/active/done/failed/skipped；可选 source/round/current/difficulty/state。\n\n当前工作区实现：`steward/src/steward/ego/server.py:140`\n\n```python\nlambda q, b: runtime.set_plan(b)\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goal\": \"把杯子放到桌上\",\n  \"steps\": [\n    {\n      \"name\": \"观察环境\",\n      \"status\": \"pending\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/control",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/control",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "control"
+              ]
+            },
+            "description": "acquire/release 与 owner。owner 是独占技能控制标识，不是 HTTP 鉴权。\n\n当前工作区实现：`steward/src/steward/ego/server.py:141`\n\n```python\nlambda q, b: control(b)\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"acquire\",\n  \"owner\": \"{{owner}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/predict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/predict",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "predict"
+              ]
+            },
+            "description": "生成预测回执，不直接执行。skill: navigate/pick/place/open/close/pour。params 取决于技能。执行前检查 feasible、withinRiskLimit。\n\n当前工作区实现：`steward/src/steward/ego/server.py:142`\n\n```python\nlambda q, b: runtime.predict(b[\"skill\"], b.get(\"params\", {}))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skill\": \"navigate\",\n  \"params\": {\n    \"x\": 0,\n    \"y\": 0\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.id !== undefined) pm.collectionVariables.set(\"receipt_id\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /ego/annotate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/annotate",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "annotate"
+              ]
+            },
+            "description": "entity 必填；label、affordances 可选。实体ID来自 Ego API，不使用世界 w: ID。\n\n当前工作区实现：`steward/src/steward/ego/server.py:143`\n\n```python\nlambda q, b: runtime.annotate(b)\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entity\": \"{{ego_entity}}\",\n  \"label\": \"cup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/forget",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/forget",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "forget"
+              ]
+            },
+            "description": "需要 entity、reason；持有中或刚观察到的对象不能遗忘。\n\n当前工作区实现：`steward/src/steward/ego/server.py:144`\n\n```python\nlambda q, b: runtime.forget(b)\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entity\": \"{{ego_entity}}\",\n  \"reason\": \"请替换成实际复查证据\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/candidates",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/candidates",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "candidates"
+              ]
+            },
+            "description": "可选 name、size（1–3维米数）、exclude（ID数组）、limit。\n\n当前工作区实现：`steward/src/steward/ego/server.py:145`\n\n```python\nlambda q, b: runtime.candidates(b)\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"cup\",\n  \"limit\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/reflect",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/reflect",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "reflect"
+              ]
+            },
+            "description": "可选 tool/arguments/name/size，message 为实际失败信息。\n\n当前工作区实现：`steward/src/steward/ego/server.py:146`\n\n```python\nlambda q, b: runtime.reflect(b)\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tool\": \"pick\",\n  \"arguments\": {\n    \"target\": \"{{ego_entity}}\"\n  },\n  \"message\": \"请替换成实际失败信息\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/inspect",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/inspect",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "inspect"
+              ]
+            },
+            "description": "entity 必填，px 默认24。\n\n当前工作区实现：`steward/src/steward/ego/server.py:147`\n\n```python\nlambda q, b: runtime.inspect(b[\"entity\"], int(b.get(\"px\", 24)))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entity\": \"{{ego_entity}}\",\n  \"px\": 24\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/match-face",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/match-face",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "match-face"
+              ]
+            },
+            "description": "reference 必填，为参考对象的 Ego ID；entities 可选 Ego ID数组（省略时自动发现）；px 默认24。客户端断开会请求协作取消相关计算。\n\n当前工作区实现：`steward/src/steward/ego/server.py:148`\n\n```python\nlambda q, b: runtime.match_face(b.get(\"entities\"), b[\"reference\"], int(b.get(\"px\", 24)))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reference\": \"{{reference_entity}}\",\n  \"px\": 24\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/receipt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/receipt?id={{receipt_id}}",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "receipt"
+              ],
+              "query": [
+                {
+                  "key": "id",
+                  "value": "{{receipt_id}}"
+                }
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:149`\n\n```python\nlambda q, b: runtime.receipt(q[\"id\"])\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /skill/run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/skill/run",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "skill",
+                "run"
+              ]
+            },
+            "description": "执行预测回执，可能移动机器人；独占控制时加 owner。回执会过期，需紧接 predict 使用。\n\n当前工作区实现：`steward/src/steward/ego/server.py:150`\n\n```python\nlambda q, b: runtime.run(b[\"receipt\"], b.get(\"owner\"))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"receipt\": \"{{receipt_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.id !== undefined) pm.collectionVariables.set(\"job_id\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /skill/status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/skill/status?job={{job_id}}",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "skill",
+                "status"
+              ],
+              "query": [
+                {
+                  "key": "job",
+                  "value": "{{job_id}}"
+                }
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:151`\n\n```python\nlambda q, b: runtime.job(q[\"job\"])\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /skill/wait",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/skill/wait",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "skill",
+                "wait"
+              ]
+            },
+            "description": "等待已有 job；timeoutS 默认120，Postman 请求超时应大于此值。\n\n当前工作区实现：`steward/src/steward/ego/server.py:152`\n\n```python\nlambda q, b: runtime.wait(b[\"job\"], float(b.get(\"timeoutS\", 120)))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"job\": \"{{job_id}}\",\n  \"timeoutS\": 120\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /skill/stop",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/skill/stop",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "skill",
+                "stop"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:153`\n\n```python\nlambda q, b: runtime.stop_motion()\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /clock/sleep",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/clock/sleep",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "clock",
+                "sleep"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:154`\n\n```python\nlambda q, b: {\"t\": runtime.link.sleep(float(b[\"seconds\"]))}\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seconds\": 0.1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/inputs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ego_url}}/ego/inputs",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "inputs"
+              ]
+            },
+            "description": "\n\n当前工作区实现：`steward/src/steward/ego/server.py:155`\n\n```python\nlambda q, b: {\"inputs\": runtime.inputs}\n```"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Cobot 只读 Ego API",
+      "item": [
+        {
+          "name": "GET /ego/view",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{cobot_ego_url}}/ego/view",
+              "host": [
+                "{{cobot_ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "view"
+              ]
+            },
+            "description": "仅 CobotEgoView 模式的接口子集，无 /skill/* 和 /ego/control。\n\nPOST 需要完整 camera/fps/width/height。fps:(0,30]；宽高64–2048。\n\n当前工作区实现：`steward/src/steward/ego/cobot_server.py:64`\n\n```python\nlambda q, b: self.view.status()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /ego/view",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{cobot_ego_url}}/ego/view",
+              "host": [
+                "{{cobot_ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "view"
+              ]
+            },
+            "description": "仅 CobotEgoView 模式的接口子集，无 /skill/* 和 /ego/control。\n\nPOST 需要完整 camera/fps/width/height。fps:(0,30]；宽高64–2048。\n\n当前工作区实现：`steward/src/steward/ego/cobot_server.py:65`\n\n```python\nlambda q, b: self.view.configure(ViewSettings.parse(b))\n```",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"camera\": {\n    \"lookat\": [\n      0,\n      0,\n      0.7\n    ],\n    \"distance\": 4,\n    \"azimuth\": 90,\n    \"elevation\": -35\n  },\n  \"fps\": 10,\n  \"width\": 800,\n  \"height\": 600\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/view/frame",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{cobot_ego_url}}/ego/view/frame?after=0",
+              "host": [
+                "{{cobot_ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "view",
+                "frame"
+              ],
+              "query": [
+                {
+                  "key": "after",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "仅 CobotEgoView 模式的接口子集，无 /skill/* 和 /ego/control。\n\n先 POST /ego/view 配置。返回JPEG；无新帧204。\n\n当前工作区实现：`steward/src/steward/ego/cobot_server.py:66`\n\n```python\nview_frame\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{cobot_ego_url}}/ego/summary",
+              "host": [
+                "{{cobot_ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "summary"
+              ]
+            },
+            "description": "仅 CobotEgoView 模式的接口子集，无 /skill/* 和 /ego/control。\n\n\n\n当前工作区实现：`steward/src/steward/ego/cobot_server.py:67`\n\n```python\nlambda q, b: self.summary()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/state",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{cobot_ego_url}}/ego/state",
+              "host": [
+                "{{cobot_ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "state"
+              ]
+            },
+            "description": "仅 CobotEgoView 模式的接口子集，无 /skill/* 和 /ego/control。\n\n\n\n当前工作区实现：`steward/src/steward/ego/cobot_server.py:68`\n\n```python\nlambda q, b: self._scene().to_dict()\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /ego/alerts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{cobot_ego_url}}/ego/alerts",
+              "host": [
+                "{{cobot_ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "alerts"
+              ]
+            },
+            "description": "仅 CobotEgoView 模式的接口子集，无 /skill/* 和 /ego/control。\n\n\n\n当前工作区实现：`steward/src/steward/ego/cobot_server.py:71`\n\n```python\nlambda q, b: {\"alerts\": [], \"active\": []}\n```"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "可选本地 SAM 分割服务",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{segmentation_url}}/health",
+              "host": [
+                "{{segmentation_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "可选本地 SAM 分割服务，需单独启动；8117为默认端口。image_base64 为图片Base64。segment_instances 可选 points:[[x,y]]、boxes:[[x0,y0,x1,y1]]，单位像素。OpenAPI与文档页为 FastAPI 默认路由。"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /segment_text",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{segmentation_url}}/segment_text",
+              "host": [
+                "{{segmentation_url}}"
+              ],
+              "path": [
+                "segment_text"
+              ]
+            },
+            "description": "可选本地 SAM 分割服务，需单独启动；8117为默认端口。image_base64 为图片Base64。segment_instances 可选 points:[[x,y]]、boxes:[[x0,y0,x1,y1]]，单位像素。OpenAPI与文档页为 FastAPI 默认路由。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image_base64\": \"{{image_base64}}\",\n  \"text_prompt\": \"cup\",\n  \"min_score\": 0.5,\n  \"max_instances\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /segment_instances",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{segmentation_url}}/segment_instances",
+              "host": [
+                "{{segmentation_url}}"
+              ],
+              "path": [
+                "segment_instances"
+              ]
+            },
+            "description": "可选本地 SAM 分割服务，需单独启动；8117为默认端口。image_base64 为图片Base64。segment_instances 可选 points:[[x,y]]、boxes:[[x0,y0,x1,y1]]，单位像素。OpenAPI与文档页为 FastAPI 默认路由。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image_base64\": \"{{image_base64}}\",\n  \"min_score\": 0.5,\n  \"box_min_score\": 0.3,\n  \"max_instances\": 24\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /openapi.json",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{segmentation_url}}/openapi.json",
+              "host": [
+                "{{segmentation_url}}"
+              ],
+              "path": [
+                "openapi.json"
+              ]
+            },
+            "description": "可选本地 SAM 分割服务，需单独启动；8117为默认端口。image_base64 为图片Base64。segment_instances 可选 points:[[x,y]]、boxes:[[x0,y0,x1,y1]]，单位像素。OpenAPI与文档页为 FastAPI 默认路由。"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /docs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{segmentation_url}}/docs",
+              "host": [
+                "{{segmentation_url}}"
+              ],
+              "path": [
+                "docs"
+              ]
+            },
+            "description": "可选本地 SAM 分割服务，需单独启动；8117为默认端口。image_base64 为图片Base64。segment_instances 可选 points:[[x,y]]、boxes:[[x0,y0,x1,y1]]，单位像素。OpenAPI与文档页为 FastAPI 默认路由。"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /redoc",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{segmentation_url}}/redoc",
+              "host": [
+                "{{segmentation_url}}"
+              ],
+              "path": [
+                "redoc"
+              ]
+            },
+            "description": "可选本地 SAM 分割服务，需单独启动；8117为默认端口。image_base64 为图片Base64。segment_instances 可选 points:[[x,y]]、boxes:[[x0,y0,x1,y1]]，单位像素。OpenAPI与文档页为 FastAPI 默认路由。"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /docs/oauth2-redirect",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{segmentation_url}}/docs/oauth2-redirect",
+              "host": [
+                "{{segmentation_url}}"
+              ],
+              "path": [
+                "docs",
+                "oauth2-redirect"
+              ]
+            },
+            "description": "可选本地 SAM 分割服务，需单独启动；8117为默认端口。image_base64 为图片Base64。segment_instances 可选 points:[[x,y]]、boxes:[[x0,y0,x1,y1]]，单位像素。OpenAPI与文档页为 FastAPI 默认路由。"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "常用动作示例（与上面接口重复）",
+      "item": [
+        {
+          "name": "恢复模拟",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/wca/clock",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "clock"
+              ]
+            },
+            "description": "action: pause / resume / speed；speed 需要 value: 数字或 \"max\"。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"resume\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "修改模拟速度",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/wca/clock",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "clock"
+              ]
+            },
+            "description": "action: pause / resume / speed；speed 需要 value: 数字或 \"max\"。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"speed\",\n  \"value\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "重置当前场景",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{wca_url}}/wca/episode",
+              "host": [
+                "{{wca_url}}"
+              ],
+              "path": [
+                "wca",
+                "episode"
+              ]
+            },
+            "description": "action: load（scenario 必填，可选 body）/ reset。加载与重置会更换世界，可能触发场景任务自动执行。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"reset\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "释放独占控制",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/control",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "control"
+              ]
+            },
+            "description": "acquire/release 与 owner。owner 是独占技能控制标识，不是 HTTP 鉴权。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"release\",\n  \"owner\": \"{{owner}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "预测抓取",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/predict",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "predict"
+              ]
+            },
+            "description": "生成预测回执，不直接执行。skill: navigate/pick/place/open/close/pour。params 取决于技能。执行前检查 feasible、withinRiskLimit。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skill\": \"pick\",\n  \"params\": {\n    \"target\": \"{{ego_entity}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.id !== undefined) pm.collectionVariables.set(\"receipt_id\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "预测放置",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ego_url}}/ego/predict",
+              "host": [
+                "{{ego_url}}"
+              ],
+              "path": [
+                "ego",
+                "predict"
+              ]
+            },
+            "description": "生成预测回执，不直接执行。skill: navigate/pick/place/open/close/pour。params 取决于技能。执行前检查 feasible、withinRiskLimit。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skill\": \"place\",\n  \"params\": {\n    \"on\": \"{{ego_entity}}\",\n    \"offset\": [\n      0,\n      0\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.id !== undefined) pm.collectionVariables.set(\"receipt_id\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

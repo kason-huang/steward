@@ -1,0 +1,36 @@
+flowchart LR
+    User["操作员 / 任务"] --> Console["浏览器 Console"]
+    Model["LLM 服务"] <--> EH
+    Model <--> WH
+    subgraph Robot["机器人侧 · 依据自身观测决策"]
+        direction TB
+        EH["Ego Harness<br/>任务推理 / PTC 编排 / 反思 / 能力复用"]
+        API["Ego API"]
+        ER["Ego Runtime<br/>感知 / ES / 预测 / 技能 / 控制权"]
+        ES["Ego-State<br/>估计值与不确定度 / 外观记忆"]
+        EH --> API --> ER
+        ER <--> ES
+    end
+    subgraph Experiment["世界与实验侧 · 掌握世界真值"]
+        direction TB
+        WH["World Harness<br/>场景编排与运行中编辑"]
+        Host["StewardHost / WCA<br/>场景生命周期 / Console / 路由"]
+        Sim["WorldSim / MuJoCo<br/>物理步进 / World State"]
+        Port["每机器人专用端口<br/>传感器 / 指令 / 时钟 / 遥测"]
+        Eval["Observer + 任务评分器<br/>感知质量 / 世界侧验收"]
+        WH --> Host --> Sim
+        Sim <--> Port
+        Sim -->|"世界真值"| Eval
+    end
+    Console -->|"机器人对话"| EH
+    Console -->|"世界对话"| WH
+    Console -->|"状态 / 图像 / 实验控制"| Host
+    Port -->|"检测或 RGB-D / 本体观测"| ER
+    ER -->|"执行器指令 / 时钟请求"| Port
+    ER -->|"ES 遥测"| Port
+    Port -->|"遥测转交"| Eval
+    Eval -.->|"指标 / 告警"| Host
+    Script["可选 Python 任务脚本"] -.-> API
+    Vision["可选远程 SAM 分割"] -.-> ER
+    style Robot fill:#f0fdf4,stroke:#86bfa1
+    style Experiment fill:#eff6ff,stroke:#93b4da

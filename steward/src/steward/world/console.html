@@ -167,6 +167,13 @@
   .robot-status { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: #11151a; padding: 8px 10px;
                   font-size: 12.5px; }
   .rs-now div { margin: 1px 0; } .rs-now .label { color: var(--muted); }
+  .rs-skill-calls { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 6px; }
+  .rs-skill-calls summary { cursor: pointer; }
+  .rs-skill-list { max-height: 8.5rem; overflow-y: auto; margin: 4px 0 0; padding: 0; list-style: none; }
+  .rs-skill-list li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; padding: 2px 0; }
+  .rs-skill-list .level { color: var(--ego); min-width: 64px; }
+  .rs-skill-list .outcome { color: var(--muted); }
+  .rs-skill-list .failed, .rs-skill-list .infeasible { color: #ffad9f; }
   .alert-ack { border-color: #ff6b6b; color: #ffb3b3; }
   .alert-ack[hidden] { display: none; }
   .rs-history { height: 240px; min-height: 80px; resize: vertical; overflow-y: auto; margin-top: 6px; border-top: 1px solid #20262e; padding-top: 4px;
@@ -304,6 +311,10 @@
         </div>
         <div class="robot-status" id="robotStatus">
           <div class="rs-now" id="rsNow">机器人尚未发布计划</div>
+          <details class="rs-skill-calls" id="rsSkillCalls" open hidden>
+            <summary>最近技能调用 <span id="rsSkillCount" class="hint"></span></summary>
+            <ul class="rs-skill-list" id="rsSkillList"></ul>
+          </details>
           <div class="rs-history" id="rsHistory"></div>
         </div>
       </div>
@@ -895,13 +906,17 @@ document.querySelectorAll('[data-view]').forEach(btn => btn.onclick = () => {
 
 // ------------------------------------------------------------------ refresh
 const thinkingExpanded = new Map();
-const THINKING_S0_STATUS = { started: '已发起', completed: '已返回', reached: '已到达', failed: '失败' };
+const THINKING_CALL_STATUS = { started: '已发起', completed: '已返回', reached: '已到达', failed: '失败' };
 function thinkingS0Call(call) {
   const target = call.arguments && Object.keys(call.arguments).length
     ? ` · 目标 ${esc(JSON.stringify(call.arguments))}` : '';
   const measured = call.measuredJoints ? ` · 编码器 ${esc(JSON.stringify(call.measuredJoints))}` : '';
   const pose = call.measuredPose ? ` · 实测位姿 ${esc(JSON.stringify(call.measuredPose))}` : '';
-  return `<div>S0 调用 <code>${esc(call.name)}</code> · ${THINKING_S0_STATUS[call.status]}${target}${measured}${pose}</div>`;
+  return `<div>S0 调用 <code>${esc(call.name)}</code> · ${THINKING_CALL_STATUS[call.status]}${target}${measured}${pose}</div>`;
+}
+function thinkingToolCall(call, label) {
+  const capability = call.capability ? ` · <code>${esc(call.capability)}</code>` : '';
+  return `<div>${label} <code>${esc(call.name)}</code>${capability} · ${THINKING_CALL_STATUS[call.status]}</div>`;
 }
 function renderThinking() {
   const t = state.thinking && state.thinking[robotId];
@@ -914,10 +929,18 @@ function renderThinking() {
   setHtml($('thinkBody'), entries.map(e => {
     const detail = thinkingExpanded.get(e.id);
     const full = detail && detail.text !== null;
-    const conclusion = e.conclusion?.length ? `<div>后续调用：${e.conclusion.map(esc).join('、')}</div>` : '';
-    const capabilities = e.capabilities?.length
-      ? `<div>已读取 Capability：${e.capabilities.map(name => `<code>${esc(name)}</code>`).join('、')}</div>` : '';
-    const s0 = (e.s0Calls || []).map(thinkingS0Call).join('');
+    const toolCalls = e.toolCalls || [];
+    const capabilityCalls = e.capabilityCalls || [];
+    const s0Calls = e.s0Calls || [];
+    const recorded = new Set([...toolCalls, ...capabilityCalls, ...s0Calls].map(call => call.name));
+    const pending = (e.conclusion || []).filter(name => !recorded.has(name));
+    const conclusion = pending.length ? `<div>后续调用：${pending.map(esc).join('、')}</div>` : '';
+    const tools = toolCalls.map(call => thinkingToolCall(call, '工具调用')).join('');
+    const capabilities = capabilityCalls.length
+      ? capabilityCalls.map(call => thinkingToolCall(call, '能力库调用')).join('')
+      : e.capabilities?.length
+        ? `<div>已读取 Capability：${e.capabilities.map(name => `<code>${esc(name)}</code>`).join('、')}</div>` : '';
+    const s0 = s0Calls.map(thinkingS0Call).join('');
     return `<section class="thinking-entry${e.active ? ' active' : ''}" aria-label="第 ${esc(e.step)} 步思考">`
     + `<div class="thinking-head"><span class="thinking-step">第 ${esc(e.step)} 步</span>`
     + `<span class="thinking-status">${e.active ? '最近一步' : '历史记录'}</span></div>`
@@ -927,7 +950,7 @@ function renderThinking() {
       + (detail?.loading ? '<span>正在读取全文…</span>' : '')
       + (detail?.error ? `<span class="thinking-error" role="alert">读取全文失败，请重试</span><button type="button" data-thinking-retry="${esc(e.id)}">重试</button>` : '')
       + '</div>' : '')
-    + (conclusion || capabilities || s0 ? `<div class="thinking-conclusion">${conclusion}${capabilities}${s0}</div>` : '')
+    + (conclusion || tools || capabilities || s0 ? `<div class="thinking-conclusion">${conclusion}${tools}${capabilities}${s0}</div>` : '')
     + `</section>`;
   }).join('') || '尚无思考记录');
 }
@@ -1439,6 +1462,25 @@ function renderPlan(chat) {
 }
 const ACTIVITY_KINDS = { step: '步骤', skill: '技能', difficulty: '困难', state: '状态', alert: '告警', reflection: '反思', think: '思考' };
 let activityLast = 0, thinkLast = 0, activityBoot = null;
+const ACTIVITY_SKILL_LEVELS = { S0: 'S0 直控', S1: 'S1 技能', S2: 'S2 能力库' };
+const ACTIVITY_SKILL_ACTIONS = { control: '直控', predict: '预测', execute: '执行',
+  list: '查目录', get: '读取', save: '保存', delete: '淘汰' };
+const ACTIVITY_SKILL_STATUS = { ...THINKING_CALL_STATUS, feasible: '可行', infeasible: '不可行',
+  queued: '已排队', running: '已启动', succeeded: '成功', cancelled: '已取消', interrupted: '已中断' };
+function renderRobotSkillCalls(robot) {
+  const calls = robot.skillCalls;
+  $('rsSkillCalls').hidden = !robot.sessionId || !Object.hasOwn(robot, 'skillCalls');
+  setText($('rsSkillCount'), calls?.length ? `· ${calls.length} 条` : '');
+  const rows = (calls || []).slice().reverse().map(call => {
+    const level = ACTIVITY_SKILL_LEVELS[call.level] || call.level;
+    const name = call.name ? `<code>${esc(call.name)}</code>` : '';
+    const lift = typeof call.targetLiftM === 'number' ? ` · 目标 ${esc(call.targetLiftM)} m` : '';
+    const status = ACTIVITY_SKILL_STATUS[call.status] || call.status;
+    return `<li><span class="level">${esc(level)}</span>${name}<code>${esc(call.tool)}</code>`
+      + `<span class="outcome ${esc(call.status)}">${esc(ACTIVITY_SKILL_ACTIONS[call.action] || call.action)} · ${esc(status)}${lift}</span></li>`;
+  }).join('');
+  setHtml($('rsSkillList'), rows || `<li>${calls === null ? '暂时无法读取调用记录' : '本会话暂无技能调用'}</li>`);
+}
 function renderRobotStatus(chat) {
   // Macro step (phase), micro step (current action) and running skill of the robot, then its
   // activity record (kept by the Ego Runtime, so it survives page reloads), newest at the bottom,
@@ -1446,7 +1488,7 @@ function renderRobotStatus(chat) {
   const robot = chat.agents.robot || {};
   const view = robot.plan, todos = agentTodos(chat);
   const plan = view && view.plan;
-  const skill = view && view.skill ? `${view.skill.skill}（已执行 ${Math.max(0, view.t - view.skill.started).toFixed(0)} s）` : '无';
+  const skill = view && view.skill ? `S1 · ${view.skill.skill}（已执行 ${Math.max(0, view.t - view.skill.started).toFixed(0)} s）` : '无';
   let macro = '–', micro = '–';
   if (todos) {
     const active = todos.find(t => t.status === 'in_progress');
@@ -1460,6 +1502,7 @@ function renderRobotStatus(chat) {
   setHtml($('rsNow'), view ? `<div><span class="label">宏观步骤：</span>${esc(macro)}</div>`
     + `<div><span class="label">微观步骤：</span>${esc(micro)}</div><div><span class="label">技能：</span>${esc(skill)}</div>${wait}`
     : (wait || '机器人尚未发布计划'));
+  renderRobotSkillCalls(robot);
   if (!view) return;
   const box = $('rsHistory');
   // A new runtime process (the operator's reset restarts it) or a runtime that rebooted itself: this

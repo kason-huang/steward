@@ -1,0 +1,38 @@
+sequenceDiagram
+    actor User as 操作员
+    participant Chat as Console / HarnessChat
+    participant EH as Ego Harness / LLM / PTC
+    participant API as Ego API / Runtime
+    participant ES as EgoEstimator / ESim
+    participant Skill as SkillExecutor
+    participant World as 机器人端口 / WorldSim
+    participant Eval as Observer / 评分器
+    User->>Chat: 提交机器人任务
+    Chat->>EH: 启动 Harness，附任务与会话
+    EH->>API: ego_state / observe
+    API->>ES: 读取或更新估计状态
+    ES-->>API: 观测摘要与不确定度
+    API-->>EH: 返回机器人状态
+    EH->>API: ego_predict(skill, params)
+    API->>ES: 根据 ES 生成计划与风险
+    ES-->>API: Prediction Receipt
+    API-->>EH: 返回预测收据
+    EH->>EH: 工具执行前检查收据
+    EH->>API: skill_run(receipt)
+    API->>API: 再验控制权、风险、期限与是否使用过
+    API->>Skill: 执行收据中的计划，返回 Job
+    loop 技能控制与持续感知
+        Skill->>World: 底盘 / 关节 / 夹爪指令
+        World-->>API: 传感器与本体观测
+        API->>ES: 融合成新的 ES
+    end
+    EH->>API: skill_wait / 查询状态
+    API-->>EH: job 成功、失败或停止
+    EH->>API: 重新观察，核对结果
+    opt 执行失败或结果不符
+        EH->>EH: 依据失败证据反思，修订程序
+    end
+    API-->>World: ES 遥测
+    World-->>Eval: 遥测与世界状态，供独立评估
+    Eval-->>Chat: 指标、世界验收与告警展示
+    EH-->>Chat: 模型的任务结论

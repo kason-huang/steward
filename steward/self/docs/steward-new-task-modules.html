@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Steward · 新任务如何进入系统</title>
+<style>
+:root{--paper:#f6f4ef;--panel:#fffefb;--ink:#252d2b;--muted:#616b66;--line:#d8ddd6;--accent:#b64b2c;--soft:#f7e7dc;--world:#326b72;--world-soft:#e4efed;--green:#39764c;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;--radius:16px}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:85px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}button,input{font:inherit}button,a,input{touch-action:manipulation}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--world);outline-offset:4px}a{color:var(--world);text-underline-offset:4px}button{border:1px solid var(--line);border-radius:9px;padding:8px 16px;background:var(--panel);color:var(--ink)}button:hover{border-color:var(--accent)}button.primary{background:var(--ink);border-color:var(--ink);color:#fff}button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}.wrap{max-width:1180px;margin:auto;padding:0 40px}.top{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--line);background:rgba(246,244,239,.96);backdrop-filter:blur(12px)}.top .wrap{display:flex;justify-content:space-between;gap:24px;align-items:center;min-height:65px}.brand{font:600 14px var(--mono);letter-spacing:.08em;white-space:nowrap;color:var(--ink);text-decoration:none}nav{display:flex;gap:26px}nav a{font-size:13px;text-decoration:none;color:var(--muted)}nav a:hover{color:var(--accent)}.hero{padding:80px 0 44px;display:grid;grid-template-columns:1.4fr 1fr;gap:65px;align-items:end}.eyebrow{font:12px var(--mono);letter-spacing:.14em;color:var(--accent);margin:0 0 20px}h1{font-size:clamp(36px,4.7vw,62px);font-weight:600;letter-spacing:-.045em;line-height:1.25;margin:0 0 24px}h1 span{color:var(--accent)}p{margin:0 0 16px}.lede{font-size:17px;color:var(--muted);max-width:610px}.hero-note{border-left:2px solid var(--accent);padding-left:24px;margin-bottom:20px}.hero-note strong{display:block;font-size:18px;font-weight:500;margin-bottom:10px}.hero-note p{font-size:14px;color:var(--muted);margin:0}.meta{display:flex;flex-wrap:wrap;gap:12px;font:12px var(--mono);color:var(--muted);padding-bottom:34px;border-bottom:1px solid var(--line)}.meta span+span:before{content:' / ';padding-right:12px;color:#a1aaa3}section{padding:60px 0;border-bottom:1px solid var(--line)}.section-head{display:flex;justify-content:space-between;align-items:start;gap:24px;margin-bottom:28px}.section-head h2{margin:0;font-size:29px;font-weight:500;letter-spacing:-.04em;line-height:1.5}.section-head p{font-size:14px;color:var(--muted);max-width:470px;margin:6px 0 0}.section-index{display:block;font:12px var(--mono);color:var(--accent);margin-bottom:9px}.tag{font-size:12px;color:var(--world);background:var(--world-soft);padding:4px 10px;border-radius:5px;white-space:nowrap}.surface{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}.controls{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.controls .position{font:13px var(--mono);color:var(--muted);margin-left:auto}.diagram-tools{padding:18px 24px;border-bottom:1px solid var(--line)}.architecture{position:relative;display:grid;grid-template-columns:1fr 1.35fr;gap:32px;padding:28px 24px 24px;isolation:isolate}.lane{position:relative;z-index:1}.lane-head{font:12px var(--mono);letter-spacing:.08em;color:var(--world);margin-bottom:15px}.lane.robot .lane-head{color:var(--accent)}.nodes{display:grid;gap:13px}.robot .nodes{grid-template-columns:1fr 1fr}.node{display:flex;flex-direction:column;gap:2px;align-items:start;text-align:left;width:100%;padding:13px 16px;min-height:95px;border-radius:10px;background:var(--panel);transition:background .3s,border-color .3s,transform .3s,box-shadow .3s}.node code{font:11px var(--mono);color:var(--muted)}.node strong{font-size:15px;font-weight:500}.node small{font-size:12px;color:var(--muted)}.node.active{background:var(--soft);border-color:var(--accent);box-shadow:0 0 0 2px #b64b2c15;transform:translateY(-2px)}.node[aria-pressed="true"]{color:var(--ink)}.node.done{border-color:#b9c8bc}.node.scoring{background:var(--world-soft)}.diagram-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px dashed var(--line);padding-top:15px;font-size:12px;color:var(--muted)}.swatch{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:7px}.swatch.world{background:var(--world)}#wires{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}.wire{stroke:var(--line);stroke-width:2;fill:none}.wire.active-wire{stroke:var(--accent);stroke-width:2.5;stroke-dasharray:5 5;animation:flow 1.2s linear infinite}.wire.score-wire{stroke:var(--world);stroke-dasharray:3 6}@keyframes flow{to{stroke-dashoffset:-20}}.step-detail{display:grid;grid-template-columns:160px 1fr;gap:20px;background:#f0f1ea;padding:22px 24px;border-top:1px solid var(--line)}.step-detail strong{font-size:16px;font-weight:500}.step-detail p{font-size:14px;margin:0 0 8px}.source-line{font:11px/1.7 var(--mono);color:var(--muted);overflow-wrap:anywhere}.note{font-size:13px;color:var(--muted);margin-top:14px}.comparison{margin-top:28px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.tabs button{font-size:14px}.compare-content{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.compare-col{border-top:2px solid var(--line);padding-top:15px}.compare-col h3{font-size:14px;margin:0 0 8px;font-weight:500;color:var(--accent)}.compare-col p{font-size:14px;margin:0}.split{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}.sim-head{padding:18px 22px;border-bottom:1px solid var(--line)}.sim-head h3{font-size:16px;font-weight:500;margin:0}.sim-head p{font-size:12px;margin:4px 0 0;color:var(--muted)}.drawing{width:100%;display:block;height:auto}.drawing text{font-family:inherit;fill:var(--ink);font-size:13px}.sim-bottom{padding:18px 22px;border-top:1px solid var(--line)}.result{font-size:14px;margin-top:12px;min-height:50px}.result strong{color:var(--accent);font-weight:500}.explain h3{font-size:19px;font-weight:500;margin:0 0 12px}.explain p{font-size:14px;color:var(--muted)}.trace{display:grid;gap:0;list-style:none;padding:0;margin:24px 0}.trace li{position:relative;padding:0 0 20px 30px;border-left:1px solid var(--line);margin-left:6px;font-size:14px}.trace li:before{content:'';position:absolute;left:-5px;top:8px;width:9px;height:9px;background:var(--accent);border-radius:50%}.trace strong{display:block;font-weight:500}.trace small{color:var(--muted);font-size:12px}.code{padding:16px 18px;border-radius:9px;background:#e9ede7;font:12px/1.8 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}.pill-note{padding:15px 18px;border-left:3px solid var(--accent);background:var(--soft);font-size:13px}.assembly-caption{display:flex;justify-content:space-between;gap:20px;padding:14px 22px 0;font-size:12px;color:var(--muted)}.score-controls{padding:20px 24px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:24px}.score-controls label{font-size:14px}input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}.score-values{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;align-items:center}.metric{font:24px/1.3 var(--mono)}.metric small{display:block;font:11px/1.6 -apple-system,sans-serif;color:var(--muted);margin-bottom:5px}.metric.failure{color:var(--accent);font-size:18px}.edge{stroke:#d8ddd6;stroke-width:3;stroke-dasharray:5 5;transition:stroke .4s}.edge.on{stroke:var(--green);stroke-dasharray:none}.g-node{fill:var(--panel);stroke:#a9b9b2;stroke-width:1.5}.g-node.joined{fill:#e3efdf;stroke:var(--green)}.score-details{margin-top:20px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.score-details article{padding-top:15px;border-top:1px solid var(--line)}.score-details h3{font-size:15px;font-weight:500;margin:0 0 7px}.score-details p{font-size:13px;color:var(--muted);margin:0}.checklist{display:grid;grid-template-columns:1fr 1fr;gap:0 34px}.checklist details{border-bottom:1px solid var(--line);padding:15px 0}.checklist summary{cursor:pointer;list-style:none;font-size:16px;display:flex;gap:14px;align-items:center}.checklist summary::-webkit-details-marker{display:none}.checklist summary:after{content:'+';margin-left:auto;color:var(--muted)}.checklist details[open] summary:after{content:'−'}.checklist summary span{font:12px var(--mono);color:var(--accent)}.checklist p{font-size:14px;color:var(--muted);margin:12px 0 5px 32px}.reference summary{cursor:pointer;font-size:20px;font-weight:500;padding:22px 26px}.reference summary span{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:5px}.article{padding:0 32px 35px;border-top:1px solid var(--line);overflow-wrap:anywhere}.article h1{font-size:30px;margin-top:28px}.article h2{font-size:23px;margin:34px 0 16px}.article h3{font-size:18px;margin:26px 0 12px}.article p,.article li{font-size:14px}.article table{font-size:13px;border-collapse:collapse;min-width:620px;width:100%;margin:18px 0}.article th,.article td{padding:12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.table-scroll{max-width:100%;overflow:auto}.article th{background:#edf0e9;font-weight:500}.article code{font:12px var(--mono);background:#ecefe9;padding:2px 4px;border-radius:3px}.article pre{background:#ecefe9;padding:18px;overflow:auto}.article pre code{padding:0}.article a{overflow-wrap:anywhere}.article blockquote{border-left:3px solid var(--line);padding-left:20px;margin-left:0}.footer{display:flex;justify-content:space-between;gap:20px;padding:28px 0 40px;font-size:12px;color:var(--muted)}.footer a{color:inherit}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}noscript p{padding:20px;background:var(--soft)}
+.implementation-table{width:100%;border-collapse:collapse;font-size:13px}.implementation-table th,.implementation-table td{padding:13px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.implementation-table th{background:#edf0e9;font-weight:500}.implementation-table td:first-child{width:72px;font:12px var(--mono);color:var(--accent)}.sequence-stack{display:grid;gap:18px;margin-top:24px}.sequence-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}.sequence-card h3{font-size:16px;font-weight:500;margin:0;padding:16px 20px;border-bottom:1px solid var(--line)}.sequence-card p{font-size:13px;color:var(--muted);padding:12px 20px 0;margin:0}.sequence-code{margin:12px 20px 20px;padding:16px 18px;background:#e9ede7;border-radius:9px;font:12px/1.75 var(--mono);white-space:pre;overflow:auto;color:#29352f}.capability-gap{margin-top:20px;padding:18px 20px;border-left:4px solid var(--accent);background:var(--soft);font-size:14px}.capability-gap strong{display:block;margin-bottom:5px}
+@media(max-width:800px){.wrap{padding:0 24px}.hero{grid-template-columns:1fr;gap:20px;padding-top:45px}.hero-note{max-width:600px}.split{grid-template-columns:1fr}.section-head{display:block}.section-head .tag{display:inline-block;margin-top:12px}.score-controls{grid-template-columns:1fr}.top nav{gap:15px}.compare-content{gap:14px}.step-detail{grid-template-columns:1fr;gap:8px}.checklist{grid-template-columns:1fr}.score-details{grid-template-columns:1fr}.architecture{gap:20px;padding:20px 18px}.node{padding:10px;min-height:105px}.robot .nodes{grid-template-columns:1fr}}
+@media(max-width:520px){body{font-size:15px}.wrap{padding:0 17px}.top .wrap{gap:12px;min-height:60px;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}nav{gap:16px;flex-wrap:wrap}nav a{font-size:12px}.brand{font-size:12px}.hero{padding-top:34px}.hero-note{padding-left:18px}.architecture{grid-template-columns:1fr;gap:25px}.nodes,.robot .nodes{grid-template-columns:1fr 1fr}.node{min-height:112px}.diagram-footer{display:block}.diagram-footer span{display:block}.diagram-tools{padding:15px}.controls button{padding:8px 12px;font-size:13px}.controls .position{width:100%;margin:0}.compare-content{grid-template-columns:1fr}.section-head h2{font-size:25px}section{padding:40px 0}.step-detail{padding:18px}.score-values{gap:10px}.metric{font-size:20px}.metric.failure{font-size:16px}.score-controls{padding:18px}.article{padding:0 17px 22px}.footer{display:block}.footer span{display:block}.drawing text{font-size:14px}#assembly text{font-size:19px}#score-graph text{font-size:16px}.assembly-caption{padding:12px 15px 0;flex-wrap:wrap}.reference summary{padding:18px}.implementation-table{font-size:12px}.implementation-table th,.implementation-table td{padding:10px}.sequence-code{margin:10px 12px 14px;padding:13px;font-size:11px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation:none!important;transition:none!important}}
+@media print{.top,.controls,.tabs,.sim-bottom button{display:none}.wrap{max-width:none;padding:0}.hero{padding-top:20px}section{break-inside:avoid}.surface{border:1px solid #ccc}.reference .article{display:block!important}body{background:#fff}a{color:inherit}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="#">STEWARD / SYSTEM NOTES</a><nav aria-label="章节导航"><a href="#modules">模块与数据流</a><a href="#alignment">孔位对齐</a><a href="#scoring">完成判断</a><a href="#implementation">实现与时序</a><a href="#reference">完整文档</a><a href="#appendix">代码走读</a></nav></div></header>
+<main class="wrap">
+<div class="hero"><div><p class="eyebrow">AN INTERACTIVE FIELD GUIDE · 01</p><h1>一个新任务，<br>怎样进入<span>系统</span>？</h1><p class="lede">从拼图到玩具装配，看清场景、观测、规划、动作与评分分别负责什么，以及新增类别究竟要补哪一层。</p></div><aside class="hero-note"><strong>能描述目标，还需要能执行、能验证。</strong><p>玩具装配是具体实例；叠衣服用于扩展对照。下方动画解释代码职责与已发现的限制，不是机器人真实运行回放。</p></aside></div>
+<div class="meta"><span>来源：新增任务类别与模块分工</span><span>案例：toy-assembly</span><span>离线可用 · 无外部依赖</span></div>
+<noscript><p>当前浏览器未启用 JavaScript，动画不可用。页面下方仍保留完整文档。</p></noscript>
+<section id="modules"><div class="section-head"><div><span class="section-index">01 / SYSTEM MAP</span><h2>任务进入两个不同的判断路径</h2><p>机器人依据观测与先验规划动作；世界侧依据真实状态独立评分。目标配置不作为答案提供给机器人。</p></div><span class="tag">点击模块，或播放数据流</span></div>
+<div class="surface"><div class="diagram-tools controls"><button id="flow-play" class="primary" type="button">播放数据流</button><button id="flow-next" type="button">下一步 →</button><button id="flow-reset" type="button">回到起点</button><span id="flow-pos" class="position">01 / 07</span></div>
+<div class="architecture" id="architecture"><svg id="wires" aria-hidden="true"></svg><div class="lane"><div class="lane-head">WORLD / 世界侧</div><div class="nodes"><button class="node active" id="n-task" data-step="0" type="button"><code>AUTHORING</code><strong>任务、场景与资产</strong><small>目标 / 地点 / 物体 / 初态</small></button><button class="node" id="n-world" data-step="1" type="button"><code>WSIM + SENSORS</code><strong>世界运行与观测</strong><small>物理状态 → 理想检测 / RGB-D</small></button><button class="node scoring" id="n-score" type="button"><code>INDEPENDENT GOAL</code><strong>独立目标评分 ↗</strong><small>世界真值 → 约束 / 完成结果</small></button></div></div>
+<div class="lane robot"><div class="lane-head">EGO / 机器人侧</div><div class="nodes"><button class="node" id="n-es" data-step="2" type="button"><code>ER · PERCEPTION + ES</code><strong>感知与自我态</strong><small>观测 / 融合估计 / 标注先验</small></button><button class="node" id="n-eh" data-step="3" type="button"><code>EH + EGO TOOLS</code><strong>理解目标与编排</strong><small>能力经验 / 工具参数</small></button><button class="node" id="n-esim" data-step="4" type="button"><code>ER · ESIM</code><strong>预测动作</strong><small>对孔 / 可达性 / 碰撞检查</small></button><button class="node" id="n-skill" data-step="5" type="button"><code>ER · SKILLS</code><strong>执行与释放</strong><small>控制命令 / 执行回执</small></button><button class="node" id="n-review" data-step="6" type="button"><code>EH + ER</code><strong>再次观察与核对</strong><small>动作结果 → 继续 / 修正 / 汇报</small></button></div></div><div class="diagram-footer"><span><i class="swatch"></i>橙色：当前讲解步骤</span><span><i class="swatch world"></i>世界侧评分保持独立</span></div></div>
+<div class="step-detail" aria-live="polite" aria-atomic="true"><strong id="step-title">定义任务</strong><div><p id="step-text"></p><div id="step-source" class="source-line"></div></div></div></div>
+<p class="note">ES 是机器人维护的状态估计，包含标注来源的先验；理想检测中的 observed 不等于从真实图像识别出了孔位。</p>
+<div class="comparison"><div class="tabs" role="group" aria-label="任务类别对照"><button aria-pressed="false" data-case="puzzle" type="button">拼图</button><button aria-pressed="true" data-case="toy" type="button">玩具装配</button><button aria-pressed="false" data-case="cloth" type="button">叠衣服 · 扩展方向</button></div><div class="compare-content" id="compare-content" aria-live="polite"></div></div>
+</section>
+<section id="alignment"><div class="section-head"><div><span class="section-index">02 / PLACEMENT</span><h2>同一次放置，预测与执行要用同一判据</h2><p>机翼比机身宽。对孔后允许机翼伸出机身，不能继续要求整个机翼投影都被机身承接。</p></div><span class="tag">动画为顶视几何示意</span></div>
+<div class="split"><div class="surface"><div class="sim-head"><h3>机翼 → 机身：孔位对齐</h3><p>位置与尺寸用于解释关系，非仿真画面；未展示抓取、碰撞和垂直运动。</p></div>
+<svg class="drawing" id="assembly" viewBox="0 0 520 350" role="img" aria-labelledby="align-title align-desc"><title id="align-title">机翼与机身孔位对齐示意</title><desc id="align-desc">机身上有两个目标孔，机翼平移旋转后与其重合。普通支撑判据拒绝宽机翼，mate 判据允许其伸出机身。</desc><defs><pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M 26 0 L 0 0 0 26" fill="none" stroke="#dce1d8" stroke-width=".7"/></pattern></defs><rect x="18" y="18" width="484" height="313" rx="10" fill="url(#grid)"/><text x="40" y="48">顶视图 / 孔位在各自零件坐标系中</text><rect x="135" y="154" width="235" height="58" rx="22" fill="#e8d9b9" stroke="#a99469" stroke-width="1.5"/><text x="146" y="199">机身</text><circle cx="274" cy="166" r="5" fill="#fffefb" stroke="#326b72" stroke-width="2"/><circle cx="274" cy="200" r="5" fill="#fffefb" stroke="#326b72" stroke-width="2"/>
+<g id="wing" transform="translate(140 -55) rotate(22 274 183)"><rect x="244" y="76" width="60" height="214" rx="7" fill="#b64b2c" fill-opacity=".82" stroke="#953d24" stroke-width="1.5"/><circle cx="274" cy="166" r="5" fill="#fffefb"/><circle cx="274" cy="200" r="5" fill="#fffefb"/></g><path d="M 274 148 V 218 M 256 183 H 292" fill="none" stroke="#326b72" stroke-width="1" stroke-dasharray="3 3"/><text x="40" y="311" id="align-state">初态：孔位尚未重合</text></svg>
+<div class="sim-bottom"><div class="controls"><button id="align-play" class="primary" type="button">演示对孔</button><button id="align-reset" type="button">重置</button></div><div class="tabs" role="group" aria-label="释放判据" style="margin-top:15px;margin-bottom:0"><button id="mode-mate" aria-pressed="true" type="button">mate 配合放置</button><button id="mode-normal" aria-pressed="false" type="button">普通支撑面判据</button></div><div class="result" id="align-result" aria-live="polite">先演示对孔，再比较两个释放判据。</div></div></div>
+<div class="explain"><h3>参数一路传到底层</h3><p>EH 选择目标零件；工具声明和转发参数；ESim 生成计划；执行器消费计划中的释放要求。</p><ol class="trace"><li><strong>孔位进入 ES</strong><small>screwHoles：id + 零件坐标系 p + source</small></li><li><strong>EH 发起 place 预测</strong><small>on：承接物；alignTo：另一配合零件；hole：孔或孔族</small></li><li><strong>ESim 生成放置计划</strong><small>计算平面 offset 与 yaw，检查可达性；对孔时 clearance = 0</small></li><li><strong>执行器核对释放条件</strong><small>带孔且非家具支撑面的配合物 → mate: true</small></li></ol><div class="code">测试场景：手中已拿着机翼
+skill: "place"
+params: { "on": "e:fuse" }
+
+计划包含：alignTo: "e:fuse", mate: true</div><p class="note">e:fuse 是测试 ES 引用，实际使用当前 ego_state 返回的 ID。对孔计划通过不代表实际放置成功。</p><div class="pill-note">对孔放置 ≠ 拧紧固定。场景有螺丝与螺丝刀，不代表已有旋拧、螺纹或紧固连接机制。</div></div></div>
+</section>
+<section id="scoring"><div class="section-head"><div><span class="section-index">03 / COMPLETION</span><h2>六条约束都满足，为什么仍未完成？</h2><p>现有评分以“最大连通组包含全部实体”为完成条件。飞机三件、汽车五件，本来就是两个独立成品。</p></div><span class="tag">拖动以满足更多约束</span></div>
+<div class="surface"><div class="assembly-caption"><span>飞机：3 个结构件 / 2 条约束</span><span>汽车：5 个结构件 / 4 条约束</span></div>
+<svg class="drawing" id="score-graph" viewBox="0 0 900 280" role="img" aria-labelledby="graph-title graph-desc"><title id="graph-title">飞机和汽车两组相对位姿约束</title><desc id="graph-desc">八个结构件分属三件的飞机组与五件的汽车组。全部六条边满足时，最大连通组为五，仍不等于八。</desc><rect x="20" y="26" width="340" height="230" rx="18" fill="#f0f2ea"/><rect x="390" y="26" width="490" height="230" rx="18" fill="#edf1ed"/><text x="42" y="55">飞机 / 互相约束的一组</text><text x="412" y="55">汽车 / 独立的另一组</text><g id="score-edges"><line class="edge" x1="190" y1="133" x2="95" y2="204"/><line class="edge" x1="190" y1="133" x2="285" y2="204"/><line class="edge" x1="635" y1="141" x2="485" y2="99"/><line class="edge" x1="635" y1="141" x2="785" y2="99"/><line class="edge" x1="635" y1="141" x2="485" y2="211"/><line class="edge" x1="635" y1="141" x2="785" y2="211"/></g><g id="score-nodes"></g></svg>
+<div class="score-controls"><div><label for="score-range">已满足约束 <output id="constraint-count">6 / 6</output></label><input id="score-range" type="range" min="0" max="6" step="1" value="6"><div class="controls"><button id="score-play" type="button">逐条演示</button></div></div><div class="score-values" aria-live="polite" aria-atomic="true"><div class="metric"><small>最大连通组</small><span id="largest">5</span></div><div class="metric"><small>结构件总数</small>8</div><div class="metric failure"><small>当前 complete</small><span id="complete">false</span></div></div></div></div>
+<p class="note" id="score-explanation">全部六条约束成立，但最大连通组只有 5 件，仍小于 8 件。当前 complete 始终为 false。</p>
+<div class="score-details"><article><h3>结果约束检查到了什么</h3><p>相对 x/y、yaw 与正面朝上。位置容差 4 cm，yaw 容差 20°；不检查相对高度与孔轴。</p></article><article><h3>任务要求还缺什么</h3><p>螺丝、紧固状态、逐件装配顺序和指定桌面位置尚未纳入评分。最终位姿不能证明过程要求。</p></article><article><h3>多成品需要怎样评估</h3><p>需要独立目标组或组合完成条件。这里仅解释缺口，不改变现有评分，也不添加连接两个成品的虚假约束。</p></article></div>
+</section>
+<section id="checklist"><div class="section-head"><div><span class="section-index">04 / NEW TASK REVIEW</span><h2>新增类别，逐层确认六件事</h2><p>已有能力直接复用；只有不足的模块才扩展。点击展开每一项的具体检查内容。</p></div></div><div class="checklist"><details><summary><span>01</span>定义可观察目标</summary><p>说明对象、地点、最终状态与必要过程约束。机器人得到可观察的参照，世界侧单独保存验收规则。</p></details><details><summary><span>02</span>世界能表达任务</summary><p>资产、接触和关节机制是否足够？拧紧需要连接状态，折叠需要布料状态，不能仅用最终摆放位置替代。</p></details><details><summary><span>03</span>机器人能获得必要信息</summary><p>明确每个 phase 的观测来源、单位和坐标系；区分检测、融合与先验。理想检测不能证明 RGB-D 模式已具备相同能力。</p></details><details><summary><span>04</span>贯通工具、预测与执行</summary><p>工具参数需要声明、转发并被 ER 使用；执行器正确消费预测计划。失败应提供可用反馈，预测与执行采用一致的物理判据。</p></details><details><summary><span>05</span>评分覆盖且能够满足</summary><p>分别检查结果、位置、连接与过程。构造应通过和应拒绝的状态，确认多个目标组可以共同完成。</p></details><details><summary><span>06</span>验证完整任务</summary><p>检查场景注册与启动入口，补局部测试，运行对应本体与感知模式的端到端任务，保留执行回执、最终观测与独立评分。</p></details></div></section>
+<section id="implementation"><div class="section-head"><div><span class="section-index">05 / IMPLEMENTATION &amp; RUNTIME</span><h2>新增场景分十步接入，运行时走三个时序</h2><p>以下分别用 toy-assembly 和 steward_bot 完成 phase0-kitchen 展开同一套十步。前者新增孔位与对孔放置，后者主要复用平台已有能力。</p></div><a class="tag" href="steward-new-task-modules.md#新增场景的实现步骤">查看完整代码映射与 Mermaid 图 ↗</a></div>
+<h3>对照一：toy-assembly</h3>
+<div class="surface table-scroll"><table class="implementation-table"><thead><tr><th>步骤</th><th>工作内容</th><th>实现细节（结合代码）</th><th>主要代码</th><th>完成证据</th></tr></thead><tbody>
+<tr><td>01</td><td>定义给机器人的任务文字和世界侧验收目标，明确对象、顺序、地点与限制。</td><td><strong>实现手段：</strong>人工编写任务文字，并用 Python 字典声明验收规则；规则按结构件之间的相对位置和朝向计算结果。<br><strong>代码过程：</strong><code>TOY_ASSEMBLY_TASK</code> 保存给机器人的自然语言任务，<code>save_scenario()</code> 写入 <code>task</code>；<code>toy_assembly_goal()</code> 另外生成 8 个结构件、6 条相对位姿约束，保存在世界侧 <code>goal</code>，不把目标真值交给机器人。<br><strong>模块：</strong>Authoring（任务定义与保存）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>TOY_ASSEMBLY_TASK</code>、<code>toy_assembly_goal()</code>、<code>save_scenario()</code></td><td><code>TOY_ASSEMBLY_TASK</code><br><code>toy_assembly_goal()</code></td><td>scenario 同时保存 task、goal、phase 与 robots；目标真值不进入机器人 prompt。</td></tr>
+<tr><td>02</td><td>用程序化几何建立机身、机翼、起落架、车身、车轮、螺丝和螺丝刀。</td><td><strong>实现手段：</strong>直接用 Python 代码生成资产：用 box、cylinder 等基础几何拼出零件，代码同时指定尺寸、颜色、质量和摩擦。当前这些零件不经过模型生成服务或外部 3D 模型下载；房间、桌子和机器人也调用已有程序化生成器。<br><strong>代码过程：</strong><code>TOY_ASSEMBLY_ASSETS</code> 将发布名映射为 <code>(generator, params)</code>；<code>create_asset()</code> 经 <code>GENERATORS[generator](**params)</code> 调用 <code>airplane_fuselage()</code>、<code>airplane_wing()</code>、<code>airplane_landing_gear()</code>、<code>car_body()</code>、<code>car_wheel()</code>、<code>toy_screw()</code> 和 <code>electric_screwdriver()</code>。函数用 box/cylinder、质量、摩擦和 link 拼成 <code>w:template</code> Entity；房间、桌子与机器人复用已有 generator，资产在本地程序生成。<br><strong>模块：</strong>Assets（程序化建模）与 Scene（实体数据）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>TOY_ASSEMBLY_ASSETS</code>、<code>create_asset()</code>；<a href="../../steward/src/steward/assets/generators.py">assets/generators.py</a>：<code>GENERATORS</code>、各零件 generator、<code>_entity()</code>；<a href="../../steward/src/steward/scene/schema.py">scene/schema.py</a>：<code>Entity</code>、<code>Link</code>、<code>primitive()</code></td><td><code>assets/generators.py</code><br><code>GENERATORS</code></td><td>每个 generator 返回通过模板校验的 Entity。</td></tr>
+<tr><td>03</td><td>把孔位写成结构化 affordance，同时用深色圆柱提供可见标记。</td><td><strong>实现手段：</strong>在代码生成的零件上同时添加深色圆柱几何标记和孔位坐标数据；孔的可见外观与供程序读取的语义数据分别保存。<br><strong>代码过程：</strong><code>_hole(p)</code> 给零件几何添加深色圆柱标记；<code>_hole_affordance(id, p)</code> 给 link 写入 <code>{screw-hole: {id, p}}</code>，<code>p</code> 以米表示零件局部坐标。几何标记负责外观，结构化 affordance 供 phase0 检测读取；它们不建立螺纹或刚性连接。<br><strong>模块：</strong>Assets（零件几何与 affordance）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/assets/generators.py">assets/generators.py</a>：<code>_hole()</code>、<code>_hole_affordance()</code></td><td><code>_hole()</code><br><code>_hole_affordance()</code></td><td>零件带孔 ID 和零件坐标系位置；孔标记本身不表示紧固。</td></tr>
+<tr><td>04</td><td>用 Pillow 绘制说明书和成品图，编码成 PNG 纹理并贴到薄板资产。</td><td><strong>实现手段：</strong>用 Pillow 的文字、矩形、圆等绘图操作直接生成说明书和成品示意图，再把 PNG 纹理贴到代码生成的薄板上。<br><strong>代码过程：</strong><code>airplane_manual_texture()</code> / <code>car_manual_texture()</code> 调用 <code>_text_sheet()</code>，成品图函数直接用 Pillow 绘图；四张 720×720 图片经 <code>_png_b64_image()</code> 编码为 base64 PNG，再由 <code>_publish_sheet()</code> 调用 <code>printed_board(texture=...)</code>，生成 24 cm 见方的薄板 Entity 并发布。<br><strong>模块：</strong>Authoring（绘图）与 Assets（纹理薄板）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>_text_sheet()</code>、四个 <code>*_texture()</code>、<code>_png_b64_image()</code>、<code>_publish_sheet()</code>；<a href="../../steward/src/steward/assets/generators.py">assets/generators.py</a>：<code>printed_board()</code></td><td><code>_text_sheet()</code><br><code>*_texture()</code><br><code>_publish_sheet()</code></td><td>四个 manual / picture 实体在构建时生成，不依赖外部图片文件。</td></tr>
+<tr><td>05</td><td>编排两张桌子、零件、说明材料和机器人初始位姿。</td><td><strong>实现手段：</strong>用 Python 字典列出每个实体、资产引用和摆放参数；布局器复制模板并计算世界位姿，形成一份完整 SceneState。<br><strong>代码过程：</strong><code>toy_assembly_spec()</code> 列出房间、两张桌子、零件、四张图板和机器人，共 25 个实例；桌子用 <code>at</code> 指定世界位置，零件用 <code>on</code> 指定支撑物、<code>offset</code> 指定支撑物局部偏移。<code>compose_scene()</code> 读取资产版本，<code>_placement_pose()</code> 求支撑物 OBB 顶面并转换位置，<code>instantiate()</code> 将模板复制成独立 <code>w:</code> 实例。<br><strong>模块：</strong>Authoring（布局解析）与 AssetLibrary（实例化）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>toy_assembly_spec()</code>、<code>compose_scene()</code>、<code>_placement_pose()</code>；<a href="../../steward/src/steward/assets/library.py">assets/library.py</a>：<code>AssetLibrary.get()</code>、<code>instantiate()</code></td><td><code>toy_assembly_spec()</code><br><code>_placement_pose()</code></td><td>placement 引用已发布资产，实体 ID 唯一，支撑物先放置。</td></tr>
+<tr><td>06</td><td>发布资产版本、组合场景、检查穿插与沉降，再保存 scene 和 scenario。</td><td><strong>实现手段：</strong>用 MuJoCo 实际编译并短时仿真验证模板和布局；用 SHA-256 标识模板内容，以 JSON 文件保存版本、世界实例及任务配置。<br><strong>代码过程：</strong><code>build_toy_assembly()</code> 先发布 10 类基础资产，再发布 4 类图板；<code>validate_template()</code> 做单体 MuJoCo 校验，<code>publish_asset()</code> 按模板 JSON 的 SHA-256 保存版本及预览。<code>compose_scene()</code> 再检查完整布局的穿插与沉降，通过后写 scene；<code>save_scenario()</code> 保存 task、goal、phase 和 robots。<br><strong>模块：</strong>Authoring、Assets（校验与版本库）、Scene（仿真编译）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>build_toy_assembly()</code>、<code>publish_asset()</code>、<code>check_scene()</code>；<a href="../../steward/src/steward/assets/validator.py">assets/validator.py</a>：<code>validate_template()</code>；<a href="../../steward/src/steward/assets/library.py">assets/library.py</a>：<code>template_hash()</code>、<code>AssetLibrary.publish()</code>；<a href="../../steward/src/steward/scene/mjcf.py">scene/mjcf.py</a>：<code>build_mjcf()</code></td><td><code>build_toy_assembly()</code><br><code>compose_scene()</code><br><code>check_scene()</code></td><td>生成 <code>scenes/toy-assembly.json</code> 与 <code>scenarios/toy-assembly.json</code>；失败时停止保存。</td></tr>
+<tr><td>07</td><td>注册内置场景、CLI 构建命令和桌面选择入口。</td><td><strong>实现手段：</strong>通过注册表把场景名绑定到构建函数；CLI 和桌面选择器传递场景名，首次加载缺少文件时自动执行 Python builder。<br><strong>代码过程：</strong><code>BUILTIN_SCENARIOS</code> 保存 builder、spec 和目录任务；CLI 的 <code>cmd_build_toy_assembly()</code> 支持显式构建。运行时 <code>StewardHost.scenario_for()</code> 先调用 <code>ensure_scenario()</code>，缺少内置 scenario 时执行 builder，再加载 sceneState；桌面脚本把用户选项转换为场景名。<br><strong>模块：</strong>CLI、Authoring（内置注册）、World Host、桌面启动器。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/cli.py">cli.py</a>：<code>cmd_build_toy_assembly()</code>、<code>cmd_up()</code>；<a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>BUILTIN_SCENARIOS</code>、<code>ensure_scenario()</code>；<a href="../../steward/src/steward/world/server.py">world/server.py</a>：<code>StewardHost.scenario_for()</code>；<a href="../../steward/scripts/launch-desktop.sh">launch-desktop.sh</a>、<a href="../../steward/scripts/launch-desktop.ps1">launch-desktop.ps1</a></td><td><code>BUILTIN_SCENARIOS</code><br><code>cli.py</code><br><code>launch-desktop.*</code></td><td><code>steward up --scenario toy-assembly</code> 可在首次使用时按需构建并加载。</td></tr>
+<tr><td>08</td><td>让传感器输出孔位，让 Estimator 融合孔位并标记 observed / prior。</td><td><strong>实现手段：</strong>phase0 从世界模型读取类别、包围盒和孔位，再添加观测噪声；机器人用 Estimator 融合检测。没有孔位观测时按类别查已知孔位表，并明确标为先验。<br><strong>代码过程：</strong><code>WorldSim._screw_holes()</code> 从检测到的零件 affordance 提取孔位，写进 detection.screwHoles；<code>Estimator._remember_screw_holes()</code> 保存到 track。<code>_track_entity()</code> 有检测值时标 <code>observed</code>，否则查询 <code>priors.SCREW_HOLES</code> 标 <code>prior</code>；Runtime 将孔位公开给 <code>ego_state</code> / <code>ego_observe</code>。RGB-D 路径套用类别先验不代表看到了孔。<br><strong>模块：</strong>World Sensors → Ego Estimator → Ego Runtime。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/world/sim.py">world/sim.py</a>：<code>_detections()</code>、<code>_screw_holes()</code>；<a href="../../steward/src/steward/ego/estimator.py">ego/estimator.py</a>：<code>_remember_screw_holes()</code>、<code>_track_entity()</code>；<a href="../../steward/src/steward/ego/priors.py">ego/priors.py</a>：<code>SCREW_HOLES</code>、<code>screw_holes()</code>；<a href="../../steward/src/steward/ego/runtime.py">ego/runtime.py</a>：<code>observe()</code>、<code>_screw_holes_view()</code></td><td><code>world/sim.py</code><br><code>ego/estimator.py</code><br><code>ego/priors.py</code></td><td><code>ego_observe</code> 和 <code>ego_state</code> 返回带来源的 screwHoles。</td></tr>
+<tr><td>09</td><td>声明并转发 alignTo、hole、alignHoles，让 ESim 计算平移和 yaw，让技能消费收据。</td><td><strong>实现手段：</strong>先用几何变换计算两组孔应如何平移和转动，再做可达性、风险等检查生成计划；技能执行器按计划发送运动命令，释放时采用配合放置判据。<br><strong>代码过程：</strong><code>dsh-tool-ego</code> 声明并转发 <code>alignTo</code>、<code>hole</code>、<code>alignHoles</code>；<code>ESim._place_hole_align()</code> / <code>_mate_offset_yaw()</code> 用两零件局部孔位求平面 offset 和 yaw，生成 receipt.plan。<code>EgoRuntime.run()</code> 检查收据可行性、期限与风险后启动技能；<code>SkillExecutor</code> 按计划运动，配合放置用 <code>mate</code> 释放判据。<br><strong>模块：</strong>DSH Ego 工具 → Ego Runtime → ESim → Skills。<br><strong>文件 / 函数：</strong><a href="../../steward/dsh/packages/dsh-tool-ego/src/index.ts">dsh-tool-ego/src/index.ts</a>：<code>ego_predict</code> 工具参数；<a href="../../steward/src/steward/ego/runtime.py">ego/runtime.py</a>：<code>predict()</code>、<code>run()</code>；<a href="../../steward/src/steward/ego/esim.py">ego/esim.py</a>：<code>_place_hole_align()</code>、<code>_mate_offset_yaw()</code>；<a href="../../steward/src/steward/ego/skills.py">ego/skills.py</a>：<code>_place()</code>、<code>_over_support()</code></td><td><code>dsh-tool-ego</code><br><code>ego/esim.py</code><br><code>ego/skills.py</code></td><td>可行计划包含对孔目标；不可行计划返回风险和问题，不能直接执行旧收据。</td></tr>
+<tr><td>10</td><td>分别验证资产、感知、预测、执行与评分，再跑完整任务。</td><td><strong>实现手段：</strong>用自动化测试构造场景、检测和放置输入并断言输出；用世界真实位姿计算评分。现有用例验证局部能力，完整紧固任务仍缺少实现与验收。<br><strong>代码过程：</strong><code>test_toy_assembly.py</code> 验证布局、纹理和稳定性；<code>test_screw_hole_perception.py</code> 验证检测到 ES 的孔位及来源；<code>test_place_align_holes.py</code> 验证孔位对齐计划和释放条件。世界评分复用 <code>world/goals.py</code> 的相对位姿评估；这些局部证据不覆盖完整插螺丝、旋拧和固定顺序。<br><strong>模块：</strong>Tests（局部回归）与 World Goals（独立评分）。<br><strong>文件 / 函数：</strong><a href="../../steward/tests/test_toy_assembly.py">test_toy_assembly.py</a>、<a href="../../steward/tests/test_screw_hole_perception.py">test_screw_hole_perception.py</a>、<a href="../../steward/tests/test_place_align_holes.py">test_place_align_holes.py</a>；<a href="../../steward/src/steward/world/goals.py">world/goals.py</a>：相对位姿评分</td><td><code>test_toy_assembly.py</code><br><code>test_screw_hole_perception.py</code><br><code>test_place_align_holes.py</code></td><td>局部测试只证明对应路径；完整证据需要执行回执、最终观测和独立评分一致。</td></tr>
+</tbody></table></div>
+<h3 style="margin-top:32px">对照二：steward_bot 完成 phase0-kitchen</h3>
+<p>任务是“把杯子放到桌上”。十步都要确认，但资产语义、感知和 pick/place 可以直接复用。</p>
+<div class="surface table-scroll"><table class="implementation-table"><thead><tr><th>步骤</th><th>phase0-kitchen 的工作</th><th>实现细节（结合代码）</th><th>新增 / 复用与代码</th><th>完成证据</th></tr></thead><tbody>
+<tr><td>01</td><td>定义任务文字；以杯子受餐桌支撑作为端到端成功条件。</td><td><strong>实现手段：</strong>人工写一句任务文字；端到端测试通过 MuJoCo 接触推导出的支撑关系判断杯子是否已放到餐桌。<br><strong>代码过程：</strong><code>KITCHEN_TASK</code> 为目录保存“把杯子放到桌上。”；<code>build_default_kitchen()</code> 用同一句文字写入 scenario.task。该 scenario 不配置 goal；<code>test_cup_to_table_end_to_end()</code> 在执行后读取世界 <code>supported-by</code> 关系，独立检查杯子是否受餐桌支撑。<br><strong>模块：</strong>Authoring（任务定义）与 E2E（任务验收）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>KITCHEN_TASK</code>、<code>build_default_kitchen()</code>、<code>save_scenario()</code>；<a href="../../steward/tests/test_e2e.py">test_e2e.py</a>：<code>test_cup_to_table_end_to_end()</code></td><td>新增场景任务；<code>KITCHEN_TASK</code>、<code>BUILTIN_SCENARIOS</code>、<code>test_e2e.py</code></td><td>task 为“把杯子放到桌上。”；世界侧读到 <code>supported-by(cup, table)</code>。scenario 当前没有单独的 goal 字段。</td></tr>
+<tr><td>02</td><td>准备房间、家具、餐具和机器人资产。</td><td><strong>实现手段：</strong>直接用 Python 代码生成八种场景资产：家具由 box 拼装，杯、碗、盘用 cylinder 表达，机器人由 link、joint 和相机配置组成。构建时调用已有 generator，得到 Entity 模板，随后发布到本地资产库。<br><strong>代码过程：</strong><code>KITCHEN_ASSETS</code> 映射资产名到 generator 和参数；例如 <code>cup: (cup, {})</code> 最终调用 <code>GENERATORS["cup"](**{})</code>。<code>building()</code>、家具和餐具函数用基础几何生成 Entity，<code>steward_bot()</code> 生成底盘、升降、伸臂、腕部、理想夹爪与双 RGB-D 相机；八种直接资产均在本地生成，复用既有代码。<br><strong>模块：</strong>Assets（复用的程序化建模）与 Authoring（资产清单）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>KITCHEN_ASSETS</code>、<code>create_asset()</code>；<a href="../../steward/src/steward/assets/generators.py">assets/generators.py</a>：<code>GENERATORS</code>、<code>building()</code>、<code>counter()</code>、<code>cabinet_with_drawer()</code>、<code>dining_table()</code>、<code>cup()</code>、<code>bowl()</code>、<code>plate()</code>、<code>steward_bot()</code></td><td>复用 <code>building</code>、<code>counter</code>、<code>cabinet_with_drawer</code>、<code>dining_table</code>、<code>cup</code>、<code>bowl</code>、<code>plate</code>、<code>steward_bot</code></td><td><code>KITCHEN_ASSETS</code> 中场景引用的资产均能生成、校验和发布。</td></tr>
+<tr><td>03</td><td>让杯子可抓，让餐桌可承接放置。</td><td><strong>实现手段：</strong>在资产生成代码中写入可抓取、容器、支撑面等标签；机器人按检测类别从自己的先验表获得对应操作属性。<br><strong>代码过程：</strong>世界资产的 <code>cup()</code> 在 link 上写 <code>graspable/container</code>，<code>dining_table()</code> 写 <code>support-surface</code>。机器人侧独立复用 <code>priors.CATEGORY_PRIORS</code>：Estimator 按检测类别为 ES 添加抓取和支撑语义；ESim 据此规划 pick/place，不需要增加厨房专用 affordance。<br><strong>模块：</strong>Assets（世界语义）与 Ego Priors（机器人知识）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/assets/generators.py">assets/generators.py</a>：<code>cup()</code>、<code>dining_table()</code>；<a href="../../steward/src/steward/ego/priors.py">ego/priors.py</a>：<code>CATEGORY_PRIORS</code>；<a href="../../steward/src/steward/ego/estimator.py">ego/estimator.py</a>：<code>_track_entity()</code></td><td>复用 <code>graspable</code> 与 <code>support-surface</code> affordance</td><td>通用 pick 能选杯子，通用 place 能以餐桌为 <code>on</code> 目标；无需任务专用语义。</td></tr>
+<tr><td>04</td><td>判断是否需要说明书、参考图或纹理。</td><td><strong>实现手段：</strong>通过自然语言任务与物体类别指认目标；不生成专用说明图片，任务客户端从机器人状态估计中选择杯子和餐桌。<br><strong>代码过程：</strong>不生成任务专用图板。确定性验收客户端 <code>cup_to_table()</code> 在 explore 后读 <code>/ego/summary</code>，由 <code>_find()</code> 按类别概率与 existence 找到 cup/table；正式运行则由 Ego Harness 结合任务与 Ego 工具编排动作，两者都使用感知得到的对象引用。<br><strong>模块：</strong>Mission（确定性客户端）与 HarnessChat（模型任务调度）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/mission.py">mission.py</a>：<code>cup_to_table()</code>、<code>_find()</code>；<a href="../../steward/src/steward/world/server.py">world/server.py</a>：<code>dispatch_scenario_task()</code>；<a href="../../steward/src/steward/world/chat.py">world/chat.py</a>：<code>HarnessChat.assign()</code></td><td>不需要；复用 Ego Summary 的类别识别与 <code>mission._find()</code></td><td>构建结果不含任务专用图片；脚本从类别分布找到 cup 和 table。</td></tr>
+<tr><td>05</td><td>放置 8 个实体：杯子在操作台，盘子在餐桌一侧，机器人从厨房南侧出发。</td><td><strong>实现手段：</strong>用 kitchen_spec() 返回的 Python 字典直接编排布局；用 at 放家具，用 on/offset 把杯子等放到支撑物上，布局器计算高度和坐标变换。<br><strong>代码过程：</strong><code>kitchen_spec()</code> 定义 8 个实体：counter 上的杯与碗、table 一侧的盘、柜子、房间和机器人。杯子的 <code>{asset:"cup", on:"w:counter-1", offset:[-0.5,0]}</code> 由 <code>_placement_pose()</code> 转成世界位姿；<code>instantiate()</code> 将 <code>w:template</code> 复制为 <code>w:cup-1</code> 并记录资产哈希，复用通用布局机制。<br><strong>模块：</strong>Authoring（复用布局器）与 AssetLibrary（实例化）。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>kitchen_spec()</code>、<code>compose_scene()</code>、<code>_placement_pose()</code>；<a href="../../steward/src/steward/assets/library.py">assets/library.py</a>：<code>instantiate()</code></td><td>新增 <code>kitchen_spec()</code>；复用 <code>at</code>、<code>on</code>、<code>offset</code></td><td>杯子初始由 <code>w:counter-1</code> 支撑，目标餐桌留有可放置区域。</td></tr>
+<tr><td>06</td><td>发布共享厨房资产，组合场景并保存 scenario。</td><td><strong>实现手段：</strong>调用共享 Python builder 批量生成模板，做 MuJoCo 单体和整场检查，再将资产、scene 和 scenario 保存为本地 JSON 文件及预览图。<br><strong>代码过程：</strong><code>build_default_kitchen()</code> 遍历共享 <code>KITCHEN_ASSETS</code>，调用 <code>create_asset()</code> 校验、<code>publish_asset()</code> 以 SHA-256 发布模板，再组合 kitchen 并保存 scenario；同一 builder 还构建 shuttle、chores 和 puzzles。<code>check_scene()</code> 检查整场穿插及沉降，发布资产数量可多于本场景的 8 个实例。<br><strong>模块：</strong>Authoring → Validator → AssetLibrary → Scene MJCF。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>build_default_kitchen()</code>、<code>create_asset()</code>、<code>publish_asset()</code>、<code>check_scene()</code>；<a href="../../steward/src/steward/assets/validator.py">assets/validator.py</a>：<code>validate_template()</code>；<a href="../../steward/src/steward/assets/library.py">assets/library.py</a>：<code>AssetLibrary.publish()</code>；<a href="../../steward/src/steward/scene/mjcf.py">scene/mjcf.py</a>：<code>build_mjcf()</code></td><td>新增 <code>build_default_kitchen()</code>；与 shuttle、chores、puzzles 共用 <code>KITCHEN_ASSETS</code></td><td><code>steward build-kitchen</code> 生成 scene 和 scenario；资产校验失败时停止。</td></tr>
+<tr><td>07</td><td>接入按需构建、CLI 和桌面场景选择。</td><td><strong>实现手段：</strong>把场景名注册到 Python 构建函数；启动时读取或按需生成 scene，创建世界服务和机器人 Runtime 进程。<br><strong>代码过程：</strong><code>BUILTIN_SCENARIOS["phase0-kitchen"]</code> 指向 <code>build_default_kitchen/kitchen_spec/KITCHEN_TASK</code>；<code>cmd_build_kitchen()</code> 支持显式构建，<code>scenario_for() → ensure_scenario()</code> 支持首次按需构建。<code>cmd_up()</code> 复用 Host 与 <code>EgoSupervisor.reconcile()</code> 启动机器人；桌面脚本只负责选择场景名。<br><strong>模块：</strong>CLI、Authoring、World Host 与 EgoSupervisor。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/cli.py">cli.py</a>：<code>cmd_build_kitchen()</code>、<code>cmd_up()</code>、<code>EgoSupervisor.reconcile()</code>；<a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a>：<code>BUILTIN_SCENARIOS</code>、<code>ensure_scenario()</code>；<a href="../../steward/src/steward/world/server.py">world/server.py</a>：<code>scenario_for()</code>、<code>load_episode()</code>；<a href="../../steward/scripts/launch-desktop.sh">launch-desktop.sh</a>、<a href="../../steward/scripts/launch-desktop.ps1">launch-desktop.ps1</a></td><td>注册 <code>BUILTIN_SCENARIOS</code>、<code>build-kitchen</code> 和 <code>launch-desktop.*</code> 选项</td><td><code>steward up --scenario phase0-kitchen</code> 可启动；桌面显示“杯子放到桌上”。</td></tr>
+<tr><td>08</td><td>建立杯子与餐桌的 Ego-State，并保持世界真值隔离。</td><td><strong>实现手段：</strong>使用 phase0 理想检测：从仿真世界计算可见物体类别和带噪声包围盒，通过机器人端口发送给 Estimator，融合成机器人的 e: 对象与支撑关系估计。<br><strong>代码过程：</strong><code>WorldSim.sensors()</code> / <code>_detections()</code> 输出类别、带噪声位姿和尺寸，不给机器人世界 <code>w:</code> ID；<code>EgoRuntime._poll_once()</code> 识别 detections 模式后调用 <code>Estimator.update()</code>，融合成机器人自己的 <code>e:</code> tracks。<code>summary()</code> 汇总类别、位置、不确定度和 <code>on</code> 关系，整条链直接复用。<br><strong>模块：</strong>World Sensors → RobotLink → Ego Estimator → Summary。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/world/sim.py">world/sim.py</a>：<code>sensors()</code>、<code>_detections()</code>；<a href="../../steward/src/steward/ego/runtime.py">ego/runtime.py</a>：<code>RobotLink.sensors()</code>、<code>_poll_once()</code>、<code>summary()</code>；<a href="../../steward/src/steward/ego/estimator.py">ego/estimator.py</a>：<code>update()</code></td><td>复用 Phase 0 理想检测、Estimator、Ego Runtime 与 Summary</td><td>explore 后能找到 <code>e:</code> track；机器人传感器响应不含 <code>w:</code> ID。</td></tr>
+<tr><td>09</td><td>explore，predict/run pick，再 predict/run place，最后复查。</td><td><strong>实现手段：</strong>按探索、预测抓取、执行、预测放置、执行、复查的顺序调用 Ego API；通用规划器计算路径和操作位姿，执行器发送底盘和关节目标。夹爪采用仿真中的理想附着/释放机制。<br><strong>代码过程：</strong><code>cup_to_table() → _move()</code> 先 <code>_safe_receipt("pick", {target:e_id})</code>，执行完再预测 <code>place({on:table_e_id})</code>；<code>_run()</code> 调 <code>/skill/run</code> 并经 <code>wait_job()</code> 等待。底层复用 <code>EgoRuntime.predict → ESim._predict_pick/_predict_place</code> 和 <code>SkillExecutor._pick/_place → RobotLink.command</code>；风险高时先靠近观察并重算收据。<br><strong>模块：</strong>Mission → Ego API → ESim → SkillExecutor → RobotLink。<br><strong>文件 / 函数：</strong><a href="../../steward/src/steward/mission.py">mission.py</a>：<code>_move()</code>、<code>_safe_receipt()</code>、<code>_run()</code>、<code>wait_job()</code>；<a href="../../steward/src/steward/ego/server.py">ego/server.py</a>：<code>ego_api()</code> 的 predict/run/wait 路由；<a href="../../steward/src/steward/ego/runtime.py">ego/runtime.py</a>：<code>predict()</code>、<code>run()</code>、<code>RobotLink.command()</code>；<a href="../../steward/src/steward/ego/esim.py">ego/esim.py</a>：<code>_predict_pick()</code>、<code>_predict_place()</code>；<a href="../../steward/src/steward/ego/skills.py">ego/skills.py</a>：<code>_pick()</code>、<code>_place()</code></td><td>复用通用工具、ESim 和技能；<code>cup_to_table()</code> / <code>_move()</code> 是无模型验收客户端</td><td>动作先生成可行收据；放置后 Summary 报杯子在餐桌上，未持物时 place 预测不可行。</td></tr>
+<tr><td>10</td><td>检查结果、感知改进、真值隔离和动作后的失败条件。</td><td><strong>实现手段：</strong>在测试中实际启动 Host、Runtime 和 API，执行搬运；分别检查机器人 ES 后验和世界接触关系，并断言真值隔离、误差和空手动作失败条件。<br><strong>代码过程：</strong>测试建立 <code>StewardHost + EgoRuntime + ego_api</code> 后调用 <code>cup_to_table()</code>；脚本检查 ES 的 cup.on，测试再通过 <code>WorldSim.world_state()/_relations()</code> 检查真实接触关系。同时验证日志末步 place、位置误差下降、leaks=0、空手 place 不可行，以及机器人端口访问 WCA 返回 404。<br><strong>模块：</strong>E2E Tests、WorldSim 与 Observer。<br><strong>文件 / 函数：</strong><a href="../../steward/tests/test_e2e.py">test_e2e.py</a>：<code>test_cup_to_table_end_to_end()</code>、<code>test_robot_port_exposes_no_world_state()</code>；<a href="../../steward/src/steward/world/sim.py">world/sim.py</a>：<code>world_state()</code>、<code>_relations()</code>；<a href="../../steward/src/steward/observer/observer.py">observer/observer.py</a>：<code>Observer.report()</code></td><td>新增 <code>test_cup_to_table_end_to_end()</code> 与 <code>test_robot_port_exposes_no_world_state()</code></td><td>世界关系、任务日志、误差、泄漏计数和机器人端口隔离同时通过。</td></tr>
+</tbody></table></div>
+<div class="capability-gap"><strong>复用边界</strong>phase0-kitchen 真正新增的是任务定义、布局、构建注册和端到端用例。逐步列出其余复用点，是为了证明平台能力覆盖了任务，而不是把缺失实现当成复用。</div>
+<h3 style="margin-top:32px">第 8 步展开：四个 phase level，三条感知路径</h3>
+<p><code>phase0-misnamed</code> 复用 phase0 的理想检测，只替换类别名称。Ego Runtime 根据帧字段选择三条路径，不按 phase 名称分支。</p>
+<div class="surface table-scroll"><table class="implementation-table"><thead><tr><th>Phase level</th><th>传感器输入 / Runtime 模式</th><th>新任务何时修改</th><th>具体实例</th></tr></thead><tbody>
+<tr><td><code>phase0</code></td><td>类别、位姿、尺寸和可选任务语义<br><code>detections</code></td><td>已有类别不改；新增结构化感知字段时修改 WorldSim、Estimator 和公开 ES。</td><td>kitchen 的 cup/table 直接复用；toy 的 <code>screwHoles</code> 从资产 affordance 输出并标为 observed。</td></tr>
+<tr><td><code>phase0-misnamed</code></td><td>理想检测，但先替换类别名<br><code>detections</code></td><td>仅在需要故意混淆新类别并验证反思时修改 <code>misnames.toml</code>。</td><td>发布配置把 table 报成 dinner table；当前不改装配零件名。它不是普通任务的默认验收阶段。</td></tr>
+<tr><td><code>phase1</code></td><td>RGB-D + 匿名实例 mask<br><code>rgbd</code></td><td>新类别通常补 <code>classify.SHAPES</code>、<code>priors.CATEGORY_PRIORS</code> 和 RGB-D 测试。</td><td>cup/table 已覆盖；装配零件也有形状先验，但孔位来自 <code>SCREW_HOLES</code> 类别先验，不是视觉观察。</td></tr>
+<tr><td><code>phase1-sam</code></td><td>仅 RGB-D，机器人侧生成 mask<br><code>rgbd-segmenter</code></td><td>除 phase1 知识外，通常还要补 <code>segmentation.toml</code> vocabulary 和小物体 crop prompts。</td><td>cup/table 已配置；装配配置缺少 fuselage、wing、wheel、screw 等 prompt，不能宣称整任务已支持。</td></tr>
+</tbody></table></div>
+<div class="sequence-stack">
+<article class="sequence-card"><h3>A. Runtime 按帧字段分流</h3><p>WorldSim 的 rgbd 模式发送 imaging 和 masks；理想检测模式发送 detections。</p><pre class="sequence-code">if frame.get("imaging") != "rgbd":
+    mode = "detections"
+else:
+    mode = "rgbd" if frame.get("masks", True) \
+                  else "rgbd-segmenter"
+
+detections     → Estimator.update()
+rgbd           → decode mask → update_rgbd()
+rgbd-segmenter → segment → update_rgbd()</pre></article>
+<article class="sequence-card"><h3>B. kitchen 是复用实例</h3><p><code>classify.py</code> 已定义 cup/table 的尺寸与家具位置特征；<code>priors.py</code> 已定义 graspable/support-surface；SAM 配置也已有两个类别。</p><pre class="sequence-code">phase0      整任务：已通过
+phase1      厨房建图：已通过
+phase1-sam 分割链路：已通过
+
+phase1 / phase1-sam 整任务：尚未单独验证</pre></article>
+<article class="sequence-card"><h3>C. screwHoles 是新增语义实例</h3><p>phase0 从资产观测孔位；RGB-D 路径当前只能按零件类别套用标准孔位模板。</p><pre class="sequence-code">检测含 screwHoles
+  → track.screw_holes
+  → source = observed
+
+检测不含 screwHoles
+  → SCREW_HOLES[track.category]
+  → source = prior</pre></article>
+</div>
+<h3 style="margin-top:32px">新任务是否修改感知代码</h3>
+<div class="surface table-scroll"><table class="implementation-table"><thead><tr><th>任务变化</th><th>检查或修改</th><th>无需修改</th></tr></thead><tbody>
+<tr><td>只改布局与任务文字</td><td>场景、目标，以及每个承诺 phase 的整任务验证</td><td><code>phases.py</code> 和 Estimator</td></tr>
+<tr><td>新增物体类别</td><td>资产、<code>CATEGORY_PRIORS</code>、<code>SHAPES</code>、SAM vocabulary / crop prompts</td><td>不新增 phase 名称</td></tr>
+<tr><td>新增孔位、把手、文字等结构化语义</td><td>phase0 detection、Track/Estimator/公开 ES，以及 RGB-D 的真实观测或明确先验</td><td>不能把世界资产隐藏字段泄漏给 RGB-D</td></tr>
+<tr><td>新增故意误命名用例</td><td><code>misnames.toml</code> 和反思测试</td><td>不把 misnamed 当普通验收阶段</td></tr>
+<tr><td>只改善 SAM 召回</td><td><code>segmentation.toml</code>、segmenter 测试和真实服务验证</td><td>phase0 detection</td></tr>
+</tbody></table></div>
+<div class="capability-gap"><strong>场景与 phase 分离</strong>scenario.phase 只是默认值。同一个 scenario 可以由 CLI 或控制台切换到其他 level；无需复制出 phase1-kitchen。支持范围应记录为“场景 × 本体 × phase”并由对应整任务用例证明。</div>
+<h3 style="margin-top:32px">机器人执行一件零件时的八步循环</h3>
+<div class="surface table-scroll"><table class="implementation-table"><thead><tr><th>步骤</th><th>EH 的动作</th><th>ER / 世界侧的工作</th><th>提交版本状态</th></tr></thead><tbody>
+<tr><td>01</td><td>接收 scenario.task，形成当前装配计划。</td><td>World Harness 单独保存 goal。</td><td>具备</td></tr>
+<tr><td>02</td><td>读取 ego_state；不足时 explore、导航或 observe。</td><td>感知线程建立 e: track。</td><td>具备；该场景使用 phase0 理想检测</td></tr>
+<tr><td>03</td><td>选择一个松散零件，读取它与本体的 screwHoles。</td><td>ES 返回位姿、不确定度、孔位及来源。</td><td>具备</td></tr>
+<tr><td>04</td><td>先 predict pick，检查收据后 skill_run。</td><td>ESim 规划；技能控制底盘、升降、伸臂和夹爪。</td><td>复用已有能力</td></tr>
+<tr><td>05</td><td>predict place，按需传 on、alignTo 和 hole，再运行收据。</td><td>ESim 把孔位变换到配合零件坐标系并计算目标位姿。</td><td>该提交新增的核心能力</td></tr>
+<tr><td>06</td><td>动作结束后重新读取状态和观测。</td><td>感知线程融合真实动作后的结果；世界侧可并行评分。</td><td>具备状态读取</td></tr>
+<tr><td>07</td><td>插入螺丝，拿起螺丝刀并旋拧。</td><td>需要插入、旋转、连接状态和失败反馈。</td><td><strong>67dfe71839 没有完整实现</strong></td></tr>
+<tr><td>08</td><td>确认当前零件固定，再处理下一件，最后核验成品。</td><td>目标评分读取世界真实位姿。</td><td>能循环局部动作；评分不覆盖紧固和顺序</td></tr>
+</tbody></table></div>
+<div class="capability-gap"><strong>能力边界</strong>任务 prompt、螺丝资产和螺丝刀 affordance 表达了“要拧紧”的意图，但不会自动产生插入、旋拧和连接机制。这个提交的已实现终点是对孔放置。</div>
+<div class="sequence-stack">
+<article class="sequence-card"><h3>A. 首次构建场景</h3><p>显式 build 命令和首次按需加载最终都进入 build_toy_assembly()。</p><pre class="sequence-code">操作员 / Host
+  │  build-toy-assembly 或首次选择场景
+  ▼
+AuthoringService
+  ├─→ Generators：生成 Entity 模板
+  ├─→ Pillow：绘制说明书与成品图
+  ├─→ AssetLibrary：校验并发布版本
+  ├─→ compose_scene：解析 at / on / offset
+  ├─→ MuJoCo：编译、穿插检查、沉降 1 秒
+  └─→ scenes/ + scenarios/：仅在校验通过后保存</pre></article>
+<article class="sequence-card"><h3>B. 启动世界并下发任务</h3><p>桌面脚本管理启动和等待；steward up 建立世界、Ego Runtime 和新 DSH 会话。</p><pre class="sequence-code">launch-desktop.sh
+  │  steward up --scenario toy-assembly
+  ▼
+StewardHost ──→ ensure_scenario() ──→ WorldSim
+  │                                      │
+  ├─→ EgoSupervisor ──→ Ego Runtime/API ─┘ 轮询机器人端口
+  │
+  └─→ dispatch_scenario_task()
+          └─→ HarnessChat.assign("robot", task)
+                  └─→ dsh --profile ego：系统 brief + task + Ego 工具
+
+启动器等待 /console 与 /ego/state 后打开控制台。</pre></article>
+<article class="sequence-card"><h3>C. 一次抓取与对孔放置循环</h3><p>EH 只通过 Ego 工具访问机器人自我态；世界评分从真实状态走另一条路径。</p><pre class="sequence-code">感知线程：WorldSim → RobotLink → EgoRuntime → Estimator / ES
+
+Ego Harness → ego_state / ego_observe → 读取 e: 对象与 screwHoles
+Ego Harness → ego_predict(pick)       → ESim → receipt
+             ├─ 不可行：补观察并重新预测
+             └─ 可行：skill_run → Skills → RobotLink → WorldSim
+
+Ego Harness → ego_predict(place, on / alignTo / hole)
+             → _place_hole_align() → _mate_offset_yaw() → receipt
+Ego Harness → skill_run(place) → 对接、伸臂、下降、释放、退回
+Ego Harness → ego_state / ego_observe → 用新证据决定继续或修正
+
+并行：world/goals.py → WorldSim 真实位姿 → goal progress
+边界：67dfe71839 到对孔放置为止，没有完整紧固闭环。</pre></article>
+</div>
+</section>
+<section id="reference"><div class="section-head"><div><span class="section-index">06 / SOURCE DOCUMENT</span><h2>回到完整文档与代码位置</h2><p>Markdown 原文包含任务对照、十步接入、八步执行、可复制的 Mermaid 时序图、代码路径和验证限制。</p></div><a class="tag" href="steward-new-task-modules.md">打开 Markdown 原文 ↗</a></div><details class="surface reference"><summary>阅读原有参考正文<span>新增步骤与时序已在上方展开；Markdown 原文包含完整版本</span></summary><article class="article" id="source-document"><h1 id="doc-steward-新增任务类别与模块分工">Steward 新增任务类别与模块分工</h1>
+<p>本文说明 Steward 新增任务类别时需要补充的系统内容，以及任务 prompt、操作地点和完成判断分别归属哪个模块。以拼图和玩具装配的现有代码说明模块分工，并以叠衣服作扩展对照；叠衣服相关内容是待评估方向，不代表已经实现。本文是模块职责参考，玩具装配例子区分任务要求、已有实现与验证缺口。</p>
+<h2 id="doc-摘要与目录">摘要与目录</h2>
+<p>现有模块划分能够覆盖玩具装配，但新增类别还需要检查工具参数接入、感知信息来源、预测与执行的一致性，以及评分是否覆盖任务的全部要求。场景能生成、工具能预测，并不等于机器人已经能完成整项任务。</p>
+<ul>
+<li><a href="#doc-%E6%96%B0%E5%A2%9E%E4%BB%BB%E5%8A%A1%E9%9C%80%E8%A6%81%E8%A1%A5%E5%85%85%E4%BB%80%E4%B9%88">新增任务需要补充什么</a></li>
+<li><a href="#doc-%E6%A8%A1%E5%9D%97%E5%9B%BE">模块图</a></li>
+<li><a href="#doc-%E4%BB%BB%E5%8A%A1%E9%9C%80%E8%A6%81%E4%B8%93%E9%97%A8%E7%9A%84-prompt-%E5%90%97">任务需要专门的 prompt 吗</a></li>
+<li><a href="#doc-%E6%93%8D%E4%BD%9C%E5%9C%B0%E7%82%B9%E5%9C%A8%E5%93%AA%E9%87%8C%E6%8C%87%E5%AE%9A">操作地点在哪里指定</a></li>
+<li><a href="#doc-%E4%BB%A3%E7%A0%81%E4%BD%8D%E7%BD%AE%E5%AF%B9%E5%BA%94">代码位置对应</a></li>
+<li><a href="#implementation">新增场景的实现步骤</a></li>
+<li><a href="#implementation">运行时序</a></li>
+<li><a href="#doc-%E5%AE%9E%E4%BE%8B%E7%8E%A9%E5%85%B7%E8%A3%85%E9%85%8D">实例：玩具装配</a></li>
+<li><a href="#doc-%E6%96%B0%E5%A2%9E%E7%B1%BB%E5%88%AB%E7%9A%84%E5%AE%8C%E6%95%B4%E6%80%A7%E6%A3%80%E6%9F%A5">新增类别的完整性检查</a></li>
+</ul>
+<h2 id="doc-新增任务需要补充什么">新增任务需要补充什么</h2>
+<p>新增任务需要检查场景与资产、感知与状态、操作能力、任务描述和完成判断，还要检查工具接口与启动入口、执行反馈和验证覆盖。已有能力直接复用，只有不足的模块才需要扩展。换一张拼图主要涉及资产与配置；从拼图扩展到叠衣服，可能同时涉及物理仿真、状态表达、动作预测、控制与评分。任务描述无法补足系统缺少的物理或操作能力。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>系统部分</th>
+<th>拼图</th>
+<th>玩具装配</th>
+<th>叠衣服</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>场景与资产</td>
+<td>拼片、参考图、盒子、桌面与初始摆放</td>
+<td>飞机与汽车零件、孔位、螺丝、螺丝刀、两张桌子及说明书和成品图</td>
+<td>衣物、操作台、初始展开或堆叠状态，以及可变形布料仿真</td>
+</tr>
+<tr>
+<td>感知与状态</td>
+<td>拼片身份、图案、位置、朝向、正反面</td>
+<td>零件类别、位姿、孔位及其来源；固定状态还需单独表达</td>
+<td>衣物轮廓、角点、边缘、折叠与遮挡状态；现有刚体位置描述可能不足</td>
+</tr>
+<tr>
+<td>操作能力</td>
+<td>抓取、翻面、搬运、精确摆放、图案匹配</td>
+<td>复用抓取和翻转，扩展孔位对齐放置；拧紧固定不能由摆放替代</td>
+<td>抓住布料局部、提起、展开、对齐、折叠和释放，可能需要双臂协同</td>
+</tr>
+<tr>
+<td>任务描述</td>
+<td>按哪张参考图拼、在哪里拼、有什么限制</td>
+<td>按说明装车和飞机、逐件固定、螺丝刀朝下、车身翻侧</td>
+<td>叠哪件衣服、叠成什么样、放在哪里</td>
+</tr>
+<tr>
+<td>完成判断</td>
+<td>图案与拼片相对位置、朝向、正反面</td>
+<td>当前只评结构件相对位姿；未覆盖螺丝固定与装配顺序，见下文</td>
+<td>折叠后的轮廓、尺寸、对齐程度与最终位置</td>
+</tr>
+</tbody></table></div>
+<h2 id="doc-模块图">模块图</h2>
+<p>下图表示新增任务内容的模块归属和运行时主要信息流。世界侧维护仿真真实状态并独立评分；机器人侧使用自身观测和明确标注的先验理解、执行任务，不能从评分规则中读取答案。图中的传感器输出包括理想检测模式；该模式与从 RGB-D 图像识别孔位不是同一种能力。</p>
+<p><a href="#modules">查看上方交互模块图 ↑</a></p><details><summary>展开 Mermaid 图源码</summary><pre><code class="language-mermaid">flowchart TB
+    subgraph TASK[&quot;任务定义&quot;]
+        S[&quot;Scenario&lt;br/&gt;场景、资产、初始摆放、本体&quot;]
+        T[&quot;任务描述 / task prompt&lt;br/&gt;目标、操作地点、限制条件&quot;]
+        G[&quot;目标配置&lt;br/&gt;完成条件、容差、指定区域&quot;]
+    end
+
+    subgraph WORLD[&quot;Steward 世界侧&quot;]
+        A[&quot;资产库&lt;br/&gt;几何、外观、物理属性&quot;]
+        W[&quot;WSim 世界仿真&lt;br/&gt;刚体、关节、接触&lt;br/&gt;叠衣服需扩展布料支持&quot;]
+        SEN[&quot;传感器输出&lt;br/&gt;RGB-D 或理想检测、关节与夹爪反馈&quot;]
+        J[&quot;独立目标评分&lt;br/&gt;根据世界实际状态判断完成&quot;]
+        A --&gt; W
+        W --&gt; SEN
+        W --&gt; J
+    end
+
+    subgraph EGO[&quot;Ego 机器人侧&quot;]
+        subgraph EH[&quot;EH：理解与编排&quot;]
+            P[&quot;任务规划&lt;br/&gt;理解目标、选择操作区域&quot;]
+            C[&quot;能力库&lt;br/&gt;可复用方法与操作程序&quot;]
+            P &lt;--&gt; C
+        end
+
+        subgraph ER[&quot;ER：感知、预测与执行&quot;]
+            PER[&quot;感知与状态估计&lt;br/&gt;识别对象、位姿、任务状态&quot;]
+            ES[&quot;ES 自我态&lt;br/&gt;保存观测、融合估计与标注先验&quot;]
+            PRE[&quot;ESim / 动作预测&lt;br/&gt;检查可达性、碰撞与风险&quot;]
+            SK[&quot;技能与控制&lt;br/&gt;抓取、放置、翻面&lt;br/&gt;按需扩展布料与双臂操作&quot;]
+            PER --&gt; ES
+            ES --&gt; PRE
+            PRE --&gt; SK
+        end
+
+        ES --&gt;|&quot;状态与证据&quot;| P
+        P --&gt;|&quot;经 Ego 工具接口传入技能、对象、位置参数&quot;| PRE
+        SK --&gt;|&quot;执行反馈&quot;| P
+    end
+
+    S --&gt; A
+    S --&gt; W
+    T --&gt; P
+    G --&gt; J
+    SEN --&gt; PER
+    SK --&gt;|&quot;控制命令&quot;| W
+    J --&gt; R[&quot;实验结果与失败分析&quot;]
+    P --&gt;|&quot;机器人完成判断&quot;| R
+</code></pre></details>
+<h2 id="doc-任务需要专门的-prompt-吗">任务需要专门的 prompt 吗</h2>
+<p>每个任务需要明确目标和约束，但通常不必为每个任务重写一套系统 prompt。任务输入与操作经验可以分成三层：</p>
+<ul>
+<li>通用规则：观察环境、动作前预测、执行后检查，以及失败时停止或调整，跨任务复用。</li>
+<li>任务描述：说明这次处理哪个对象、达到什么状态、在哪里完成及有哪些限制，由任务定义提供给 EH。</li>
+<li>类别经验：拼图匹配、衣物折叠等方法，放进可复用技能或能力程序；确有需要时提供类别操作说明。当前玩具装配的类别说明写在共享机器人 brief 与任务描述中，并未由这两个提交写入能力库。</li>
+</ul>
+<p>例如，“把操作台上的蓝色毛巾对折两次，放到收纳篮里”表达目标与约束，不必在任务 prompt 中写死每一步关节动作。系统仍需要能够观察折叠状态、执行布料操作并判断结果。</p>
+<p>当前拼图使用共享的 <code>PUZZLE_TASK</code> 模板，填入图案主题、片数和拼好尺寸，并要求打开盒子、倒出拼片、参照盒盖拼好及图案面朝上。猫、长城和狗共用此模板，见<a href="../../steward/src/steward/authoring/service.py">拼图任务定义</a>。当前拼图还依赖图案检查与匹配等工具支持，不能据此认为任意新类别只需换一句指令。</p>
+<h2 id="doc-操作地点在哪里指定">操作地点在哪里指定</h2>
+<p>操作地点分别涉及场景条件、任务要求和实际动作规划，不一定需要在 prompt 中给出精确坐标。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>地点要求</th>
+<th>对应模块与处理方式</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>场景实际摆放</td>
+<td>Authoring / Scenario 配置桌子、物体、机器人初态及可用空间</td>
+</tr>
+<tr>
+<td>任意合适位置都可以</td>
+<td>EH 根据 ES 选择平整、空闲、可达的区域，ER 预测并执行动作</td>
+</tr>
+<tr>
+<td>必须在某张桌子上操作</td>
+<td>任务描述通过可观察的名称或特征指定，例如“白色操作台”；机器人根据感知找到它</td>
+</tr>
+<tr>
+<td>必须在指定区域完成</td>
+<td>场景提供可辨认区域或标记，任务描述表达区域要求，世界侧评分检查最终位置</td>
+</tr>
+</tbody></table></div>
+<p>机器人执行时使用自身感知建立的对象引用与位置估计，不应通过任务 prompt 获得世界侧隐藏的物体真值 ID、位姿或答案。</p>
+<p>当前拼图指令要求“在桌上拼”，没有规定精确拼图区；世界侧 <code>relative-poses</code> 目标主要检查拼片之间的相对位置、朝向与正面朝上要求。如果增加“必须拼在桌面右侧指定区域”的要求，还需要相应的区域信息与评分支持，仅在 prompt 中写地点不能保证评估覆盖该要求。</p>
+<h2 id="doc-代码位置对应">代码位置对应</h2>
+<p>以下路径用于定位现有实现。新增任务不一定修改所有文件，具体取决于现有能力是否足够。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>添加或扩展内容</th>
+<th>主要位置</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>场景、初始摆放、任务描述及目标配置</td>
+<td><a href="../../steward/src/steward/authoring/service.py">authoring/service.py</a></td>
+</tr>
+<tr>
+<td>物体资产与物理实现</td>
+<td><a href="../../steward/src/steward/assets/">assets/</a>、<a href="../../steward/src/steward/scene/">scene/</a>、<a href="../../steward/src/steward/world/">world/</a></td>
+</tr>
+<tr>
+<td>感知与状态表达</td>
+<td><a href="../../steward/src/steward/ego/priors.py">priors.py</a>、<a href="../../steward/src/steward/ego/classify.py">classify.py</a>、<a href="../../steward/src/steward/ego/runtime.py">runtime.py</a>、<a href="../../steward/src/steward/ego/segmenter.py">segmenter.py</a>、<a href="../../steward/src/steward/ego/estimator.py">estimator.py</a></td>
+</tr>
+<tr>
+<td>EH 组合配置与工具参数接入</td>
+<td><a href="../../steward/dsh/packages/dsh-bundle-ego/cordis.patch.yml">Ego bundle</a>、<a href="../../steward/dsh/packages/dsh-tool-ego/src/index.ts">dsh-tool-ego</a></td>
+</tr>
+<tr>
+<td>共享机器人操作说明</td>
+<td><a href="../../steward/src/steward/world/chat.py">world/chat.py</a> 的 <code>ROBOT_BRIEF_BODY</code></td>
+</tr>
+<tr>
+<td>场景选择与启动入口</td>
+<td><a href="../../steward/src/steward/cli.py">cli.py</a>、<a href="../../steward/scripts/launch-desktop.sh">launch-desktop.sh</a>、<a href="../../steward/scripts/launch-desktop.ps1">launch-desktop.ps1</a></td>
+</tr>
+<tr>
+<td>技能、动作预测与控制</td>
+<td><a href="../../steward/src/steward/ego/skills.py">skills.py</a>、<a href="../../steward/src/steward/ego/esim.py">esim.py</a>、<a href="../../steward/src/steward/ego/planner.py">planner.py</a>，以及本体对应实现</td>
+</tr>
+<tr>
+<td>能力经验的保存与复用</td>
+<td><a href="../../steward/dsh/packages/dsh-tool-ego-capabilities/src/index.ts">dsh-tool-ego-capabilities</a></td>
+</tr>
+<tr>
+<td>独立完成判断</td>
+<td><a href="../../steward/src/steward/world/goals.py">world/goals.py</a></td>
+</tr>
+</tbody></table></div>
+<p>新增类别时，先确认机器人能否观察任务状态、现有动作能否完成操作，以及系统能否独立判断结果。这三项具备后，任务描述主要负责表达目标、地点与限制。拼图现有工具与执行流程的展开说明见<a href="puzzle-greatwall-%E6%B5%81%E7%A8%8B%E5%9B%BE.md">拼图流程图</a>。</p>
+<h2 id="doc-新增场景的实现步骤">新增场景的实现步骤</h2>
+<p>本页上方的<a href="#implementation">实现与时序章节</a>按十步列出任务定义、资产、语义、说明材料、场景布局、构建发布、启动入口、感知、工具执行和验证，并按八步展开机器人处理一个零件的循环。可复制的完整表格和 Mermaid 源码位于 <a href="steward-new-task-modules.md#新增场景的实现步骤">Markdown 原文</a>。</p>
+<h2 id="doc-运行时序">运行时序</h2>
+<p>运行分为首次构建、启动世界与下发任务、动作循环三个时间尺度。上方时序明确了 AuthoringService、AssetLibrary、MuJoCo、StewardHost、WorldSim、Ego Runtime、DSH Ego Harness、ESim、Skills 和世界侧评分之间的调用方向；其中世界目标评分不向机器人提供答案。</p>
+<h2 id="doc-实例玩具装配">实例：玩具装配</h2>
+<p>实现参考：<a href="https://github.com/hengliao1972/steward/commit/67dfe71839dfb27c8a4ca8194e0149f405fb81e7">玩具装配场景与孔位对齐</a>覆盖场景、资产、感知与工具接入；<a href="https://github.com/hengliao1972/steward/commit/c703656d304a3d5c1f0796762744544a9a033150">配合放置与装配说明</a>覆盖 <code>mate</code> 释放判据及螺丝刀、车身姿态和装配顺序说明。下文描述当前代码，不把提交说明视为整项任务通过的证据。</p>
+<h3 id="doc-任务与模块的对应">任务与模块的对应</h3>
+<p><code>toy-assembly</code> 场景在两张桌子上放置飞机、汽车零件和各自的说明书、成品图，另有八根螺丝和一把电动螺丝刀。当前任务要求先装汽车、再装飞机；每次对齐一个零件后立即用螺丝和螺丝刀固定，再装下一个。螺丝刀要求刀头朝下，汽车要求先翻侧、让待装一侧的孔朝上。这些是任务与操作说明，不能据此认定控制器已实现拧紧动作。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>模块</th>
+<th>本例的对应实现</th>
+<th>需要区分的职责</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Authoring / Scenario</td>
+<td><code>TOY_ASSEMBLY_TASK</code>、<code>toy_assembly_spec()</code>、<code>build_toy_assembly()</code> 与内置场景注册</td>
+<td>定义目标、桌面布局、机器人初态，生成说明书和成品图纹理；不是 EH 的动作程序</td>
+</tr>
+<tr>
+<td>资产与 WSim</td>
+<td><code>assets/generators.py</code> 生成零件和结构化 <code>screw-hole</code> 标记；<code>world/sim.py</code> 输出理想检测孔位</td>
+<td>提供物体与物理环境；孔位标记和螺丝刀外观不代表已经有螺纹、旋拧或零件紧固机制</td>
+</tr>
+<tr>
+<td>感知与 ES</td>
+<td><code>ego/priors.py</code>、<code>classify.py</code>、<code>estimator.py</code>、<code>runtime.py</code></td>
+<td>识别和保存零件信息，将孔位以 <code>screwHoles</code> 暴露给 EH，并区分 <code>observed</code> 与 <code>prior</code></td>
+</tr>
+<tr>
+<td>EH 与工具接口</td>
+<td><code>world/chat.py</code> 的共享 brief；<code>dsh-tool-ego/src/index.ts</code> 的工具说明、参数声明与转发</td>
+<td>说明逐件装配、翻侧和对孔方法，把 <code>alignTo</code>、<code>hole</code>、<code>alignHoles</code> 传给 ER；无需新增一个装配专用 Harness</td>
+</tr>
+<tr>
+<td>ESim 预测</td>
+<td><code>ego/esim.py</code> 的 <code>_place_hole_align()</code> 与 <code>_mate_offset_yaw()</code></td>
+<td>用 ES 中的孔位计算平面偏移和 yaw，结合已有可达性与碰撞检查生成放置计划；不是完整三维插接或旋拧仿真</td>
+</tr>
+<tr>
+<td>技能执行</td>
+<td><code>ego/skills.py</code> 的 <code>_over_support()</code></td>
+<td>区分桌面放置与零件配合放置，按预测计划检查释放条件；机翼可以伸出机身，不能沿用整块物体必须落在支撑面内的要求</td>
+</tr>
+<tr>
+<td>世界侧评分</td>
+<td><code>toy_assembly_goal()</code> 与 <code>world/goals.py</code></td>
+<td>独立读取世界真实位姿，不把目标配置发给机器人；当前覆盖范围和完成判断问题见下文</td>
+</tr>
+<tr>
+<td>周边接入</td>
+<td>CLI、桌面启动脚本、诊断和 Ego 视图</td>
+<td>让场景可选、可启动、可辨认；这些是使用与排查入口，不是新的操作能力</td>
+</tr>
+</tbody></table></div>
+<h3 id="doc-孔位信息怎样进入动作">孔位信息怎样进入动作</h3>
+<p>本例的主要数据流是“资产孔位标记 → 理想检测或类别先验 → ES → Ego 工具 → ESim 计划 → 技能执行 → 再观察”，评分沿独立的世界状态路径运行。</p>
+<ol>
+<li>理想检测模式由 <code>WorldSim._screw_holes()</code> 从被检测零件的资产标记提供孔位。<code>EgoEstimator</code> 保存检测中的 <code>screwHoles</code>；尚无孔位观测时，从零件类别先验补充，并标为 <code>prior</code>。这里的 <code>observed</code> 表示由理想检测报告，不等于从真实相机图像估计出了孔中心。</li>
+<li><code>ego_observe</code> 返回当前检测中的孔位；<code>ego_state</code> 返回融合状态中的孔位及 <code>source</code>。孔位的 <code>p</code> 是零件自身坐标系中的米制坐标，不能直接当作世界坐标。该路径不能证明 RGB-D 或分割模式已经具备同样的孔位识别能力。</li>
+<li>EH 根据已知零件选择 <code>place</code>，由 <code>ego_predict</code> 将 <code>on</code>、<code>alignTo</code>、<code>hole</code> 等参数传入 ER。<code>on</code> 表示承接物；若孔位属于另一零件，用 <code>alignTo</code> 指定它；<code>hole</code> 选择某个孔或孔族。引用使用机器人状态中的 <code>e:</code> 对象 ID。</li>
+<li>ESim 计算对孔偏移和 yaw。<code>alignHoles: false</code> 可关闭对孔；启用对孔时会覆盖手工 <code>offset</code>，并将 <code>clearance</code> 设为零。配合物为带孔且非家具支撑面的零件时，计划设置 <code>mate: true</code>；执行器据此允许部件伸出配合物，只检查中心落在配合物范围内并留少量容差。</li>
+<li>EH 根据预测回执决定是否执行，再通过状态与观测检查结果。预测通过只说明该动作计划通过了现有检查，不能代替动作成功、螺丝固定或整项任务完成的证据。</li>
+</ol>
+<p>下面的参数来自已运行的<a href="../../steward/tests/test_place_align_holes.py">孔位放置测试</a>，都使用 <code>place</code> 技能，并以机器人已拿起相应零件为前提。<code>e:</code> ID 是测试场景中的 ES 引用；实际调用必须换成当前 <code>ego_state</code> 返回的 ID。这些例子验证对孔计划，不是机器人完整装车的运行记录。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>手持零件与目的</th>
+<th>传入 ER 的参数</th>
+<th>测试核对的计划结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>把机翼放到机身上</td>
+<td><code>{&quot;on&quot;:&quot;e:fuse&quot;}</code></td>
+<td>自动选择机翼孔族，机翼中心相对机身向前 2 cm，计划包含 <code>alignTo</code> 和 <code>mate: true</code></td>
+</tr>
+<tr>
+<td>把起落架放在桌面上，对准机身底孔</td>
+<td><code>{&quot;on&quot;:&quot;e:table&quot;,&quot;alignTo&quot;:&quot;e:fuse&quot;,&quot;hole&quot;:&quot;gear&quot;}</code></td>
+<td>承接物是桌子，对孔对象是机身，目标平面位置与机身中心一致</td>
+</tr>
+<tr>
+<td>把车轮中心孔对准指定车身孔</td>
+<td><code>{&quot;on&quot;:&quot;e:table&quot;,&quot;alignTo&quot;:&quot;e:body&quot;,&quot;hole&quot;:&quot;wheel_1&quot;}</code></td>
+<td>目标平面位置使用车身坐标中的指定孔位，不是车身中心</td>
+</tr>
+<tr>
+<td>关闭自动对孔，保留手工位置</td>
+<td><code>{&quot;on&quot;:&quot;e:table&quot;,&quot;alignTo&quot;:&quot;e:fuse&quot;,&quot;alignHoles&quot;:false,&quot;offset&quot;:[-0.28,-0.28],&quot;clearance&quot;:0}</code></td>
+<td>计划保留桌面坐标系中的指定偏移，不包含对孔的 <code>alignTo</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="doc-任务说明与控制能力分别补什么">任务说明与控制能力分别补什么</h3>
+<p>装配需要同时说明“怎么做”并让底层能够执行。共享 brief、任务文字和桌面说明书都强调逐件固定、螺丝刀竖直、车身翻侧及轮孔对齐；类别操作说明可以帮助 EH 选择动作。与此同时，机翼比机身宽，即使文字清楚，执行器若仍要求整个机翼投影落在机身内，也会拒绝释放；因此 ESim 和执行器需要共同采用 <code>mate</code> 放置判据。这说明补充 prompt 与修正操作能力是两个模块的工作。</p>
+<p>地点也对应原文的三层划分：Scenario 把飞机和汽车分放两桌，任务用左右桌和说明书指认对象，EH 再根据观测选择操作位置。现有评分没有检查成品是否仍在各自桌上；如果把“必须在指定桌面完成”作为验收条件，还需要独立的位置评分。</p>
+<h3 id="doc-完成判断与验证缺口">完成判断与验证缺口</h3>
+<p>当前实现不能作为“整项玩具装配已经完成”的证据，主要有以下限制。</p>
+<ul>
+<li><strong>固定与顺序未被评分覆盖。</strong> <code>toy_assembly_goal()</code> 只列八个结构件与六条相对位姿约束，位置容差为 4 cm，yaw 容差为 20°，并要求零件正面朝上。评分计算相对 x/y 与 yaw，不检查相对高度、孔轴、螺丝、紧固连接或逐件装配顺序。两个提交也没有增加实际旋拧与紧固技能，不能把对孔放置当作拧紧固定。</li>
+<li><strong>多个成品与整体完成判据不匹配。</strong> <code>world/goals.py</code> 以最大连通组包含全部实体作为 <code>complete</code> 条件；飞机三件与汽车五件的约束互不连接。即使六条约束全部满足，结果仍是 <code>satisfied=6</code>、<code>total=6</code>、<code>largestGroup=5</code>、<code>entities=8</code>、<code>complete=false</code>。这已用满足全部目标偏移的构造位姿调用评分函数复现；新增多成品任务需要支持独立目标组或组合完成条件，不能靠任意连接两个成品来凑齐连通组。</li>
+<li><strong>当前证据以局部测试为主。</strong> <a href="../../steward/tests/test_toy_assembly.py">场景测试</a>检查资产、初始稳定性、任务文字和说明图；<a href="../../steward/tests/test_screw_hole_perception.py">孔位感知测试</a>检查理想检测、ES 融合与孔位来源；<a href="../../steward/tests/test_place_align_holes.py">孔位放置测试</a>检查对齐计划、手工偏移与宽部件释放。这些测试不覆盖从观察说明书到实际拧紧并得到世界评分完成的全过程。</li>
+</ul>
+<h2 id="doc-新增类别的完整性检查">新增类别的完整性检查</h2>
+<p>按以下顺序检查，可以区分需要补场景、接工具、扩动作还是改评估。</p>
+<ol>
+<li><strong>定义可观察目标。</strong> 明确对象、地点、最终状态与必要过程约束；为机器人提供能看到或读到的参照，世界侧另存验收规则。</li>
+<li><strong>确认世界能表达任务。</strong> 检查资产、接触和关节机制是否足够；要验证拧紧固定或折叠，就必须能表达连接状态或布料状态，而不只是最终摆放位置。</li>
+<li><strong>确认机器人能获得必要信息。</strong> 明确每个 phase 的观测来源、单位与坐标系，区分检测、融合和先验；不能把理想检测测试结果直接推广到 RGB-D 模式。</li>
+<li><strong>贯通工具、预测与执行。</strong> 核对 EH 可调用的工具参数是否声明并转发到 ER，预测计划是否被执行器正确消费，失败是否有可用反馈；同一物理要求在预测和执行中必须一致。</li>
+<li><strong>核对评分覆盖与可满足性。</strong> 分别检查结果、位置、连接和过程要求；构造一个应通过和一个应拒绝的状态，特别检查多目标组是否能共同完成。过程约束需要过程证据，最终位姿不足以证明操作顺序。</li>
+<li><strong>验证可运行的完整任务。</strong> 检查场景注册与启动入口，补足局部测试，并运行对应感知模式和本体的端到端任务。保留执行回执、最终观测和独立评分，只有这些证据一致时才报告任务完成；能力经验可在此基础上保存和复用。</li>
+</ol>
+</article></details></section>
+<section id="appendix"><div class="section-head"><div><span class="section-index">07 / CODE WALKTHROUGH</span><h2>phase0-kitchen：从代码接入到任务验收</h2><p>按十步定位新增代码与复用代码，再沿同一条运行链查看构建、感知、预测、执行和独立验收。</p></div><a class="tag" href="steward-new-task-modules.md#附录phase0-kitchen-代码走读">查看 Mermaid 时序图 ↗</a></div>
+<div class="surface table-scroll"><table class="implementation-table"><thead><tr><th>步骤</th><th>本场景新增</th><th>复用代码</th><th>向下游输出</th></tr></thead><tbody>
+<tr><td>01</td><td><code>KITCHEN_TASK</code>、builtin 注册；builder 保存同样的任务文字。</td><td>World State 的 <code>supported-by</code> 关系作为测试验收；scenario 没有 goal。</td><td>scenario.task 交给 EH；测试用 <code>cup_to_table()</code> 表达同一目标。</td></tr>
+<tr><td>02</td><td><code>KITCHEN_ASSETS</code> 选择和命名已有 generator。</td><td><code>building</code>、家具、餐具和 <code>steward_bot</code> generators。</td><td><code>create_asset → validate → publish_asset</code> 产生资产版本。</td></tr>
+<tr><td>03</td><td>没有专用任务语义。</td><td>资产的 graspable/support-surface；ES 使用 <code>CATEGORY_PRIORS</code>。</td><td>Estimator 按检测类别给 e:cup/e:table 加 affordance，不读取隐藏世界答案。</td></tr>
+<tr><td>04</td><td>没有说明书、参考图或任务纹理。</td><td><code>mission._find(summary, "cup"/"table")</code>。</td><td>客户端只保留 Summary 返回的 e: 引用。</td></tr>
+<tr><td>05</td><td><code>kitchen_spec()</code> 定义 8 个实体和厨房区域。</td><td><code>compose_scene()</code>、<code>_placement_pose()</code> 解析 at/on/offset。</td><td>scene 中杯子在 counter，table 上已有偏置 plate。</td></tr>
+<tr><td>06</td><td><code>build_default_kitchen()</code> 保存 kitchen，并顺带构建共享场景。</td><td>AuthoringService 的创建、发布、组合和保存方法。</td><td>显式 <code>cmd_build_kitchen()</code> 与按需 <code>ensure_scenario()</code> 进入同一 builder。</td></tr>
+<tr><td>07</td><td><code>BUILTIN_SCENARIOS["phase0-kitchen"]</code> 和桌面选项。</td><td><code>cmd_up</code>、<code>scenario_for</code>、<code>load_episode</code>、<code>EgoSupervisor.reconcile</code>。</td><td>未声明 scenario.phase 时使用 <code>DEFAULT_PHASE=phase0</code>，启动 WorldSim 和 Ego Runtime。</td></tr>
+<tr><td>08</td><td>没有感知专用修改。</td><td><code>WorldSim.sensors/_detections</code>、<code>EgoRuntime._poll_once</code>、<code>Estimator.update</code>。</td><td>无 w: ID 的 detections 变成 e: tracks、位置、不确定度和 on 关系。</td></tr>
+<tr><td>09</td><td><code>cup_to_table()</code>/<code>_move()</code> 是确定性验收客户端，不是专用技能。</td><td>Ego API、Runtime、ESim、SkillExecutor、RobotLink 的通用 explore/pick/place。</td><td>每个动作先得到安全收据，再 run/wait；技能发出底盘、升降、伸臂和夹爪命令。</td></tr>
+<tr><td>10</td><td><code>test_cup_to_table_end_to_end</code> 与端口隔离测试。</td><td><code>world_state/_relations</code>、Observer、空手 place 失败检查。</td><td>ES 后验与 <code>supported-by(w:cup-1,w:table-1)</code> 世界验收同时成立。</td></tr>
+</tbody></table></div>
+<h3 style="margin-top:32px">资产从哪里来：generator → 版本 → scene 实例</h3>
+<p><code>phase0-kitchen</code> 直接使用的八种资产由仓库内 Python generator 在构建时生成，不下载外部 CAD、USD 或 OBJ。<code>KITCHEN_ASSETS</code> 只是发布名称到 generator 和参数的构建清单。</p>
+<div class="surface table-scroll"><table class="implementation-table"><thead><tr><th>资产名</th><th>Generator</th><th>模板内容</th><th>世界实例</th></tr></thead><tbody>
+<tr><td>room</td><td><code>building(6.0, 5.0)</code></td><td>固定地面和四面墙</td><td><code>w:room</code></td></tr>
+<tr><td>counter</td><td><code>counter()</code></td><td>固定操作台、碰撞几何、支撑面</td><td><code>w:counter-1</code></td></tr>
+<tr><td>cabinet</td><td><code>cabinet_with_drawer()</code></td><td>柜体、抽屉 link、滑动 joint、容器语义</td><td><code>w:cabinet-1</code></td></tr>
+<tr><td>table</td><td><code>dining_table()</code></td><td>桌面、桌腿、质量、摩擦、支撑面</td><td><code>w:table-1</code></td></tr>
+<tr><td>cup</td><td><code>cup()</code></td><td>圆柱、质量、摩擦、易碎度、graspable/container</td><td><code>w:cup-1</code></td></tr>
+<tr><td>bowl</td><td><code>bowl()</code></td><td>碰撞体、质量、graspable/container</td><td><code>w:bowl-1</code></td></tr>
+<tr><td>plate</td><td><code>plate()</code></td><td>薄圆柱、graspable/support-surface</td><td><code>w:plate-1</code></td></tr>
+<tr><td>robot</td><td><code>steward_bot()</code></td><td>底盘、升降、伸臂、腕部、夹爪、双 RGB-D</td><td><code>w:robot-1</code></td></tr>
+</tbody></table></div>
+<div class="sequence-stack">
+<article class="sequence-card"><h3>1. 生成 Entity 模板</h3><p><code>create_asset()</code> 从 <code>GENERATORS</code> 找到函数并传入参数。模板固定使用 <code>w:template</code>，还没有场景位置。</p><pre class="sequence-code">KITCHEN_ASSETS["cup"] = ("cup", {})
+  → GENERATORS["cup"](**{})
+  → Entity(category="cup", root="free")
+      collision: cylinder
+      mass: 0.25 kg
+      friction: 1.0
+      affordances: graspable, container
+  → template.to_dict()</pre></article>
+<article class="sequence-card"><h3>2. 单体物理校验</h3><p><code>validate_template()</code> 在独立 MuJoCo 场景中编译模板，检查质量和 joint limits，并让自由物体在地面上沉降 2 秒。</p><pre class="sequence-code">拒绝条件：
+  World State schema 非法
+  MuJoCo 编译失败
+  活动 link 没有质量
+  数值发散或持续运动
+  倾倒超过 10°
+  穿透超过 1 cm
+
+validation.ok == false → builder 立即停止</pre></article>
+<article class="sequence-card"><h3>3. 发布内容寻址版本</h3><p><code>AssetLibrary.publish()</code> 对规范化 template JSON 求 SHA-256。相同内容得到同一版本；预览图不参与哈希。</p><pre class="sequence-code">assets/
+  index.json
+    cup → latest: &lt;sha256&gt;, versions: [...]
+  objects/&lt;sha256&gt;.json
+    template + category + meta + validation
+  previews/&lt;hash&gt;-&lt;view&gt;.png
+
+meta: {generator: "cup", params: {}}</pre></article>
+<article class="sequence-card"><h3>4. Scene placement 实例化模板</h3><p><code>compose_scene()</code> 读取显式版本或 latest，计算 at/on/offset 位姿，再由 <code>instantiate()</code> 复制模板。</p><pre class="sequence-code">{id: "w:cup-1", asset: "cup",
+ on: "w:counter-1", offset: [-0.5, 0.0]}
+
+AssetLibrary.get("cup", version?)
+  → _placement_pose()
+      编译 counter → 求 OBB 顶面
+      局部 offset → 世界坐标
+  → instantiate(template, "w:cup-1", pose)
+      保存 asset id + version hash</pre></article>
+<article class="sequence-card"><h3>5. 完整 Scene 再校验</h3><p>单体资产通过后，组合 scene 仍要检查实体间穿插和沉降；通过后才写 scene 与 scenario。</p><pre class="sequence-code">SceneState(8 instances)
+  → validate_world()
+  → build_mjcf() / compile()
+  → 初始穿插不得超过 1 cm
+  → 自由物体沉降 1 秒
+  → 位移不得超过 3 cm
+
+scenes/phase0-kitchen.json     世界实例
+scenarios/phase0-kitchen.json  任务与机器人</pre></article>
+</div>
+<h3 style="margin-top:32px">六种标识不要混用</h3>
+<div class="surface table-scroll"><table class="implementation-table"><thead><tr><th>层次</th><th>杯子的例子</th><th>用途</th></tr></thead><tbody>
+<tr><td>Generator</td><td><code>GENERATORS["cup"]</code></td><td>决定模板如何生成</td></tr>
+<tr><td>发布资产名</td><td><code>cup</code></td><td>供 placement 引用</td></tr>
+<tr><td>资产版本</td><td>SHA-256</td><td>固定模板内容，支持同名多版本</td></tr>
+<tr><td>资产类别</td><td><code>cup</code></td><td>感知分类和动作先验的类别键</td></tr>
+<tr><td>世界实体 ID</td><td><code>w:cup-1</code></td><td>WorldSim 与独立验收使用</td></tr>
+<tr><td>Ego-State ID</td><td><code>e:&lt;n&gt;</code></td><td>机器人感知、预测和执行使用</td></tr>
+</tbody></table></div>
+<div class="capability-gap"><strong>共享 builder 不等于隐藏实体</strong><code>build-kitchen</code> 还发布 shuttle、chores 和 puzzles 使用的资产；<code>phase0-kitchen</code> scene 只实例化 <code>kitchen_spec()</code> 列出的 8 个实体。</div>
+<div class="sequence-stack">
+<article class="sequence-card"><h3>A. 构建入口</h3><p>显式 build 和首次加载共用 <code>build_default_kitchen()</code>。</p><pre class="sequence-code">BUILTIN_SCENARIOS["phase0-kitchen"]
+  build: build_default_kitchen
+  spec:  kitchen_spec
+  task:  KITCHEN_TASK
+
+scenario_for(name)
+  → ensure_scenario(name)
+  → build_default_kitchen(AuthoringService)
+  → create_asset / validate / publish_asset
+  → compose_scene(kitchen_spec())
+  → save_scenario(task, robots)</pre></article>
+<article class="sequence-card"><h3>B. 启动与 phase0 感知</h3><p>scenario 没有 phase 字段，因此 Host 使用默认 phase0；Runtime 依据帧字段进入 detections 路径。</p><pre class="sequence-code">cmd_up
+  → StewardHost.scenario_for / load_episode
+  → WorldSim(PerceptionConfig(mode="ideal"))
+  → EgoSupervisor.reconcile
+  → Ego Runtime
+
+WorldSim._detections()
+  → RobotLink.sensors()
+  → EgoRuntime._poll_once()
+  → Estimator.update(frame)
+  → /ego/summary: e:cup + e:table</pre></article>
+<article class="sequence-card"><h3>C. 正式任务与测试客户端</h3><p>正式运行由 Ego Harness 编排工具；测试脚本替代语言模型，但从 Ego API 开始共用同一执行链。</p><pre class="sequence-code">正式：dispatch_scenario_task()
+      → HarnessChat.assign("robot", scenario.task)
+
+测试：cup_to_table(api.url)
+
+共同路径：
+/ego/explore → /ego/summary
+→ /ego/predict pick → /skill/run + wait
+→ /ego/predict place → /skill/run + wait
+→ /ego/summary 后验</pre></article>
+<article class="sequence-card"><h3>D. 收据与技能执行</h3><p>预测不会直接运动；Runtime 在 run 时重新检查收据，再让通用 SkillExecutor 控制机器人。</p><pre class="sequence-code">EgoRuntime.predict
+  → ESim.predict(current ES, skill, params)
+  → receipt(feasible, risk, plan, expiresAt)
+
+EgoRuntime.run
+  → 检查 used / feasible / expiresAt / risk
+  → SkillExecutor.start
+  → _pick 或 _place
+  → RobotLink.command
+  → WorldSim</pre></article>
+<article class="sequence-card"><h3>E. 两层验收</h3><p>机器人侧后验和世界侧独立判断不能互相替代。</p><pre class="sequence-code">机器人侧：
+/ego/summary
+  → placed["on"] == table e: ID
+
+世界侧（测试专用）：
+WorldSim.world_state()
+  → _relations()
+  → supported-by(w:cup-1, w:table-1)
+
+同时检查：最后一步 place、误差下降、leaks=0、空手 place 不可行</pre></article>
+<article class="sequence-card"><h3>F. 完整串接时序</h3><p>从按需构建到独立验收的主链。详细 Mermaid 版本见 Markdown 附录。</p><pre class="sequence-code">操作员 / 测试
+  → CLI / StewardHost
+  → ensure_scenario ──缺失──→ build_default_kitchen
+  → WorldSim(phase0 ideal detections)
+  → Ego Runtime ──→ Estimator / ES
+  → 任务客户端（Ego Harness 或 cup_to_table）
+      → explore ──→ Summary(e:cup, e:table)
+      → predict pick ──→ ESim receipt
+      → run/wait ──→ SkillExecutor ──→ RobotLink ──→ WorldSim
+      → predict place ──→ ESim receipt
+      → run/wait ──→ SkillExecutor ──→ RobotLink ──→ WorldSim
+      → Summary：cup.on == table
+  → 测试读取 World State：supported-by(cup, table)</pre></article>
+</div>
+<div class="capability-gap"><strong>代码边界</strong><code>cup_to_table()</code> 是确定性验收客户端，不是厨房专用控制器；厨房任务复用通用 ESim、pick/place 和机器人技能。正式 Ego Harness 与测试客户端的差异止于“谁决定调用顺序”。</div>
+</section>
+<footer class="footer"><span>STEWARD · 新增任务类别与模块分工</span><span>说明性动画 / 非物理仿真 / <a href="#">回到顶部 ↑</a></span></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const motionPreference=window.matchMedia('(prefers-reduced-motion: reduce)');
+let reduced=motionPreference.matches;
+motionPreference.addEventListener('change',event=>{reduced=event.matches});
+const steps=[
+['n-task','定义目标与场景','把玩具、桌子、说明书和初态交给场景构建；任务描述交给 EH；目标配置留在世界侧评分。','authoring/service.py · TOY_ASSEMBLY_TASK / toy_assembly_spec() / toy_assembly_goal()'],
+['n-world','世界运行并提供观测','WSim 维护真实物理状态。理想检测模式可从被检测零件的资产标记报告孔位；RGB-D 是另一条观测路径。','assets/generators.py → world/sim.py · _screw_holes()'],
+['n-es','融合为机器人自我态','检测孔位保存到 ES；没有孔位观测时使用类别先验，并标注 source。p 使用零件自身坐标系，不能直接当成世界坐标。','ego/estimator.py + ego/priors.py → ego/runtime.py · screwHoles'],
+['n-eh','理解与编排工具','EH 结合任务和 ES 选择动作。Ego 工具声明并转发 on、alignTo、hole、alignHoles 等参数；类别操作说明也帮助 EH 决策。','world/chat.py + dsh-tool-ego/src/index.ts · ego_predict'],
+['n-esim','预测并生成计划','ESim 用 ES 孔位计算平面偏移和 yaw，结合可达性与碰撞检查。配合物为带孔且非家具支撑面时，生成 mate: true。','ego/esim.py · _place_hole_align() / _mate_offset_yaw()'],
+['n-skill','执行计划并检查释放','执行器消费预测计划。mate 允许机翼伸出机身；普通桌面放置仍需要支撑检查。预测通过不能代替执行结果。','ego/skills.py · _over_support()'],
+['n-review','重新观察，再判断结果','EH 根据执行回执和新观测继续或修正。机器人自己的完成判断与世界侧独立评分分别保留，不能互相替代。','ego/runtime.py + world/goals.py · 观察 / 执行回执 / 独立评分']
+];
+let flowStep=0,flowTimer=null;
+function drawWires(){const area=$('architecture'),r=area.getBoundingClientRect(),svg=$('wires');svg.replaceChildren();const pairs=[['n-task','n-world'],['n-world','n-es'],['n-es','n-eh'],['n-eh','n-esim'],['n-esim','n-skill'],['n-skill','n-review'],['n-world','n-score']];pairs.forEach(([a,b],i)=>{const ar=$(a).getBoundingClientRect(),br=$(b).getBoundingClientRect(),x1=ar.left+ar.width/2-r.left,y1=ar.top+ar.height/2-r.top,x2=br.left+br.width/2-r.left,y2=br.top+br.height/2-r.top;const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',`M ${x1} ${y1} L ${x2} ${y2}`);path.setAttribute('class',`wire${i===6?' score-wire':i===flowStep-1?' active-wire':''}`);svg.append(path)})}
+function showFlow(n){flowStep=n;steps.forEach((s,i)=>{$(s[0]).classList.toggle('active',i===n);$(s[0]).classList.toggle('done',i<n);$(s[0]).setAttribute('aria-pressed',String(i===n))});$('step-title').textContent=steps[n][1];$('step-text').textContent=steps[n][2];$('step-source').textContent=steps[n][3];$('flow-pos').textContent=`${String(n+1).padStart(2,'0')} / 07`;$('flow-next').disabled=n===6;drawWires()}
+function stopFlow(){clearInterval(flowTimer);flowTimer=null;$('flow-play').textContent=flowStep===6?'重新播放':'播放数据流'}
+$('flow-play').onclick=()=>{if(flowTimer){stopFlow();return}if(flowStep===6)showFlow(0);$('flow-play').textContent='暂停';flowTimer=setInterval(()=>{if(flowStep<6)showFlow(flowStep+1);if(flowStep===6)stopFlow()},2600)};
+$('flow-next').onclick=()=>{stopFlow();showFlow(Math.min(flowStep+1,6))};$('flow-reset').onclick=()=>{stopFlow();showFlow(0)};
+document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{stopFlow();showFlow(Number(b.dataset.step))});$('n-score').onclick=()=>$('scoring').scrollIntoView({behavior:reduced?'instant':'smooth'});new ResizeObserver(drawWires).observe($('architecture'));showFlow(0);
+const cases={puzzle:[['场景与资产','拼片、盒盖参考图、桌面与初始摆放。换一张拼图主要涉及资产和配置。'],['感知与动作','识别身份、图案、位姿和正反面；抓取、翻面、匹配、精确摆放。'],['完成判断','检查拼片相对位置、朝向和正面朝上；地点要求仍需单独覆盖。']],toy:[['场景与资产','飞机、汽车两套零件，八根螺丝、一把螺丝刀，以及说明书和成品图。'],['感知与动作','孔位带 source；复用抓取和翻侧，扩展 place 孔位对齐与 mate 释放。'],['完成判断','现有目标只检查结构件位姿；紧固与顺序未覆盖，多成品完成判据也不匹配。']],cloth:[['场景与资产','衣物、操作台和初态，还需要可变形布料仿真；这里是扩展方向。'],['感知与动作','轮廓、角点、遮挡与折叠状态；提起、展开、对齐、折叠和释放，可能需要双臂。'],['完成判断','轮廓、尺寸、边缘对齐程度和最终位置；不能直接复用刚体位置评分。']]};
+function showCase(key){$('compare-content').replaceChildren(...cases[key].map(([title,text])=>{const c=document.createElement('div');c.className='compare-col';const h=document.createElement('h3');h.textContent=title;const p=document.createElement('p');p.textContent=text;c.append(h,p);return c}));document.querySelectorAll('[data-case]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.case===key)))}document.querySelectorAll('[data-case]').forEach(b=>b.onclick=()=>showCase(b.dataset.case));showCase('toy');
+let alignProgress=0,alignFrame=null,alignmentMode='mate';
+function updateAlign(){const p=alignProgress;$('wing').setAttribute('transform',`translate(${140*(1-p)} ${-55*(1-p)}) rotate(${22*(1-p)} 274 183)`);$('align-state').textContent=p<1?'正在对齐：平移与 yaw 调整':'孔位已重合 / 尚未表达紧固状态';$('mode-mate').setAttribute('aria-pressed',String(alignmentMode==='mate'));$('mode-normal').setAttribute('aria-pressed',String(alignmentMode==='normal'));$('align-result').textContent=p<1?'先演示对孔，再比较两个释放判据。':alignmentMode==='mate'?'mate 判据：中心位于配合物范围内，允许机翼伸出。这里仅满足释放几何条件。':'普通支撑判据：机翼宽于机身，完整投影不能被承接，会拒绝释放。';}
+$('align-play').onclick=()=>{cancelAnimationFrame(alignFrame);alignProgress=0;const start=performance.now(),duration=reduced?0:1800;function frame(now){const t=duration?Math.min((now-start)/duration,1):1;alignProgress=t*t*(3-2*t);updateAlign();if(t<1)alignFrame=requestAnimationFrame(frame)}alignFrame=requestAnimationFrame(frame)};$('align-reset').onclick=()=>{cancelAnimationFrame(alignFrame);alignProgress=0;updateAlign()};$('mode-mate').onclick=()=>{alignmentMode='mate';updateAlign()};$('mode-normal').onclick=()=>{alignmentMode='normal';updateAlign()};updateAlign();
+const nodeData=[['机身',190,133],['机翼',95,204],['起落架',285,204],['车身',635,141],['左前轮',485,99],['右前轮',785,99],['左后轮',485,211],['右后轮',785,211]];
+nodeData.forEach(([label,x,y])=>{const g=document.createElementNS('http://www.w3.org/2000/svg','g'),circle=document.createElementNS('http://www.w3.org/2000/svg','circle'),text=document.createElementNS('http://www.w3.org/2000/svg','text');circle.setAttribute('cx',x);circle.setAttribute('cy',y);circle.setAttribute('r',28);circle.setAttribute('class','g-node');text.setAttribute('x',x);text.setAttribute('y',y+5);text.setAttribute('text-anchor','middle');text.textContent=label;g.append(circle,text);$('score-nodes').append(g)});
+const graphPairs=[[0,1],[0,2],[3,4],[3,5],[3,6],[3,7]];let scoreTimer=null;
+function updateScore(){const n=Number($('score-range').value),parent=Array.from({length:8},(_,i)=>i);function find(x){while(parent[x]!==x)x=parent[x];return x}graphPairs.slice(0,n).forEach(([a,b])=>parent[find(a)]=find(b));const sizes={};parent.forEach((_,i)=>{const key=find(i);sizes[key]=(sizes[key]||0)+1});const largest=Math.max(...Object.values(sizes));$('constraint-count').textContent=`${n} / 6`;$('largest').textContent=String(largest);$('complete').textContent=String(largest===8);document.querySelectorAll('#score-edges .edge').forEach((e,i)=>e.classList.toggle('on',i<n));const joined=new Set(graphPairs.slice(0,n).flat());document.querySelectorAll('#score-nodes circle').forEach((e,i)=>e.classList.toggle('joined',joined.has(i)));$('score-explanation').textContent=n===6?'全部六条约束成立，但最大连通组只有 5 件，仍小于 8 件。当前 complete 始终为 false。':`已有 ${n} 条约束成立，最大连通组 ${largest} 件。飞机与汽车没有跨组约束；即使全部满足，最大连通组仍只有 5 件。`}
+function stopScore(){clearInterval(scoreTimer);scoreTimer=null;$('score-play').textContent='逐条演示'}$('score-range').addEventListener('input',()=>{stopScore();updateScore()});$('score-play').onclick=()=>{if(scoreTimer){stopScore();return}$('score-range').value=0;updateScore();$('score-play').textContent='暂停';scoreTimer=setInterval(()=>{$('score-range').value=Number($('score-range').value)+1;updateScore();if(Number($('score-range').value)===6)stopScore()},850)};updateScore();
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopFlow();stopScore()}});
+function resizeScoreGraph(){
+ const compact=$('score-graph').getBoundingClientRect().width<760;
+ $('score-graph').setAttribute('viewBox',compact?'0 0 360 550':'0 0 900 280');
+ const positions=compact?[[180,115],[90,190],[270,190],[180,390],[70,325],[290,325],[70,470],[290,470]]:nodeData.map(n=>n.slice(1));
+ const boxes=$('score-graph').querySelectorAll(':scope > rect');
+ [[12,12,336,225],[12,258,336,278]].forEach((values,i)=>{const regular=i?[390,26,490,230]:[20,26,340,230];['x','y','width','height'].forEach((a,j)=>boxes[i].setAttribute(a,(compact?values:regular)[j]))});
+ const labels=$('score-graph').querySelectorAll(':scope > text');labels.forEach((t,i)=>{t.setAttribute('x',compact?30:i?412:42);t.setAttribute('y',compact?(i?288:45):55)});
+ document.querySelectorAll('#score-nodes g').forEach((g,i)=>{const [x,y]=positions[i],c=g.querySelector('circle'),t=g.querySelector('text');c.setAttribute('cx',x);c.setAttribute('cy',y);t.setAttribute('x',x);t.setAttribute('y',y+5)});
+ document.querySelectorAll('#score-edges line').forEach((e,i)=>{const [a,b]=graphPairs[i];['x1','y1','x2','y2'].forEach((key,j)=>e.setAttribute(key,[...positions[a],...positions[b]][j]))});
+}
+new ResizeObserver(resizeScoreGraph).observe($('score-graph'));resizeScoreGraph();
+window.addEventListener('beforeprint',()=>document.querySelector('.reference').open=true);
+</script>
+</body>
+</html>

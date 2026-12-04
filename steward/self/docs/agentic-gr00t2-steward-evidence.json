@@ -1,0 +1,39 @@
+{
+  "checked_on": "2026-11-15",
+  "scope": "Read-only source/method checks; no real robot or live LLM",
+  "receipt_method_probe": {
+    "repeat_accepted": true,
+    "stored_used": false,
+    "executor_calls": 2,
+    "cross_session_rejected": true,
+    "limitation": "Actual methods extracted by AST; actuation, control ownership and logging stubbed"
+  },
+  "assembly_goal_probe": {
+    "satisfied": 6,
+    "total": 6,
+    "largestGroup": 5,
+    "entities": 8,
+    "complete": false
+  },
+  "assembly_goal_screws": [],
+  "registration_probe": {
+    "status": "axis_registered",
+    "directed_yaw_observed": false,
+    "alternative_frames": 2
+  },
+  "world_fasten_default_empty_env": "off",
+  "source_sha256": {
+    "steward/src/steward/ego/runtime.py": "62e3a0d53c82065062344d2e58f0759f3c4f7b0ccf078e65afdcef70e3b9363f",
+    "steward/src/steward/ego/esim.py": "cc86835ace0ea20541534664c4ee5a40479095a41a0ebf42914a4d4f741b23b0",
+    "steward/src/steward/ego/assemble.py": "a523498f101bcd1f7abf7844f71ed5be3752355b2326dc86c5b5136e52f82bfa",
+    "steward/src/steward/ego/fasten.py": "2ced83a65e69f0ce3b1eab05c2b65257cb0b12ec0f918e6c64551a3424c1cea2",
+    "steward/src/steward/ego/hole_registration.py": "e82903fb3874aa5cd4c09171d11f5a3df0c616f7ea869a74801b1b83da617e0c",
+    "steward/src/steward/authoring/service.py": "7a0992cbbd580af4764556d1d67b357045d1a4014ab81d41d75d5aec4f65c86b",
+    "steward/src/steward/world/goals.py": "b801ba6ca2b712efafca4f3aa8508d27a65f6a112af703209fe55c4e79e2f1fb",
+    "steward/src/steward/world/fastening.py": "9e3ff84b665cc491299672a6b2900e68bbe11375838212792375075db3e8749c",
+    "steward/dsh/packages/dsh-tool-ego/src/index.ts": "ae42ee2e693cc438b9cd421237c964db500916a4d01263a7f6f6734a05a0428f",
+    "steward/dsh/packages/dsh-ego-reflection/src/index.ts": "0ecd03dcbd7aa6a073d36135d7e68483eeaf583838b5972de1a9430b14f7f2f3",
+    "steward/dsh/packages/dsh-tool-ego-capabilities/src/index.ts": "c799322971baddca9e5ceb2544f42f749b4ed02a6062cac1a5c9773275563fe8",
+    "steward/dsh/packages/dsh-bundle-ego/cordis.patch.yml": "bf2f0dfdf7955f1ea444ff70066955c66a97906cd41a09c27a92932e79d89683"
+  }
+}

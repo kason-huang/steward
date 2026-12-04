@@ -71,8 +71,22 @@ def refresh_original_cabinet_collision(scene: dict) -> None:
     link["inertial"] = source_link["inertial"]
 
 
+def _coffee_table_spawn() -> dict:
+    """Return the default G1 root pose east of the coffee table, facing west."""
+    return {"p": [-1.95, 0.98, 0.0], "q": [0.0, 0.0, 0.0, 1.0]}
+
+
+def refresh_original_spawn(scene: dict, recorded_spawn: dict | None) -> None:
+    """Upgrade the recorded kitchen spawn in an older scene without changing custom poses."""
+    if recorded_spawn is None:
+        return
+    robot = next((entity for entity in scene["entities"] if entity["id"] == ROBOT), None)
+    if robot is not None and robot["pose"]["value"] == recorded_spawn:
+        robot["pose"] = exact(_coffee_table_spawn()).to_dict()
+
+
 def build_host_guests_original(service: AuthoringService) -> dict:
-    """Load the prepared room bundle and install its original start pose with Steward's G1."""
+    """Load the original room and place Steward's G1 at the coffee table."""
     from steward.authoring.service import AuthoringError
 
     root = Path(os.environ.get(ASSETS_ENV, str(_DEFAULT_ASSETS))).expanduser().resolve()
@@ -94,7 +108,7 @@ def build_host_guests_original(service: AuthoringService) -> dict:
                                 raise ValueError(f"missing or out-of-bundle asset {geom[key]}")
                             geom[key] = str(path)
         robot = robot_entity("agibot-g1")
-        robot.update(id=ROBOT, pose=exact(source["spawn"]).to_dict(), asset={"id": "agibot-g1"})
+        robot.update(id=ROBOT, pose=exact(_coffee_table_spawn()).to_dict(), asset={"id": "agibot-g1"})
         for joint in robot["body"]["joints"]:
             if joint["id"] in _LEFT_ARM_READY:
                 joint["q"] = exact([_LEFT_ARM_READY[joint["id"]]]).to_dict()

@@ -365,7 +365,15 @@ test('the thinking panel shows fetched capabilities and S0 encoder confirmation'
     state: { thinking: { robot: { entries: [{
       id: 'entry', step: 2, text: '', conclusion: ['run_code'],
       capabilities: ['puzzle_cat_task', 'spread_pieces_on_table'],
+      toolCalls: [{ name: 'ego_observe', status: 'completed' }],
+      capabilityCalls: [
+        { name: 'capability_get', capability: 'puzzle_cat_task', status: 'completed' },
+        { name: 'capability_save', capability: '<draft>', status: 'started' },
+        { name: 'capability_delete', capability: 'old_recipe', status: 'failed' },
+      ],
       s0Calls: [
+        { name: 'body_set_lift', status: 'reached', arguments: { liftM: 0.35 },
+          measuredJoints: { idx01_body_joint1: 0.34893066060287253 } },
         { name: 'body_set_joints', status: 'reached', arguments: { joint3: -0.12 },
           measuredJoints: { joint3: -0.12532341145091186 } },
         { name: 'body_set_gripper', status: 'failed', arguments: { action: '<invalid>' } },
@@ -376,11 +384,39 @@ test('the thinking panel shows fetched capabilities and S0 encoder confirmation'
   const thinking = html.slice(html.indexOf('const thinkingExpanded'), html.indexOf("$('thinkBody').addEventListener"));
   vm.runInContext(`${esc}\n${thinking}\nrenderThinking()`, context);
   assert.match(controls.thinkBody.markup, /后续调用：run_code/);
-  assert.match(controls.thinkBody.markup,
-    /已读取 Capability：<code>puzzle_cat_task<\/code>、<code>spread_pieces_on_table<\/code>/);
+  assert.match(controls.thinkBody.markup, /工具调用 <code>ego_observe<\/code> · 已返回/);
+  assert.match(controls.thinkBody.markup, /能力库调用 <code>capability_get<\/code> · <code>puzzle_cat_task<\/code> · 已返回/);
+  assert.match(controls.thinkBody.markup, /capability_save<\/code> · <code>&lt;draft&gt;<\/code> · 已发起/);
+  assert.match(controls.thinkBody.markup, /capability_delete<\/code> · <code>old_recipe<\/code> · 失败/);
+  assert.match(controls.thinkBody.markup, /body_set_lift<\/code> · 已到达 · 目标 \{&quot;liftM&quot;:0\.35\}/);
   assert.match(controls.thinkBody.markup, /S0 调用 <code>body_set_joints<\/code> · 已到达/);
   assert.match(controls.thinkBody.markup, /目标 \{&quot;joint3&quot;:-0\.12\} · 编码器 \{&quot;joint3&quot;:-0\.12532341145091186\}/);
   assert.match(controls.thinkBody.markup, /body_set_gripper<\/code> · 失败 · 目标 \{&quot;action&quot;:&quot;&lt;invalid&gt;&quot;\}/);
+});
+
+test('the robot activity box shows the level, action and result of actual skill calls', () => {
+  const controls = { rsSkillCalls: {}, rsSkillCount: {}, rsSkillList: {} };
+  const context = vm.createContext({
+    $: id => controls[id],
+    setText: (node, text) => { node.text = text; },
+    setHtml: (node, markup) => { node.markup = markup; },
+    robot: { sessionId: 'active', skillCalls: [
+      { level: 'S0', tool: 'body_set_lift', action: 'control', status: 'reached', targetLiftM: 0.35 },
+      { level: 'S1', tool: 'ego_predict', action: 'predict', status: 'infeasible', name: 'pick' },
+      { level: 'S2', tool: 'capability_get', action: 'get', status: 'completed', name: '<recipe>' },
+    ] },
+  });
+  const esc = html.split('\n').find(line => line.startsWith('const esc = '));
+  const status = html.split('\n').find(line => line.startsWith('const THINKING_CALL_STATUS'));
+  const skills = html.slice(html.indexOf('const ACTIVITY_SKILL_LEVELS'), html.indexOf('function renderRobotStatus'));
+  vm.runInContext(`${esc}\n${status}\n${skills}\nrenderRobotSkillCalls(robot)`, context);
+  assert.equal(controls.rsSkillCalls.hidden, false);
+  assert.equal(controls.rsSkillCount.text, '· 3 条');
+  assert.match(controls.rsSkillList.markup, /S0 直控<\/span><code>body_set_lift<\/code>.*已到达 · 目标 0\.35 m/);
+  assert.match(controls.rsSkillList.markup, /S1 技能<\/span><code>pick<\/code><code>ego_predict<\/code>.*预测 · 不可行/);
+  assert.match(controls.rsSkillList.markup, /S2 能力库<\/span><code>&lt;recipe&gt;<\/code>.*读取 · 已返回/);
+  vm.runInContext('renderRobotSkillCalls({})', context);
+  assert.equal(controls.rsSkillCalls.hidden, true);
 });
 
 test('the operator can resume only the displayed settled protection hold', async () => {

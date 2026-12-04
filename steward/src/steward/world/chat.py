@@ -35,6 +35,7 @@ from steward.ego.skill_catalog import PUBLIC_SKILLS
 from steward.embodiments import EMBODIMENTS
 from steward.net import HttpError, call
 from steward.world.preferences import OperatorPreferences
+from steward.world.thinking import session_skill_calls
 
 WORLD_BRIEF = (
     "你是 Steward 的 World Harness 操作员助手。一个世界仿真正在运行（机器人正在执行任务），"
@@ -608,6 +609,7 @@ class HarnessChat:
 
     def state(self, since: int = 0, activity_since: int = 0) -> dict:
         robot = {}
+        robot_home = None
         target = self._robot_target
         if "robot" in self.agents and target is not None:
             robot = {"control": self._robot_owner(target.task_url), "alerts": self._robot_alerts(target),
@@ -621,6 +623,7 @@ class HarnessChat:
             messages = [e.to_dict() for e in self._entries if e.id > since]
             if robot and target == self._robot_target:
                 agent = self.agents["robot"]
+                robot_home = agent.home
                 tools = agent.session_tools
                 plan = robot["plan"]
                 supported = plan.get("availableSkills") if isinstance(plan, dict) else None
@@ -642,6 +645,11 @@ class HarnessChat:
                      if name in tools.names and access in ("read", "control")]
                     if tools is not None and isinstance(s0_tools, dict) else None
                 )
+        if robot_home is not None and (session_id := agents["robot"]["sessionId"]):
+            try:
+                agents["robot"]["skillCalls"] = session_skill_calls(str(robot_home), session_id)
+            except (OSError, RuntimeError, TimeoutError, json.JSONDecodeError):
+                agents["robot"]["skillCalls"] = None
         return {"agents": agents, "messages": messages}
 
     def robot_turn_termination(self) -> str | None:

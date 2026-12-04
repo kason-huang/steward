@@ -31,6 +31,7 @@ from steward.authoring.host_guests import build_host_guests, host_guests_spec
 from steward.authoring.host_guests_original import SCENARIO as HOST_GUESTS_ORIGINAL_SCENARIO
 from steward.authoring.host_guests_original import (
     build_host_guests_original, host_guests_original_spec, refresh_original_cabinet_collision,
+    refresh_original_spawn,
 )
 from steward.authoring.merom import build_merom_house, merom_house_spec
 from steward.authoring.robot_tests import RETIRED_ROBOT_TESTS, ROBOT_TESTS, TEST_ASSETS, RobotTest
@@ -284,7 +285,10 @@ class AuthoringService:
         builtin_test = ROBOT_TESTS.get(name)
         if builtin_test is not None and scenario.get("testRevision") == builtin_test.revision:
             scenario["task"] = builtin_test.task
-        return scenario | {"sceneState": self.load_scene(scenario["scene"])}
+        scene = self.load_scene(scenario["scene"])
+        if name == HOST_GUESTS_ORIGINAL_SCENARIO:
+            refresh_original_spawn(scene, scenario.get("source", {}).get("spawn"))
+        return scenario | {"sceneState": scene}
 
     def list_scenarios(self) -> list[str]:
         return sorted(p.stem for p in (self.root / "scenarios").glob("*.json") if p.stem not in RETIRED_ROBOT_TESTS)

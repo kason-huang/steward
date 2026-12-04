@@ -1,0 +1,21 @@
+flowchart TB
+    Base["DeepSeek Harness<br/>模型适配 / Agent Loop / Session / PTC / 工具机制"]
+    Base --> EgoProfile["Ego profile + dsh-bundle-ego"]
+    Base --> WorldProfile["World profile + dsh-bundle-world"]
+    EgoProfile --> Tools["dsh-tool-ego<br/>模型可调用的机器人工具"]
+    Tools --> Service["dsh-ego<br/>EgoService 定义"]
+    Client["dsh-ego-runtime-client<br/>ctx.ego HTTP Provider"] -->|"实现"| Service
+    EgoProfile --> Client
+    Client --> EgoAPI["Python Ego API"]
+    EgoProfile --> Safety["dsh-robot-safety<br/>执行前检查 / estop"]
+    Safety --> Service
+    EgoProfile --> Reflect["dsh-ego-reflection<br/>失败证据与反思编排"]
+    Reflect --> Service
+    EgoProfile --> Caps["dsh-tool-ego-capabilities<br/>skill / recipe JSON"]
+    WorldProfile --> WorldTools["dsh-tool-world"]
+    WorldTools --> WorldService["dsh-world<br/>WorldService 定义"]
+    WorldClient["dsh-world-client<br/>HTTP Provider"] -->|"实现"| WorldService
+    WorldProfile --> WorldClient
+    WorldClient --> WCA["Python WCA"]
+    EgoProfile -.-> Optional["可选视觉生成 bundles<br/>rgbd_video_gen / NovelAnything"]
+    Optional -.-> Remote["对应工具 / Service / Client / 远程任务服务"]

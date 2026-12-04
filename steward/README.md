@@ -48,7 +48,7 @@ Focus either preview with a click or Tab: WASD moves the shared view horizontall
 
 The Ego State preview draws the robot and perceived objects in the same coordinate frame. A fixed arm such as PiPER uses its physical mounting pose, including the workbench height.
 
-The console's current-thinking panel labels each block with its model step, separates the text from subsequent tool calls, and highlights the latest step. The highlight identifies the latest recorded step, not whether the model is still generating. Blocks up to 2,000 characters appear unchanged; longer blocks show the last 2,000 characters with a truncation label and expand/collapse controls. Full text loads on demand from `GET /console/thinking?robot=<id>&entry=<id>`; expansion survives polling for the same entry and clears when that entry leaves the visible window. A failed load retains the preview and offers retry; episode resets exclude old sessions from full-text reads too. Each step lists the names successfully fetched by `capability_get` inside `run_code` once each. It also shows recorded S0 commands dispatched inside `run_code`, with targets, tool status, and measured joint values when the controller confirms arrival.
+The console's current-thinking panel labels each block with its model step, separates the text from subsequent tool calls, and highlights the latest step. The highlight identifies the latest recorded step, not whether the model is still generating. Blocks up to 2,000 characters appear unchanged; longer blocks show the last 2,000 characters with a truncation label and expand/collapse controls. Full text loads on demand from `GET /console/thinking?robot=<id>&entry=<id>`; expansion survives polling for the same entry and clears when that entry leaves the visible window. A failed load retains the preview and offers retry; episode resets exclude old sessions from full-text reads too. The panel shows tool calls made directly or through `run_code`, with their recorded status. Capability-library calls also show the program name when available. S0 commands show their targets and the encoder readings reported on arrival. The robot activity panel lists recent session calls with their S0, S1 or S2 level and recorded outcome. The S1 list distinguishes prediction from execution.
 
 The chat turn budget includes sending the prompt to the Harness process. When the operator cancels a robot turn, Steward requests a motion stop before handing back robot control.
 
@@ -189,7 +189,7 @@ uv run --locked steward up --scenario phase0-kitchen --body agibot-g1
 
 The [G1 profile](embodiments/agibot-g1.yaml) uses Steward's planar base, simulated head RGB-D and both native grippers. The MJCF retains both grippers' four-bar closures. The converter restores the USD's per-face body colours and hides collision geometry in the default view. Use a fresh destination for each conversion, including when regenerating an older grey archive.
 
-In a controlled G1 Ego Harness task, S2 calls S0 tools from `run_code`. Use `ego_capabilities` to discover them and `body_move_base` for short base-relative moves. `body_set_pose`, `body_set_gripper`, and `ego_gripper_pose` take `arm: "left"` or `arm: "right"`, defaulting to left. `body_set_lift` moves the shared lift independently of arm joint targets. Its `liftM` input is the extension in metres from the lowest position. `ego_motion_status` reports that extension from the encoder. `ego_capture_cameras` returns synchronized RGB and depth files from `head_camera`. Use `body_stop` to stop motion. Direct motion requires a clear path. For obstacle-aware navigation and left-arm pickup or placement, use `ego_predict` and `skill_run`.
+In a controlled G1 Ego Harness task, S2 calls S0 tools from `run_code`. Use `ego_capabilities` to discover them and `body_move_base` for short base-relative moves. `body_set_pose`, `body_set_gripper`, and `ego_gripper_pose` take `arm: "left"` or `arm: "right"`, defaulting to left. `body_set_lift` moves the shared lift independently of arm joint targets. Its `liftM` input is the extension in metres from the lowest position. `ego_motion_status` reports that extension from the encoder. `ego_capture_cameras` returns synchronized RGB and depth files from `head_camera`. Use `body_stop` to stop motion. Direct motion requires a clear path. For obstacle-aware navigation and left-arm pickup or placement, use `ego_predict` and `skill_run`. Navigation and skill docking in the G1 simulation allow wide, thin floor covers while checking other obstacles and grasp risk.
 
 ### Run RobotAgentBench G1 policies
 
@@ -218,7 +218,7 @@ The demo runs without a model key and prints the `stockWoodenTray` result. The w
 
 ### Run the RobotAgentBench guest visit
 
-`phase0-rab-host-guests-original` loads the bundled `host_guests_seed001` room, layout 43. It preserves the living room, kitchen, furniture and object positions, and starts G1 at the saved kitchen pose with the recorded left-arm angles. A fresh checkout or wheel installation includes the room and G1 archives. Use a fresh Steward data root when moving machines so scenario records are generated with local asset paths.
+`phase0-rab-host-guests-original` loads the bundled `host_guests_seed001` room, layout 43. It preserves the living room, kitchen, furniture and object positions, and starts G1 east of the coffee table at `(-1.95, 0.98, 0)` m facing the table, with the recorded left-arm angles. A fresh checkout or wheel installation includes the room and G1 archives. Use a fresh Steward data root when moving machines so scenario records are generated with local asset paths.
 
 Select the original guest visit from the Console's scenario list or launch it from the Steward directory.
 
@@ -291,7 +291,7 @@ Set `STEWARD_PIPER_MJCF` to use a local model and keep its meshes at the paths r
 
 ## Run with DeepSeek Harness
 
-In the local Console, use the selector beside **World State** to switch between **图像** and **Studio 3D**. Studio opens with the current view's near walls cut away and then uses its own camera. The image view provides object labels and a shared World and Ego camera. The Studio preview uses Chrome or Edge and MuJoCo Studio's Web Viewer from MuJoCo 4.0.1. To try it with the local virtual environment, run `uv pip install --python .venv/bin/python "mujoco==4.0.1"` from this directory and restart Steward.
+In the local Console, use the selector beside **World State** to switch between **图像** and **Studio 3D**. Studio opens with the current view's near walls cut away and then uses its own camera. The image view provides object labels and a shared World and Ego camera. The Studio preview uses Chrome or Edge. Run `uv sync --locked` from this directory to install MuJoCo 4.0.1 and its Web Viewer, then restart Steward.
 
 The **机器人相机** panel has its own **图像 / Studio 3D** selector. Studio shows one registered camera at a time and follows that camera as the robot moves. Switch back to **图像** to see the camera list again. The World Studio and robot camera Studio can run together.
 

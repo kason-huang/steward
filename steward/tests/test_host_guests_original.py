@@ -68,7 +68,39 @@ def test_existing_original_guest_visit_loads_corrected_cabinet(tmp_path):
     assert cabinet_link(service.load_scenario(SCENARIO)["sceneState"]) == link
 
 
-def test_g1_turns_at_the_original_guest_visit_spawn(tmp_path):
+def test_existing_guest_visit_upgrades_only_the_recorded_spawn(tmp_path):
+    service = AuthoringService(tmp_path)
+    service.ensure_scenario(SCENARIO)
+    recorded = service.load_scenario(SCENARIO)["source"]["spawn"]
+    path = tmp_path / "scenes" / f"{SCENARIO}.json"
+
+    def robot(scene):
+        return next(entity for entity in scene["entities"] if entity["id"] == ROBOT)
+
+    saved = json.loads(path.read_text())
+    default_pose = deepcopy(robot(saved)["pose"]["value"])
+    assert default_pose["p"] == [-1.95, 0.98, 0.0]
+    robot(saved)["pose"]["value"] = recorded
+    path.write_text(json.dumps(saved))
+    upgraded = service.load_scenario(SCENARIO)
+    assert robot(upgraded["sceneState"])["pose"]["value"] == default_pose
+    assert upgraded["source"]["spawn"] == recorded
+    assert json.loads(path.read_text()) == saved
+
+    custom = deepcopy(recorded)
+    custom["p"][0] += 0.1
+    robot(saved)["pose"]["value"] = custom
+    path.write_text(json.dumps(saved))
+    assert robot(service.load_scenario(SCENARIO)["sceneState"])["pose"]["value"] == custom
+
+
+def test_g1_turns_at_the_original_guest_visit_spawn(tmp_path, monkeypatch):
+    from steward.authoring import host_guests_original
+
+    service = AuthoringService(tmp_path / "source")
+    service.ensure_scenario(SCENARIO)
+    recorded_spawn = service.load_scenario(SCENARIO)["source"]["spawn"]
+    monkeypatch.setattr(host_guests_original, "_coffee_table_spawn", lambda: deepcopy(recorded_spawn))
     host = StewardHost(tmp_path, scenario=SCENARIO, body="agibot-g1", freeze_idle=True, speed=4).start()
     try:
         sim = host.sim
@@ -102,14 +134,14 @@ def test_g1_turns_at_the_original_guest_visit_spawn(tmp_path):
         host.stop()
 
 
-def test_original_guest_visit_restores_native_spawn_and_supports(tmp_path, monkeypatch):
+def test_original_guest_visit_restores_coffee_table_spawn_and_supports(tmp_path, monkeypatch):
     monkeypatch.delenv(ARCHIVE_ENV, raising=False)
     monkeypatch.delenv(ASSETS_ENV, raising=False)
     host = StewardHost(tmp_path, scenario=SCENARIO, body="agibot-g1")
     try:
         sim = host.sim
         assert host.scenario["source"]["episode"] == "host_guests_seed001"
-        spawn = {"p": [-0.632583, 5.925545, 0.0], "q": [0.678191, 0.0, 0.0, 0.734886]}
+        spawn = {"p": [-1.95, 0.98, 0.0], "q": [0.0, 0.0, 0.0, 1.0]}
         for key, value in spawn.items():
             assert sim._entity_pose(ROBOT)[key] == pytest.approx(value, abs=1e-6)
         tcp = sim.model.body(sim.build.names[ROBOT].bodies[GRIPPER]).id

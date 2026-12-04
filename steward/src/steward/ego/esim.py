@@ -47,6 +47,8 @@ FIXED_HEADING_TURN = ("this robot's base is fixed in place and cannot turn: each
 
 @dataclass
 class EsimConfig:
+    floor_cover_max_thickness_m: float = 0.0
+    """Maximum traversable thickness for wide covers near the floor, or zero to disable."""
     capture_radius: float = 0.05
     hole_fit_tolerance_m: float = 0.003  # sensor-fit tolerance, not a task acceptance criterion
     hole_assignment_limit: int = 4096  # bound work; ask for explicit feature selection above it
@@ -1489,7 +1491,8 @@ class Esim:
 
     def _floor_obstacles(self, es: SceneState, exclude: set[str]) -> list[Box2D]:
         return floor_obstacles(es, exclude, floor_obstacle_height=self.config.floor_obstacle_height,
-                               ground_clearance=self.ground_clearance)
+                               ground_clearance=self.ground_clearance,
+                               floor_cover_max_thickness_m=self.config.floor_cover_max_thickness_m)
 
     def _predict_pick(self, es: SceneState, params: dict) -> dict:
         target = es.find(params.get("target", ""))

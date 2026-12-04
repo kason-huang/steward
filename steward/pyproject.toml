@@ -4,7 +4,7 @@ version = "0.0.1"
 description = "Steward Phase 0: world simulation, rendering, and robot Ego Runtime"
 requires-python = ">=3.11"
 dependencies = [
-  "mujoco>=3.3",
+  "mujoco==4.0.1",
   "numpy>=1.26",
   "scipy>=1.11",  # cached mesh convex hulls for robot self-masking
   "pillow>=10.0",
@@ -15,7 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 providers = ["requests>=2.31"]
 localization = ["scipy>=1.11"]
-usd = ["mujoco==4.0.0", "mujoco-usd==4.0.0"]
+usd = ["mujoco-usd==4.0.1"]
 
 [project.scripts]
 steward = "steward.cli:main"

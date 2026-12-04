@@ -1,0 +1,14 @@
+Use case: infographic-diagram
+Asset type: a new standalone Chinese architecture illustration for the Steward robotics project.
+Create one wide 16:9, crisp, clean and highly legible engineering infographic. The reader should see what capabilities the embodied agent has and how they cooperate to execute a task. Title at upper left, exact: “Steward 具身智能体模块”. Use a white or warm white background, restrained navy and teal with a small amber accent for action validation, dark flat Chinese typography, simple line icons, aligned cards and ample whitespace. No ornamental text. It should look like a carefully typeset technical slide, readable on a laptop at a glance. Use short Simplified Chinese labels verbatim. No process diagrams, server icons, network addresses, or decorative hardware internals.
+
+Layout: a 3 × 2 grid of equally readable cards, with a clean S-shaped chain of five single-headed arrows. The upper row flows left to right, then directly down from top right to bottom right. The lower row flows right to left. Make arrowheads unambiguous and never run arrows through text. The exact card text and placement:
+- Top left: “感知” / “RGB-D · 识别与定位”
+- Top center: “状态估计与空间记忆” / “Ego-State（ES）”
+- Top right: “任务理解与规划” / “Ego Harness（EH）” / “程序编排 · run_code”
+- Bottom right: “动作预测与风险检查” / “ESim · 可达性与碰撞”
+- Bottom center: “技能执行” / “抓取 · 放置 · 开合”
+- Bottom left: “本体控制” / “底盘 · 机械臂 · 夹爪”
+On the arrow from bottom right to bottom center, if space permits, use the exact label “预测收据”.
+
+Above top right, add two small pills “任务指令” and “能力库”, each pointing into the planning card. The second pill has a small secondary label “复用程序” only if legible. For the physical loop, use a wide low-profile light blue strip beneath the cards, titled “环境与机器人本体”, with a tiny simple illustration of a wheeled manipulator with a camera and gripper facing a cup and table. Draw a short downward arrow from bottom-left “本体控制” into that strip labelled “动作”. Draw a separate return path from the strip along the far left margin, curving up and in to top-left “感知” with its arrowhead at “感知”, labelled “传感器观测”. Leave room for that path. A small side annotation outside the main grid may read “Observer 仅用于独立评估”, but only if isolated without any arrow into the agent. Do not add any other headings, cards, or arrows. Use titles as the dominant type and treat the cards and arrow topology as more important than illustrative detail. Respect exact Chinese typography. Keep the whole image within safe margins.
