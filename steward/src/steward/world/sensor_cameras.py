@@ -27,13 +27,12 @@ def _intrinsics(sensor):
 
 
 def _sensor_kinematics(sim, robot):
-    """Read encoders and fixed camera-to-reference mounts under the simulation lock.
+    """Read encoders and camera-to-reference poses under the simulation lock.
 
-    Only cameras welded to the same rigid body as the reference camera enter the packet: wrist
-    cameras ride moving links and need FK, so they stay out of this fixed-rig calibration.
+    G1 camera mounts use articulated FK. Other ordinary bodies publish their fixed rig.
     """
     names = sim.build.names[robot]
-    if _assembly_enabled():
+    if _assembly_enabled() or sim.template.entity(robot).category.value == G1_BODY:
         from steward.ego.kinematics import camera_rig
         encoders = {key: sim._joint_q(name) for key, name in names.joints.items()}
         return {"stamp": sim.time, "reference_camera": "head_camera", "calibration_source": "rig_calibration",
@@ -72,12 +71,13 @@ class CameraRenderer:
         with sim.lock:
             self._copy_snapshot(sim)
             packet = _sensor_kinematics(sim, robot)
-            if _assembly_enabled():
-                calibration = {s["id"]: dict(s["intrinsics"], **{k:s[k] for k in ("renderNearM",) if k in s}) for s in sim.robot_cameras(robot)}
-            else:
-                # Match the fixed-rig packet: skip wrist (and any other non-head-body) cameras.
-                calibration = {s["id"]: dict(s["intrinsics"]) for s in sim.robot_cameras(robot)
-                               if s["id"] in packet["views"]}
+            calibration = {}
+            for sensor in sim.robot_cameras(robot):
+                key = sensor["id"]
+                if _assembly_enabled() or key in packet["views"]:
+                    calibration[key] = dict(sensor["intrinsics"])
+                    if "renderNearM" in sensor:
+                        calibration[key]["renderNearM"] = sensor["renderNearM"]
             camera_names = {camera: sim.robot_camera_name(robot, camera) for camera in calibration}
             depth = sim.template.entity(robot).category.value == G1_BODY
         return {**packet, "images": self.render_data(camera_names, calibration, depth=depth)["views"]}
@@ -106,28 +106,19 @@ class CameraRenderer:
     def render_data(self, camera_names, calibration, *, depth=False):
         """Render each sensor id using its compiled name in the installed model and data."""
         mujoco.mj_forward(self.model, self.data)
+        from steward.world.camera_optics import clip_planes
+
         views = {}
-        if _assembly_enabled():
-            for camera, name in camera_names.items():
-                intrinsic = _intrinsics(calibration[camera])
-                key = (intrinsic["width"], intrinsic["height"])
-                if key not in self.renderers:
-                    self.renderers[key] = mujoco.Renderer(self.model, key[1], key[0])
-                renderer = self.renderers[key]
-                from steward.world.camera_optics import clip_planes
-                with clip_planes(self.model, calibration[camera]):
-                    renderer.update_scene(self.data, camera=name)
-                    views[camera] = intrinsic | {"rgb": renderer.render().copy()}
-        else:
-            for camera, name in camera_names.items():
-                intrinsic = _intrinsics(calibration[camera])
-                key = (intrinsic["width"], intrinsic["height"])
-                if key not in self.renderers:
-                    self.renderers[key] = mujoco.Renderer(self.model, key[1], key[0])
-                renderer = self.renderers[key]
+        for camera, name in camera_names.items():
+            intrinsic = _intrinsics(calibration[camera])
+            key = (intrinsic["width"], intrinsic["height"])
+            if key not in self.renderers:
+                self.renderers[key] = mujoco.Renderer(self.model, key[1], key[0])
+            renderer = self.renderers[key]
+            with clip_planes(self.model, calibration[camera]):
                 renderer.update_scene(self.data, camera=name)
                 views[camera] = intrinsic | {"rgb": renderer.render().copy()}
-                if depth:
+                if depth and not _assembly_enabled():
                     renderer.enable_depth_rendering()
                     try:
                         metres = renderer.render()

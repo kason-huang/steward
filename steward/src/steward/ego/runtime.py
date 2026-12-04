@@ -47,7 +47,9 @@ from steward.ego.perception import (PerceptionConfig, box_of, decimated, decode_
                                     top_face,
                                     top_face_array,
                                     world_up_face)
-from steward.ego.kinematics import gripper_pose
+from steward.assets.agibot_g1 import RIGHT_GRIPPER as G1_RIGHT_GRIPPER
+from steward.assets.agibot_g1 import WRIST_CAMERAS as G1_WRIST_CAMERAS
+from steward.ego.kinematics import camera_in_base, gripper_pose
 from steward.ego.arm import Arm
 from steward.ego.cobot_arm import PiperArm
 from steward.ego.esim import Esim, EsimConfig, PredictionError
@@ -214,7 +216,9 @@ def _fresh_look_prompts(category: str, color: str | None) -> tuple[str, ...]:
     return tuple(dict.fromkeys(out))[:3]  # three prompts at most: each one is a segmenter round trip
 
 
-def _anonymous_reading(frame: dict, cam: dict, believed: np.ndarray, cfg) -> np.ndarray | None:
+def _anonymous_reading(frame: dict, cam: dict, believed: np.ndarray, cfg, *,
+                       max_depth: float = 6.0, max_extent: np.ndarray | None = None,
+                       horizontal: bool = False) -> np.ndarray | None:
     """The world-frame centre of the anonymous instance that stands where ``believed`` says, or None.
 
     Without a robot-side segmenter the world's frames carry class-agnostic instance masks whose ids
@@ -236,13 +240,19 @@ def _anonymous_reading(frame: dict, cam: dict, believed: np.ndarray, cfg) -> np.
     for label in np.unique(labels):
         sel = labels == label
         dd = depth[ys[sel], xs[sel]].astype(np.float32)
-        ok = (dd > 0.05) & (dd < 6.0)
+        ok = (dd > 0.05) & (dd < max_depth)
         if int(ok.sum()) < cfg.relocate_min_points:
             continue
         pts = np.stack([dd[ok], -(xs[sel][ok] - cx) * dd[ok] / f, -(ys[sel][ok] - cy) * dd[ok] / f], axis=1)
-        centre = np.median(pts @ rot.T + origin, axis=0)
+        points = pts @ rot.T + origin
+        if max_extent is not None and np.any(np.ptp(points, axis=0) > max_extent):
+            continue
+        centre = np.median(points, axis=0)
         if abs(float(centre[2]) - float(believed[2])) > cfg.relocate_max_dz_m:
             continue  # an instance at another height is another thing (a table edge, the floor)
+        if horizontal:
+            # A close wrist may see the top of an object but not its centre height.
+            centre[2] = believed[2]
         dist = float(np.linalg.norm(centre - believed[:3]))
         if dist < best_d:
             best, best_d = centre, dist
@@ -364,7 +374,7 @@ class RobotLink:
         return call("GET", f"{self.url}/sensors/kinematics")
 
     def camera_calibration(self) -> dict:
-        """Fixed RGB intrinsics and camera-to-middle-RGB extrinsics, without image capture."""
+        """Camera intrinsics and encoder-synchronized transforms relative to the reference camera."""
         return call("GET", f"{self.url}/sensors/cameras/calibration")
 
     def rgb_recording_start(self, body: dict) -> dict:
@@ -643,7 +653,8 @@ class EgoRuntime:
                                                           else None),
                                           motion_policy=self.arm.motion_policy if self.arm is not None else None,
                                           waypoint_skills=frozenset(self._waypoint_skills),
-                                          read_place_grip=self._read_place_grip)
+                                          read_place_grip=self._read_place_grip,
+                                          wrist_pick=self._wrist_pick_reading if self.body_id == "agibot-g1" else None)
             from steward.ego.assembly_release_height import enforce_floor
             self.executor._assembly_release_floor = lambda plan: enforce_floor(self, plan)
             self.executor._frame_period_s = self.config.keyframe_max_s
@@ -689,7 +700,8 @@ class EgoRuntime:
                                           replan_insert_place=self._replan_insert_place,
                                           motion_policy=self.arm.motion_policy if self.arm is not None else None,
                                           waypoint_skills=frozenset(self._waypoint_skills),
-                                          read_place_grip=self._read_place_grip)
+                                          read_place_grip=self._read_place_grip,
+                                          wrist_pick=self._wrist_pick_reading if self.body_id == "agibot-g1" else None)
         self.monitor = MotionMonitor(self, self.config.monitor)
         self._view_scene: tuple[dict, int, float] | None = None  # (ES dict, version, stamp) for the view
         # The belief part of the motion state, recorded under ``_lock`` at each read and around each
@@ -2443,9 +2455,9 @@ class EgoRuntime:
         return result
 
     def capture_cameras(self) -> dict:
-        """Capture the existing robot RGB views without moving or changing the perception loop.
+        """Capture the robot camera views without moving or changing the perception loop.
 
-        The packet contains sensor images, intrinsics, fixed camera-to-reference calibration
+        The packet contains sensor images, intrinsics, camera-to-reference calibration
         and gripper kinematics computed from the same encoder sample. It does not provide an
         absolute camera pose.
         """
@@ -2473,7 +2485,7 @@ class EgoRuntime:
         return gripper_pose(self.estimator.robot_model, packet, gripper, virtual)
 
     def camera_calibration(self) -> dict:
-        """Read fixed camera calibration through the robot sensor port, with no absolute poses."""
+        """Read relative camera calibration and its encoder timestamp through the robot sensor port."""
         return self.link.camera_calibration()
 
     def prepare_novelanything(self, id: str, source_count: int | None = None) -> dict:
@@ -3285,6 +3297,35 @@ class EgoRuntime:
     def _check_control(self, owner: str | None) -> None:
         if self.control_owner is not None and owner != self.control_owner:
             raise PermissionError(f"the robot is controlled by {self.control_owner}; wait until it releases control")
+
+    def _wrist_pick_reading(self, target: str, max_shift: float) -> tuple[str, np.ndarray] | None:
+        """Read a nearby instance with the working wrist using the frame's own joint encoders."""
+        camera = G1_WRIST_CAMERAS["right" if self.gripper_link == G1_RIGHT_GRIPPER else "left"]
+        generation = self._skill_generation()
+        with self._lock:
+            track = self.estimator.tracks.get(target)
+            if track is None or camera not in self.estimator.cameras:
+                return None
+            believed, size = track.pos.copy(), track.size.copy()
+        try:
+            frame = decode_rgbd(self.link.rgbd(camera))
+            header = frame["header"]
+            if frame["camera"] != camera or frame["mask"] is None:
+                return None
+            with self._lock:
+                if generation != self._generation or header.get("episode") != self._episode:
+                    return None
+                header = self._feedback_header(header)
+                base = self.estimator.base_pose(header["odometry"])
+                mount = camera_in_base(self.estimator.robot_model, header["joints"], camera)
+            cam = pose_compose(base, mount)
+            cfg = replace(self.config, relocate_max_jump_m=max_shift,
+                          relocate_max_dz_m=float(size[2]) / 2 + max_shift)
+            point = _anonymous_reading(frame, cam, believed, cfg, max_depth=0.6,
+                                       max_extent=np.maximum(size * 2.0, 0.04), horizontal=True)
+            return (camera, point) if point is not None else None
+        except (HttpError, OSError, ValueError, KeyError):
+            return None
 
     def _fresh_look_once(self, target_id: str) -> bool:
         """At most one fresh look per target per few seconds of body time.

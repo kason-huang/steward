@@ -152,7 +152,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
     defineTool({
       name: 'ego_capture_cameras',
       description: capabilities?.body === 'agibot-g1'
-        ? 'Capture the G1 head RGB camera and depth in millimetres without moving. Returns image paths, camera calibration and synchronized gripper pose.'
+        ? 'Capture G1 head and both wrist RGB-D cameras without moving. Returns image paths, depth in millimetres, and relative camera and gripper transforms from the same encoder timestamp.'
         : 'Capture your left, original and right RGB cameras at one sensor timestamp without moving. '
         + 'Saves three JPEG images and a manifest in your workspace and returns their paths, pixel intrinsics K, '
         + 'and fixed camera_to_reference calibration in OpenCV axes, metres, relative to the original head camera. '
@@ -192,7 +192,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
     }),
     defineTool({
       name: 'ego_camera_calibration',
-      description: 'Read fixed RGB camera intrinsics and camera_to_reference transforms into the named reference camera frame '
+      description: 'Read RGB camera intrinsics and encoder-synchronized camera_to_reference transforms into the named reference camera frame '
         + '(OpenCV x right, y down, z forward; translation in metres) without images or motion. '
         + 'Each camera has pixel K and dimensions. No absolute camera pose is provided.',
       parameters: {},
@@ -204,7 +204,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
     defineTool({
       name: 'ego_gripper_pose',
       description: 'Read your gripper-link pose relative to your base and the robot cameras from current joint encoders, '
-        + 'your body model and fixed camera calibration. No motion or image capture. gripper_to_camera maps gripper-local '
+        + 'your body model and camera calibration. No motion or image capture. gripper_to_camera maps gripper-local '
         + 'points (x forward, y left, z up) into each OpenCV camera frame (x right, y down, z forward), translations in metres. '
         + 'The gripper frame is the gripper link origin. Includes sensor timestamp, measured joint positions and gripper_to_base. '
         + 'For a pose synchronized to images, use ego_capture_cameras and its embedded gripper_pose instead of combining separate calls.',
@@ -863,7 +863,7 @@ function assemblyTools(ego: EgoService, skills: EgoSkill[]): ToolDefinition[] {
     defineTool({
       name: 'ego_gripper_pose',
       description: 'Read your gripper-link pose relative to your base and the robot cameras from current joint encoders, '
-        + 'your body model and fixed camera calibration. No motion or image capture. gripper_to_camera maps gripper-local '
+        + 'your body model and camera calibration. No motion or image capture. gripper_to_camera maps gripper-local '
         + 'points (x forward, y left, z up) into each OpenCV camera frame (x right, y down, z forward), translations in metres. '
         + 'The gripper frame is the gripper link origin. Includes sensor timestamp, measured lift/reach and gripper_to_base. '
         + 'For a pose synchronized to images, use ego_capture_cameras and its embedded gripper_pose instead of combining separate calls.',

@@ -294,7 +294,8 @@ class SkillExecutor:
                      replan_insert_place: Callable[[dict], dict | None] | None = None,
                      motion_policy: MotionPolicy | None = None,
                      waypoint_skills: frozenset[str] = frozenset(),
-                     read_place_grip: Callable[[], bool] | None = None):
+                     read_place_grip: Callable[[], bool] | None = None,
+                     wrist_pick: Callable[[str, float], tuple[str, np.ndarray] | None] | None = None):
             """``clock`` is the robot link whose world clock times the control ticks (one hold per job,
             ``skill/<job id>``); without it a tick sleeps ``tick_s`` of wall time.
 
@@ -344,6 +345,7 @@ class SkillExecutor:
             from steward.ego.action_budget import reader
             self._state = reader(self, state_reader(state))
             self._read_place_grip = read_place_grip or (lambda: self._state()["gripper"]["holding"])
+            self._wrist_pick = wrist_pick
             from steward.ego import base_command_ledger
             if base_command_ledger.enabled():
                 base_command_ledger.install(self)
@@ -401,7 +403,8 @@ class SkillExecutor:
                      replan_insert_place: Callable[[dict], dict | None] | None = None,
                      motion_policy: MotionPolicy | None = None,
                      waypoint_skills: frozenset[str] = frozenset(),
-                     read_place_grip: Callable[[], bool] | None = None):
+                     read_place_grip: Callable[[], bool] | None = None,
+                     wrist_pick: Callable[[str, float], tuple[str, np.ndarray] | None] | None = None):
             """``clock`` is the robot link whose world clock times the control ticks (one hold per job,
             ``skill/<job id>``); without it a tick sleeps ``tick_s`` of wall time.
 
@@ -452,6 +455,7 @@ class SkillExecutor:
             self._command = command
             self._state = state
             self._read_place_grip = read_place_grip or (lambda: self._state()["gripper"]["holding"])
+            self._wrist_pick = wrist_pick
             if waypoint_skills - {"pick", "place"}:
                 raise ValueError("joint-waypoint execution supports only pick and place")
             self._waypoint_skills = waypoint_skills
@@ -1913,10 +1917,31 @@ class SkillExecutor:
             supply_check = getattr(self, '_supply_pregrasp_before_pick', None)
             if supply_check is not None:
                 supply_check(plan)
+        wrist_target = None
+        capture = float(plan.get("captureRadius", 0.05))
+        if self._wrist_pick is not None and not (fixed_height or "drawerEntry" in plan or plan.get("assemblyGrip")):
+            max_shift = min(0.025, capture / 2)
+            reading = self._wrist_pick(plan["target"], max_shift)
+            if self._stop.is_set():
+                raise SkillStopped()
+            if reading is not None:
+                camera, centre = reading
+                refined = aimed({"p": centre})
+                xy = refined["p"][:2]
+                reach = self._reach_to(xy, clamp=False)
+                if math.dist(xy, target["p"][:2]) <= max_shift and 0.05 <= reach <= self.config.reach_max:
+                    try:
+                        self._set_joint("reach", reach, tol=max_shift / 2)
+                    except OutOfReach:
+                        pass
+                    else:
+                        target = wrist_target = refined
+                        job.log.append(f"wrist localization {camera}: {plan['target']} depth refined")
+            if wrist_target is None:
+                job.log.append(f"wrist localization: using previous estimate for {plan['target']}")
         miss = float(np.linalg.norm(self._gripper_xy() - np.array(target["p"][:2])))
         # Tool-down drawer closes creep under a short reach cap; allow a centimetre more than the
         # plan's capture so TCP settle noise does not refuse a grasp that probes would find.
-        capture = float(plan.get("captureRadius", 0.05))
         if _assembly_enabled():
             if not stock_pick and over_rim and abs(float(plan.get("closePitch") or 0.0)) < 1e-3:
                 capture = max(capture, 0.14)
@@ -1965,7 +1990,7 @@ class SkillExecutor:
         if _assembly_enabled():
             for n, (forward, sideways, dz) in enumerate(probes):
                 seen = None if plan.get('assemblyGrip') or stock_pick or plan.get('placementXYCompensationVerticalPick') else self._state()['entities'].get(plan['target'])
-                latest = aimed(seen) if seen is not None else target
+                latest = wrist_target or (aimed(seen) if seen is not None else target)
                 o = self._state()["odometry"]
                 heading = np.array([math.cos(o["yaw"]), math.sin(o["yaw"])])
                 left = np.array([-heading[1], heading[0]])
@@ -2022,7 +2047,7 @@ class SkillExecutor:
         else:
             for n, (forward, sideways, dz) in enumerate(probes):
                 seen = None if plan.get('assemblyGrip') else self._state()['entities'].get(plan['target'])
-                latest = aimed(seen) if seen is not None else target
+                latest = wrist_target or (aimed(seen) if seen is not None else target)
                 o = self._state()["odometry"]
                 heading = np.array([math.cos(o["yaw"]), math.sin(o["yaw"])])
                 left = np.array([-heading[1], heading[0]])

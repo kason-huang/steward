@@ -35,6 +35,7 @@ RIGHT_GRIPPER = "steward_right_tcp"
 FINGERS = ("gripper_l_inner_link4", "gripper_l_outer_link4")
 RIGHT_FINGERS = ("gripper_r_inner_link4", "gripper_r_outer_link4")
 CAMERA = "head_camera"
+WRIST_CAMERAS = {"left": "L_wrist_camera", "right": "R_wrist_camera"}
 GRIPPER_OPEN = 0.785398
 GRIPPER_CLOSED = -0.10  # Limited closing preload against the native joint stop.
 # RobotAgentBench G1_omnipicker/robot.usda camera transforms and OpenCV pinhole intrinsics.
@@ -72,6 +73,25 @@ def _path() -> Path:
     return path
 
 
+def wrist_sensor(arm: str) -> dict:
+    """RGB-D sensor in its native wrist link frame, using the centered Ego projection."""
+    _, position, rotation, (width, height), (_, fy, _, _) = RAB_CAMS[arm]
+    axes = np.array([[0, 0, -1], [-1, 0, 0], [0, 1, 0]])
+    return {"id": WRIST_CAMERAS[arm], "kind": "rgbd",
+            "mount": pose(position, quat_from_matrix(matrix_from_quat(rotation) @ axes.T)),
+            "intrinsics": {"width": width, "height": height, "fovy": float(np.degrees(2 * np.arctan(height / (2 * fy))))},
+            "onDemand": True, "renderNearM": 0.02}
+
+
+def restore_wrist_cameras(entity: Entity) -> None:
+    """Register the native wrist sensors on saved G1 assets from before their exposure."""
+    for arm in WRIST_CAMERAS:
+        link = entity.rigid.link(RAB_CAMS[arm][0])
+        sensor = wrist_sensor(arm)
+        if not any(existing["id"] == sensor["id"] for existing in link.sensors):
+            link.sensors.append(sensor)
+
+
 @lru_cache(maxsize=2)
 def _load(path: Path, revision: int) -> tuple[bytes, mujoco.MjModel]:
     try:
@@ -85,6 +105,11 @@ def _load(path: Path, revision: int) -> tuple[bytes, mujoco.MjModel]:
             spec.body(f"/G01/{link}").add_camera(
                 name=f"rab_{key}", pos=pos, quat=quat, resolution=(width, height), sensor_size=(1, height / width),
                 focal_pixel=(fx, fy), principal_pixel=(cx - width / 2, height / 2 - cy))
+        for arm in WRIST_CAMERAS:
+            link, pos, quat, _, _ = RAB_CAMS[arm]
+            sensor = wrist_sensor(arm)
+            spec.body(f"/G01/{link}").add_camera(
+                name=sensor["id"], pos=pos, quat=quat, fovy=sensor["intrinsics"]["fovy"])
         # TCP at the calibrated native pad contact height.
         spec.body(GRIPPER).pos = [0.020, 0, 0.025]
         right_tcp = spec.body(RIGHT_GRIPPER) or spec.body("/G01/gripper_r_center_link").add_body(name=RIGHT_GRIPPER)
@@ -167,9 +192,11 @@ def g1_entity() -> Entity:
                             exact([0.0]), anchor=exact(joint.pos.tolist()), axis=exact(joint.axis.tolist()),
                             limits=exact(dict(zip(("lo", "hi"), joint.range.tolist(), strict=True))),
                             actuator={"kind": "position"} if short in HOME and "inner_joint" not in short else None))
-    return Entity(TEMPLATE_ID, "robot", exact(BODY_ID), exact(pose()),
-                  body=RigidTree(exact("planar"), links, joints), asset={"id": BODY_ID},
-                  state_vars={"gripper": exact("open")})
+    entity = Entity(TEMPLATE_ID, "robot", exact(BODY_ID), exact(pose()),
+                    body=RigidTree(exact("planar"), links, joints), asset={"id": BODY_ID},
+                    state_vars={"gripper": exact("open")})
+    restore_wrist_cameras(entity)
+    return entity
 
 
 def restore_right_tcp(entity: Entity) -> None:

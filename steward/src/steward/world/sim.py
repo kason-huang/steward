@@ -40,7 +40,7 @@ from steward.assets.agibot_g1 import (
     BODY_ID as G1_BODY, FINGERS as G1_FINGERS, GRIPPER as G1_GRIPPER, LIFT as G1_LIFT, ROOT_JOINTS as G1_ROOT_JOINTS,
     ROOT_CONTROLS as G1_ROOT_CONTROLS,
     RIGHT_FINGERS as G1_RIGHT_FINGERS, RIGHT_GRIPPER as G1_RIGHT_GRIPPER, TIMESTEP as G1_TIMESTEP,
-    restore_right_tcp,
+    restore_right_tcp, restore_wrist_cameras,
 )
 from steward.assets.xlerobot import BODY_ID as XLEROBOT_BODY, FINGERS as XLEROBOT_FINGERS, GRIPPER as XLEROBOT_GRIPPER
 from steward import rab_g1
@@ -441,6 +441,7 @@ class WorldSim:
         for entity in self.template.entities:
             if entity.role == "robot" and entity.category.value == G1_BODY:
                 restore_right_tcp(entity)
+                restore_wrist_cameras(entity)
         if any(e.role == "robot" and e.category.value == G1_BODY for e in self.template.entities):
             self.timestep = min(self.timestep, G1_TIMESTEP)
         cameras = [self._overview or self._default_overview()]
@@ -1749,7 +1750,7 @@ class WorldSim:
                     frame["masks"] = self.perception.masks
                 else:
                     seen: set = set()
-                    frame["detections"] = [det for c in cameras
+                    frame["detections"] = [det for c in cameras if not c.get("onDemand")
                                            for det in self._detections(robot_id, *self.camera_pose(robot_id, c["id"]), seen,
                                                                        self._sensor_rng(robot_id, f"detect/{c['id']}"))]
                 return frame
@@ -1803,7 +1804,10 @@ class WorldSim:
         the synthetic channel (see :mod:`steward.world.realseg`); each frame is long-polled and
         served exactly once, and the segmenter observes the primary camera. See :meth:`_rgbd_render`
         for the frame format."""
-        segmenter = self._realseg(robot_id)
+        # The streaming segmenter is mounted on the primary camera.
+        cameras = self.robot_cameras(robot_id)
+        primary = cameras[0]["id"] if cameras else None
+        segmenter = self._realseg(robot_id) if sensor_id in (None, primary) else None
         if segmenter is not None:
             blob = segmenter.get(timeout - 2.0)
             if blob is not None:
@@ -1846,54 +1850,33 @@ class WorldSim:
         return request.png
 
     def _rgbd_now(self, robot_id: str, sensor_id: str | None = None) -> bytes:
-        if _assembly_enabled():
-            with self.lock:
-                header = self.sensors(robot_id)
-                header.pop("imaging", None)
-                header.pop("detections", None)
-                _, sensor = self.camera_pose(robot_id, sensor_id)
-                width, height = sensor["intrinsics"]["width"], sensor["intrinsics"]["height"]
-                key = (width, height)
-                if key not in self._renderers:
-                    self._renderers[key] = mujoco.Renderer(self.model, height, width)
-                renderer = self._renderers[key]
-                from steward.world.camera_optics import clip_planes
-                with clip_planes(self.model, sensor):
-                    renderer.update_scene(self.data, camera=self.robot_camera_name(robot_id, sensor["id"]))
-                    self._shade(renderer)
-                    rgb = renderer.render().copy()
-                    renderer.enable_depth_rendering()
-                    try:
-                        depth = renderer.render().copy()
-                    finally:
-                        renderer.disable_depth_rendering()
-                    renderer.enable_segmentation_rendering()
-                    try:
-                        seg = renderer.render().copy()
-                    finally:
-                        renderer.disable_segmentation_rendering()
-                part_of, transparent = self._geom_parts(robot_id)
-        else:
-            with self.lock:
-                header = self.sensors(robot_id)
-                header.pop("imaging", None)
-                header.pop("detections", None)
-                _, sensor = self.camera_pose(robot_id, sensor_id)
-                width, height = sensor["intrinsics"]["width"], sensor["intrinsics"]["height"]
-                key = (width, height)
-                if key not in self._renderers:
-                    self._renderers[key] = mujoco.Renderer(self.model, height, width)
-                renderer = self._renderers[key]
+        from steward.world.camera_optics import clip_planes
+
+        with self.lock:
+            header = self.sensors(robot_id)
+            header.pop("imaging", None)
+            header.pop("detections", None)
+            _, sensor = self.camera_pose(robot_id, sensor_id)
+            width, height = sensor["intrinsics"]["width"], sensor["intrinsics"]["height"]
+            key = (width, height)
+            if key not in self._renderers:
+                self._renderers[key] = mujoco.Renderer(self.model, height, width)
+            renderer = self._renderers[key]
+            with clip_planes(self.model, sensor):
                 renderer.update_scene(self.data, camera=self.robot_camera_name(robot_id, sensor["id"]))
                 self._shade(renderer)
                 rgb = renderer.render().copy()
                 renderer.enable_depth_rendering()
-                depth = renderer.render().copy()
-                renderer.disable_depth_rendering()
+                try:
+                    depth = renderer.render().copy()
+                finally:
+                    renderer.disable_depth_rendering()
                 renderer.enable_segmentation_rendering()
-                seg = renderer.render().copy()
-                renderer.disable_segmentation_rendering()
-                part_of, transparent = self._geom_parts(robot_id)
+                try:
+                    seg = renderer.render().copy()
+                finally:
+                    renderer.disable_segmentation_rendering()
+            part_of, transparent = self._geom_parts(robot_id)
         geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         clear = np.where(geom >= 0, transparent[np.clip(geom, 0, None)], False)
         rng = self._sensor_rng(robot_id, f"rgbd/{sensor['id']}")
@@ -2126,49 +2109,37 @@ class WorldSim:
                 return
 
     def _render_now(self, camera: str | dict, width: int, height: int, fmt: str = "png") -> bytes:
-        if _assembly_enabled():
-            with self.lock:
-                key = (width, height)
-                if key not in self._renderers:
-                    self._renderers[key] = mujoco.Renderer(self.model, height, width)
-                renderer = self._renderers[key]
-                if isinstance(camera, dict):
-                    hidden = self.cutaway_walls(camera)
-                    saved = {gid: int(self.model.geom_group[gid]) for gid in hidden}
-                    try:
-                        for gid in hidden:
-                            self.model.geom_group[gid] = HIDDEN_GROUP
-                        # Free cameras are observer views; named (robot/overview) cameras keep the fixed jaws.
+        from steward.world.camera_optics import clip_planes
+
+        with self.lock:
+            key = (width, height)
+            if key not in self._renderers:
+                self._renderers[key] = mujoco.Renderer(self.model, height, width)
+            renderer = self._renderers[key]
+            if isinstance(camera, dict):
+                hidden = self.cutaway_walls(camera)
+                saved = {gid: int(self.model.geom_group[gid]) for gid in hidden}
+                try:
+                    for gid in hidden:
+                        self.model.geom_group[gid] = HIDDEN_GROUP
+                    if _assembly_enabled():
                         with shown_fingers(self.model, self.data, self.finger_display()):
                             renderer.update_scene(self.data, camera=free_camera(camera))
-                        self._shade(renderer)
-                    finally:
-                        for gid, group in saved.items():
-                            self.model.geom_group[gid] = group
-                else:
-                    renderer.update_scene(self.data, camera=camera)
-                    self._shade(renderer)
-        else:
-            with self.lock:
-                key = (width, height)
-                if key not in self._renderers:
-                    self._renderers[key] = mujoco.Renderer(self.model, height, width)
-                renderer = self._renderers[key]
-                if isinstance(camera, dict):
-                    hidden = self.cutaway_walls(camera)
-                    saved = {gid: int(self.model.geom_group[gid]) for gid in hidden}
-                    try:
-                        for gid in hidden:
-                            self.model.geom_group[gid] = HIDDEN_GROUP
+                    else:
                         renderer.update_scene(self.data, camera=free_camera(camera))
-                        self._shade(renderer)
-                    finally:
-                        for gid, group in saved.items():
-                            self.model.geom_group[gid] = group
-                else:
-                    renderer.update_scene(self.data, camera=camera)
                     self._shade(renderer)
-        return encode_image(renderer.render(), fmt)
+                finally:
+                    for gid, group in saved.items():
+                        self.model.geom_group[gid] = group
+                return encode_image(renderer.render(), fmt)
+
+            robot, _, _ = camera.rpartition("/")
+            optics = next((sensor for sensor in self.robot_cameras(robot)
+                           if self.robot_camera_name(robot, sensor["id"]) == camera), {}) if robot in self.robots else {}
+            with clip_planes(self.model, optics):
+                renderer.update_scene(self.data, camera=camera)
+                self._shade(renderer)
+                return encode_image(renderer.render(), fmt)
 
     def _shade(self, renderer: mujoco.Renderer) -> None:
         """Cast the key light when this world was built in the textured appearance."""

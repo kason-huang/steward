@@ -189,7 +189,7 @@ uv run --locked steward up --scenario phase0-kitchen --body agibot-g1
 
 [G1 配置](embodiments/agibot-g1.yaml)使用 Steward 的平面底盘、仿真头部 RGB-D 和左右两只原生夹爪。MJCF 保留左右夹爪的四连杆闭链。转换器恢复 USD 的机身分面配色，默认视图隐藏碰撞几何。每次转换请指定新的输出路径，包括重新生成旧版灰色归档。
 
-在持有控制权的 G1 Ego Harness 任务中，S2 通过 `run_code` 调用 S0。使用 `ego_capabilities` 查询可用接口，使用 `body_move_base` 在车体系内微调底盘。`body_set_pose`、`body_set_gripper` 和 `ego_gripper_pose` 接受 `arm: "left"` 或 `arm: "right"`，默认左手。`body_set_lift` 独立控制共用升降柱，保持两臂的关节目标。`liftM` 表示从最低点起算的行程，单位为米。`ego_motion_status` 返回编码器实测行程。`ego_capture_cameras` 保存 `head_camera` 同步采集的 RGB 和深度文件。通过 `body_stop` 停止运动。直控需要确认路径畅通。需要避障导航或用左手拿放物件时，使用 `ego_predict` 和 `skill_run`。G1 仿真的导航和技能停靠允许通过宽幅贴地薄覆盖物，同时检查其他障碍和抓取风险。
+在持有控制权的 G1 Ego Harness 任务中，S2 通过 `run_code` 调用 S0。使用 `ego_capabilities` 查询可用接口，使用 `body_move_base` 在车体系内微调底盘。`body_set_pose`、`body_set_gripper` 和 `ego_gripper_pose` 接受 `arm: "left"` 或 `arm: "right"`，默认左手。`body_set_lift` 独立控制共用升降柱，保持两臂的关节目标。`liftM` 表示从最低点起算的行程，单位为米。`ego_motion_status` 返回编码器实测行程。`ego_capture_cameras` 保存头部与双腕同步采集的 RGB 和深度文件。Console 可切换查看各路相机。抓取闭合前，G1 可用工作侧腕部深度细化位置，前提是观测能与目标匹配。通过 `body_stop` 停止运动。直控需要确认路径畅通。需要避障导航或用左手拿放物件时，使用 `ego_predict` 和 `skill_run`。G1 仿真的导航和技能停靠允许通过宽幅贴地薄覆盖物，同时检查其他障碍和抓取风险。
 
 ### 运行 RobotAgentBench G1 策略
 

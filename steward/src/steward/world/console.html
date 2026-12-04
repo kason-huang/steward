@@ -421,7 +421,7 @@
           <option value="studio">Studio 3D</option>
         </select>
       </h2>
-      <select id="robotStudioSensor" aria-label="选择 Studio 3D 相机" hidden></select>
+      <select id="robotStudioSensor" aria-label="选择机器人相机" hidden></select>
       <p class="caption" id="robotStudioError" role="status" hidden></p>
       <div class="viewport" id="vpRobotStudio" hidden>
         <iframe id="robotStudioFrame" title="MuJoCo Studio · 机器人相机" tabindex="-1"
@@ -432,9 +432,9 @@
           <img id="camRobot-head_camera" alt="头部相机"></div>
         <div class="cam" data-sensor="wide_camera"><p class="caption" id="camCaption-wide_camera">广角相机 · 短焦，看身前台面与夹爪（垂直视野 100°，俯 45°）</p>
           <img id="camRobot-wide_camera" alt="广角相机"></div>
-        <div class="cam" data-sensor="L_wrist_camera" hidden><p class="caption" id="camCaption-L_wrist_camera">左腕相机 · Piper 末端 eye-in-hand（垂直视野 ≈45°）</p>
+        <div class="cam" data-sensor="L_wrist_camera" hidden><p class="caption" id="camCaption-L_wrist_camera">左腕相机 · 随手臂移动</p>
           <img id="camRobot-L_wrist_camera" alt="左腕相机"></div>
-        <div class="cam" data-sensor="R_wrist_camera" hidden><p class="caption" id="camCaption-R_wrist_camera">右腕相机 · Piper 末端 eye-in-hand（垂直视野 ≈45°）</p>
+        <div class="cam" data-sensor="R_wrist_camera" hidden><p class="caption" id="camCaption-R_wrist_camera">右腕相机 · 随手臂移动</p>
           <img id="camRobot-R_wrist_camera" alt="右腕相机"></div>
       </div>
       <h2>SAM 分割结果</h2>
@@ -1951,12 +1951,15 @@ function showRobotCameraImage() {
 
 async function syncRobotStudio(sensors) {
   const previous = robotStudioSensor.value;
-  if (Array.from(robotStudioSensor.options, option => option.value).join() !== sensors.join()) {
-    robotStudioSensor.replaceChildren(...sensors.map(id =>
-      new Option((cameraCaption[id] || id).split(' · ')[0], id)));
-    if (sensors.includes(previous)) robotStudioSensor.value = previous;
+  const imageMode = robotCameraMode.value === 'image';
+  const options = imageMode && sensors.length > 1 ? ['all', ...sensors] : sensors;
+  if (Array.from(robotStudioSensor.options, option => option.value).join() !== options.join()) {
+    robotStudioSensor.replaceChildren(...options.map(id =>
+      new Option(id === 'all' ? '全部相机' : (cameraCaption[id] || id).split(' · ')[0], id)));
+    if (options.includes(previous)) robotStudioSensor.value = previous;
   }
-  if (robotCameraMode.value === 'image') return;
+  robotStudioSensor.hidden = sensors.length < 2;
+  if (imageMode) return;
   const error = $('robotStudioError');
   if (!robotId || !sensors.length) {
     robotCameraMode.value = 'image';
@@ -2042,8 +2045,10 @@ async function refreshRobotCamera() {
   const sensors = robotId ? activeRobotCameras() : [];
   await syncRobotStudio(sensors);
   if (!robotId || robotStudioKey !== null) return;
-  syncRobotCameraPanes(sensors);
-  await Promise.all(sensors.map(refreshCameraImage));
+  const selected = robotStudioSensor.value;
+  const visible = selected === 'all' ? sensors : sensors.filter(sensor => sensor === selected);
+  syncRobotCameraPanes(visible);
+  await Promise.all(visible.map(refreshCameraImage));
   if (robotStudioKey === null) {
     setText($('robotCamLabel'), `机器人相机 · ${robotId} · ${cameraMeter().toFixed(1)} fps`);
   }
