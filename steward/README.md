@@ -291,7 +291,7 @@ Set `STEWARD_PIPER_MJCF` to use a local model and keep its meshes at the paths r
 
 ## Run with DeepSeek Harness
 
-In the local Console, use the selector beside **World State** to switch between **图像** and **Studio 3D**. Studio opens with the current view's near walls cut away and then uses its own camera. The image view provides object labels and a shared World and Ego camera. The Studio preview uses Chrome or Edge. Run `uv sync --locked` from this directory to install MuJoCo 4.0.1 and its Web Viewer, then restart Steward.
+In the local Console, use the selector beside **World State** to switch between **图像** and **Studio 3D**. Studio opens with the current view's near walls cut away and then uses its own camera. Use **碰撞盒** to overlay the scene's box-shaped collision geometry in the World Studio view. The image view provides object labels and a shared World and Ego camera. The Studio preview uses Chrome or Edge. Run `uv sync --locked` from this directory to install MuJoCo 4.0.1 and its Web Viewer, then restart Steward.
 
 The **机器人相机** panel has its own **图像 / Studio 3D** selector. Studio shows one registered camera at a time and follows that camera as the robot moves. Switch back to **图像** to see the camera list again. The World Studio and robot camera Studio can run together.
 

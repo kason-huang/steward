@@ -172,6 +172,57 @@ def test_studio_stream_follows_world_motion_reset_and_scene_load(kitchen_root, t
         host.stop()
 
 
+def test_world_studio_collision_boxes_use_live_geometry_without_reloading(kitchen_root, monkeypatch):
+    pytest.importorskip("mujoco_studio_wasm")
+    from mujoco.studio.web import state_payload
+
+    frames = []
+    serialize = state_payload.serialize_state_payload
+
+    def capture(*args):
+        frames.append((args[0], [(list(g.size), list(g.pos)) for g in args[-2]]))
+        return serialize(*args)
+
+    monkeypatch.setattr(state_payload, "serialize_state_payload", capture)
+    host = StewardHost(kitchen_root, scenario="phase0-kitchen", freeze_idle=True).start()
+    try:
+        start = f"{host.wca.url}/console/studio"
+        toggle = f"{start}/collision-boxes"
+
+        def post(url, arguments):
+            return _pump_while(host, lambda: call("POST", url, arguments))
+
+        world = post(start, {})["value"]
+        model_crc, geometries = frames[-1]
+        assert world["collisionBoxes"] is False
+        assert not geometries
+        assert post(toggle, {"enabled": "true"})["error"].status == 400
+
+        assert post(toggle, {"enabled": True})["value"] == {"collisionBoxes": True}
+        assert post(start, {})["value"] == {**world, "collisionBoxes": True}
+        crc, boxes = frames[-1]
+        assert crc == model_crc
+        assert boxes
+        model = host.sim.model
+        first = next(g for g in range(model.ngeom)
+                     if (model.geom_contype[g] or model.geom_conaffinity[g])
+                     and model.geom_type[g] == int(mujoco.mjtGeom.mjGEOM_BOX)
+                     and model.geom_group[g] != HIDDEN_GROUP)
+        np.testing.assert_allclose(boxes[0], [model.geom_size[first], host.sim.data.geom_xpos[first]])
+
+        camera = post(f"{host.wca.url}/console/camera/studio", {
+            "robot": "w:robot-1", "sensor": "head_camera",
+        })
+        assert "value" in camera
+        assert frames[-1][1] == []
+
+        assert post(toggle, {"enabled": False})["value"] == {"collisionBoxes": False}
+        assert post(start, {})["value"] == world
+        assert frames[-1] == (model_crc, [])
+    finally:
+        host.stop()
+
+
 def test_missing_studio_keeps_the_console_available(kitchen_root, monkeypatch):
     monkeypatch.setitem(sys.modules, "mujoco_studio_wasm", None)
     host = StewardHost(kitchen_root, scenario="phase0-kitchen", freeze_idle=True).start()

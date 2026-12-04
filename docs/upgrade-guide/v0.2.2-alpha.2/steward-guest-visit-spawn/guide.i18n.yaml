@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-alpha.2/steward-guest-visit-spawn/guide.md
+/:
+  en: 33f4ae03cb2dc4da
+  zh: 6b59c2b92517df64
+/steward-guest-visit-spawn:
+  en: 34ba08074c70bd7c
+  zh: 38aa414ec142680b
+/steward-guest-visit-spawn/change:
+  en: e219e48c18c3e4b8
+  zh: d632867aae69f38f
+/steward-guest-visit-spawn/migration:
+  en: 4ec0b2fd574f254f
+  zh: 3fcefb983ec3bad7

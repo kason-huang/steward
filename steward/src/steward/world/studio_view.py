@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 _LOG = logging.getLogger(__name__)
 _FRAME_INTERVAL = 1 / 20
 _STATE_SPEC = int(mujoco.mjtState.mjSTATE_INTEGRATION)
+_COLLISION_BOX_COLOR = np.array([0.1, 0.85, 1.0, 0.26], dtype=np.float32)
 
 
 class StudioWorldView:
@@ -35,6 +36,8 @@ class StudioWorldView:
         self._model: mujoco.MjModel | None = None
         self._body_poses: tuple[bytes, bytes] | None = None
         self._hidden: tuple[int, ...] = ()
+        self.collision_boxes = False
+        self._collision_box_ids = np.empty(0, dtype=np.intp)
         self._robot_camera: tuple[str, str] | None = None
         self._camera_generation = 0
         self._crc = 0
@@ -113,6 +116,11 @@ class StudioWorldView:
             if model_changed:
                 self._model = copy.deepcopy(source)
                 self._model.geom_group[list(hidden)] = HIDDEN_GROUP
+                collidable = (source.geom_contype != 0) | (source.geom_conaffinity != 0)
+                boxes = source.geom_type == int(mujoco.mjtGeom.mjGEOM_BOX)
+                self._collision_box_ids = np.flatnonzero(
+                    collidable & boxes & (self._model.geom_group != HIDDEN_GROUP)
+                )[:state_payload.MAX_EXTRA_GEOMS]
                 self._source = source
                 self._body_poses = poses
                 self._hidden = hidden
@@ -122,6 +130,10 @@ class StudioWorldView:
                 self._model.vis.global_.cameraid = fixed_id
             state = np.empty(mujoco.mj_stateSize(source, _STATE_SPEC), dtype=np.float64)
             mujoco.mj_getState(source, sim.data, state, _STATE_SPEC)
+            boxes = ()
+            if self.collision_boxes:
+                ids = self._collision_box_ids
+                boxes = zip(source.geom_size[ids], sim.data.geom_xpos[ids], sim.data.geom_xmat[ids])
         model = self._model
         assert model is not None
         if model_changed:
@@ -135,9 +147,15 @@ class StudioWorldView:
             viewer_camera.fixedcamid = fixed_id
         elif camera is None:
             mujoco.mjv_defaultFreeCamera(model, viewer_camera)
+        extra_geoms = []
+        for size, position, rotation in boxes:
+            geom = mujoco.MjvGeom()
+            mujoco.mjv_initGeom(geom, mujoco.mjtGeom.mjGEOM_BOX, size, position, rotation, _COLLISION_BOX_COLOR)
+            geom.category = mujoco.mjtCatBit.mjCAT_DECOR
+            extra_geoms.append(geom)
         payload = state_payload.serialize_state_payload(
             self._crc, _STATE_SPEC, state.tobytes(), viewer_camera, mujoco.MjvPerturb(),
-            mujoco.MjvOption(), model, list(mujoco.MjvScene().flags), (), viewer_input,
+            mujoco.MjvOption(), model, list(mujoco.MjvScene().flags), extra_geoms, viewer_input,
         )
         server.update_state(payload)
 
@@ -150,4 +168,5 @@ class StudioWorldView:
         self._source = self._model = None
         self._body_poses = None
         self._hidden = ()
+        self.collision_boxes = False
         self._robot_camera = None

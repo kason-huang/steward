@@ -527,8 +527,19 @@ class StewardHost:
         def studio(q, b):
             def start():
                 camera = self.view_settings.camera if self.view_settings else None
-                return {"url": self.studio_view.start(self._require_sim(), camera)}
+                return {"url": self.studio_view.start(self._require_sim(), camera),
+                        "collisionBoxes": self.studio_view.collision_boxes}
             return self.on_main(start)
+
+        def studio_collision_boxes(q, b):
+            enabled = b.get("enabled")
+            if not isinstance(enabled, bool):
+                raise HttpError(400, "enabled must be a boolean")
+
+            def set_display():
+                self.studio_view.collision_boxes = enabled
+                return {"collisionBoxes": enabled}
+            return self.on_main(set_display)
 
         def camera_studio(q, b):
             robot, sensor = b.get("robot"), b.get("sensor")
@@ -563,6 +574,7 @@ class StewardHost:
             ("GET", "/console"): console_page,
             ("GET", "/console/state"): guard(lambda q, b: console_state(self)),
             ("POST", "/console/studio"): guard(studio),
+            ("POST", "/console/studio/collision-boxes"): guard(studio_collision_boxes),
             ("POST", "/console/camera/studio"): guard(camera_studio),
             ("POST", "/console/motion/resume"): guard(lambda q, b: self.resume_protected_motion(b)),
             ("GET", "/console/thinking"): guard(lambda q, b: console_thinking_text(self, q.get("robot", ""), q.get("entry", ""))),
@@ -606,6 +618,8 @@ class StewardHost:
             ("POST", "/wca/phase"): guard(lambda q, b: self._set_phase_request(b)),
             ("GET", "/console/chat"): guard(lambda q, b: self.chat.state(int(q.get("since", 0)), int(q.get("activity", 0)))),
             ("GET", "/console/prompts"): guard(lambda q, b: self.chat.prompts(q.get("after", ""))),
+            ("GET", "/console/skill-arguments"): guard(lambda q, b: self.chat.skill_arguments(
+                q.get("session", ""), q.get("call", ""))),
             ("GET", "/console/preferences"): guard(lambda q, b: self.chat.operator_preferences(
                 history=q.get("history") == "true")),
             ("POST", "/console/preferences"): guard(lambda q, b: self.chat.change_operator_preference(

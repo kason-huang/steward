@@ -17,6 +17,7 @@ import time
 import zstandard
 
 _TEXT_LIMIT = 2000
+_SKILL_ARGUMENT_PREVIEW = 180
 _TIME_BUDGET_S = 0.5
 _S0_COMMANDS = frozenset({
     "body_set_joints", "body_set_pose", "body_set_gripper", "body_move_base", "body_stop",
@@ -176,6 +177,20 @@ def _call_result(data: dict) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _skill_call_id(path: str, key: tuple) -> str:
+    return hashlib.sha256(json.dumps([path, key]).encode()).hexdigest()[:24]
+
+
+def session_skill_arguments(home: str, session_id: str, call_id: str) -> str:
+    """Return the recorded JSON arguments for a call in the selected session."""
+    path = _session_by_id(home, session_id)
+    if path is not None:
+        for key, data in _recorded_calls(_rows(path, time.monotonic() + _TIME_BUDGET_S)).items():
+            if _skill_call_id(path, key) == call_id and (args := _arguments(data)) is not None:
+                return json.dumps(args, ensure_ascii=False, indent=2)
+    raise KeyError(call_id)
+
+
 def session_skill_calls(home: str, session_id: str) -> list[dict]:
     """Project the current session's recent motion and capability calls for the activity panel."""
     path = _session_by_id(home, session_id)
@@ -183,7 +198,7 @@ def session_skill_calls(home: str, session_id: str) -> list[dict]:
         return []
     recent = []
     receipts: dict[str, str] = {}
-    for data in _recorded_calls(_rows(path, time.monotonic() + _TIME_BUDGET_S)).values():
+    for key, data in _recorded_calls(_rows(path, time.monotonic() + _TIME_BUDGET_S)).items():
         tool = data.get("name")
         status = _call_status(data)
         if tool in _S0_COMMANDS:
@@ -193,13 +208,11 @@ def session_skill_calls(home: str, session_id: str) -> list[dict]:
                 lift = (command["arguments"] or {}).get("liftM")
                 if type(lift) in (int, float):
                     call["targetLiftM"] = lift
-            recent.append(call)
         elif tool in _CAPABILITY_TOOLS:
             call = {"level": "S2", "tool": tool, "action": tool.removeprefix("capability_"), "status": status}
             name = (_arguments(data) or {}).get("name")
             if isinstance(name, str) and name:
                 call["name"] = name
-            recent.append(call)
         elif tool in ("ego_predict", "skill_run", "ego_explore"):
             args = _arguments(data) or {}
             result = _call_result(data) if status == "completed" else {}
@@ -222,8 +235,18 @@ def session_skill_calls(home: str, session_id: str) -> list[dict]:
                     "action": "predict" if tool == "ego_predict" else "execute", "status": status}
             if isinstance(name, str) and name:
                 call["name"] = name
-            recent.append(call)
-    return recent[-40:]
+        else:
+            continue
+        recent.append((key, call, data))
+    visible = []
+    for key, call, data in recent[-40:]:
+        if args := _arguments(data):
+            text = json.dumps(args, ensure_ascii=False, separators=(",", ":"))
+            call["arguments"] = text[:_SKILL_ARGUMENT_PREVIEW]
+            if len(text) > _SKILL_ARGUMENT_PREVIEW:
+                call["argumentsId"] = _skill_call_id(path, key)
+        visible.append(call)
+    return visible
 
 
 def _s0_call(data: dict) -> dict:

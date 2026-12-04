@@ -10,7 +10,7 @@ import zstandard
 
 from steward.net import HttpError
 from steward.world.console import _thinking, _thinking_homes, console_thinking_text
-from steward.world.thinking import session_files, session_prompts, session_skill_calls, thinking_state, thinking_text
+from steward.world.thinking import session_files, session_prompts, session_skill_arguments, session_skill_calls, thinking_state, thinking_text
 
 pytestmark = pytest.mark.steward_extension
 
@@ -312,12 +312,28 @@ def test_activity_skill_levels_use_named_session_and_distinguish_prediction_from
     calls = session_skill_calls(str(tmp_path), "active")
     assert calls == [
         {"level": "S0", "tool": "body_set_lift", "action": "control", "status": "reached",
-         "targetLiftM": 0.35},
-        {"level": "S1", "tool": "ego_predict", "action": "predict", "status": "infeasible", "name": "pick"},
-        {"level": "S1", "tool": "skill_run", "action": "execute", "status": "started", "name": "pick"},
-        {"level": "S2", "tool": "capability_get", "action": "get", "status": "failed", "name": "shelf_pick"},
+         "targetLiftM": 0.35, "arguments": '{"liftM":0.35}'},
+        {"level": "S1", "tool": "ego_predict", "action": "predict", "status": "infeasible", "name": "pick",
+         "arguments": '{"skill":"pick"}'},
+        {"level": "S1", "tool": "skill_run", "action": "execute", "status": "started", "name": "pick",
+         "arguments": '{"receipt":"receipt-1"}'},
+        {"level": "S2", "tool": "capability_get", "action": "get", "status": "failed", "name": "shelf_pick",
+         "arguments": '{"name":"shelf_pick"}'},
     ]
     assert session_skill_calls(str(tmp_path), "other") == []
     with path.open("ab") as stream:
         stream.write(compressor.compress(_row("tool/ptc-dispatch", 8, result(execute, {"state": "failed"}))))
     assert session_skill_calls(str(tmp_path), "active")[2] == {**calls[2], "status": "failed"}
+
+def test_activity_long_arguments_are_bounded_and_recoverable_in_the_named_session(tmp_path):
+    path = tmp_path / "sessions/workspace/active/session.v4.jsonl.zstd"
+    path.parent.mkdir(parents=True)
+    args = {"name": "recipe", "code": "return '<tag>';\n" * 200}
+    event = {"rootCallId": "root", "subCallId": "cap", "name": "capability_save", "arguments": args}
+    path.write_bytes(zstandard.ZstdCompressor().compress(_row("tool/ptc-dispatch-start", 1, event)))
+
+    call, = session_skill_calls(str(tmp_path), "active")
+    assert len(call["arguments"]) == 180
+    assert json.loads(session_skill_arguments(str(tmp_path), "active", call["argumentsId"])) == args
+    with pytest.raises(KeyError):
+        session_skill_arguments(str(tmp_path), "other", call["argumentsId"])

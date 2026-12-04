@@ -35,7 +35,7 @@ from steward.ego.skill_catalog import PUBLIC_SKILLS
 from steward.embodiments import EMBODIMENTS
 from steward.net import HttpError, call
 from steward.world.preferences import OperatorPreferences
-from steward.world.thinking import session_skill_calls
+from steward.world.thinking import session_skill_arguments, session_skill_calls
 
 WORLD_BRIEF = (
     "你是 Steward 的 World Harness 操作员助手。一个世界仿真正在运行（机器人正在执行任务），"
@@ -671,6 +671,23 @@ class HarnessChat:
             return session_prompts(str(home), session, after)
         except (OSError, RuntimeError, TimeoutError, json.JSONDecodeError) as exc:
             raise HttpError(503, "无法读取当前会话的 Prompt，请重试") from exc
+
+    def skill_arguments(self, session_id: str, call_id: str) -> dict:
+        """Read full call arguments for the current robot conversation."""
+        with self._lock:
+            agent = self.agents.get("robot")
+            home = agent.home if agent is not None and agent.session_id == session_id else None
+        if not session_id or not call_id:
+            raise HttpError(400, "需要指定会话和技能调用")
+        if home is None:
+            raise HttpError(404, "这条技能调用已不可用")
+        try:
+            text = session_skill_arguments(str(home), session_id, call_id)
+        except KeyError as exc:
+            raise HttpError(404, "这条技能调用已不可用") from exc
+        except (OSError, RuntimeError, TimeoutError, json.JSONDecodeError) as exc:
+            raise HttpError(503, "无法读取技能参数，请重试") from exc
+        return {"arguments": text}
 
     def send(self, key: str, text: str) -> dict:
         text = (text or "").strip()

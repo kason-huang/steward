@@ -153,8 +153,12 @@ def test_console_catalogue_matches_the_tools_reported_by_the_robot_session(tmp_p
         _wait_idle(chat, "robot")
         robot = chat.state()["agents"]["robot"]
         assert robot["skillCalls"] == [
-            {"level": "S1", "tool": "ego_predict", "action": "predict", "status": "started", "name": "pick"},
+            {"level": "S1", "tool": "ego_predict", "action": "predict", "status": "started", "name": "pick",
+             "arguments": '{"skill":"pick"}'},
         ]
+        with pytest.raises(HttpError) as stale_call:
+            chat.skill_arguments("other-session", "arbitrary-call")
+        assert stale_call.value.status == 404
         assert robot["sessionTools"] == sorted(event["tools"])
         assert robot["sessionSkills"] == ["pick", "look_around"]
         assert robot["sessionPredictionSkills"] == ["pick"]

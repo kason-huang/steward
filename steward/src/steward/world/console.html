@@ -167,13 +167,6 @@
   .robot-status { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: #11151a; padding: 8px 10px;
                   font-size: 12.5px; }
   .rs-now div { margin: 1px 0; } .rs-now .label { color: var(--muted); }
-  .rs-skill-calls { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 6px; }
-  .rs-skill-calls summary { cursor: pointer; }
-  .rs-skill-list { max-height: 8.5rem; overflow-y: auto; margin: 4px 0 0; padding: 0; list-style: none; }
-  .rs-skill-list li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; padding: 2px 0; }
-  .rs-skill-list .level { color: var(--ego); min-width: 64px; }
-  .rs-skill-list .outcome { color: var(--muted); }
-  .rs-skill-list .failed, .rs-skill-list .infeasible { color: #ffad9f; }
   .alert-ack { border-color: #ff6b6b; color: #ffb3b3; }
   .alert-ack[hidden] { display: none; }
   .rs-history { height: 240px; min-height: 80px; resize: vertical; overflow-y: auto; margin-top: 6px; border-top: 1px solid #20262e; padding-top: 4px;
@@ -187,6 +180,12 @@
   .rs-history .x { white-space: pre-wrap; word-break: break-word; }
   .rs-history .row.reflection .k, .rs-history .row.reflection .x { color: #7fe0c4; }
   .rs-history .row.think .k { color: #e6b3ff; } .rs-history .row.think .x { color: #d8d0e0; }
+  .rs-history .row.skill-call .t { color: var(--ego); }
+  .rs-history .row.skill-call .outcome { color: var(--muted); }
+  .rs-history .row.skill-call .args { display: block; margin: 0 0 3px; color: var(--muted);
+    white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rs-history .row.skill-call button { padding: 1px 6px; margin-left: 5px; font-size: 11px; }
+  .rs-history .row.skill-call .failed, .rs-history .row.skill-call .infeasible { color: #ffad9f; }
   .viewport.alerting { outline: 3px solid #ff4d4d; outline-offset: -3px; animation: alertOutline 1.1s ease-in-out infinite; }
   @keyframes alertTint { 0%, 100% { background: rgba(225, 30, 30, 0.38); } 50% { background: rgba(225, 30, 30, 0.04); } }
   .viewport.alerting::after { content: ''; position: absolute; inset: 0; pointer-events: none;
@@ -275,6 +274,7 @@
             <option value="image">图像</option>
             <option value="studio">Studio 3D</option>
           </select>
+          <button id="studioCollisionBoxes" type="button" aria-pressed="false" hidden>碰撞盒</button>
         </div>
         <div class="pane-stats" id="fpsWorld" aria-live="polite"></div>
         <div class="pane-stats" id="studioError" role="status" hidden></div>
@@ -311,11 +311,10 @@
         </div>
         <div class="robot-status" id="robotStatus">
           <div class="rs-now" id="rsNow">机器人尚未发布计划</div>
-          <details class="rs-skill-calls" id="rsSkillCalls" open hidden>
-            <summary>最近技能调用 <span id="rsSkillCount" class="hint"></span></summary>
-            <ul class="rs-skill-list" id="rsSkillList"></ul>
-          </details>
-          <div class="rs-history" id="rsHistory"></div>
+          <div class="rs-history" id="rsHistory">
+            <div id="rsActivity"></div>
+            <div id="rsSkillCalls"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -524,6 +523,7 @@ async function setWorldViewMode() {
   error.hidden = true;
   if (mode.value === 'image') {
     studioActive = false;
+    $('studioCollisionBoxes').hidden = true;
     $('studioFrame').removeAttribute('src');
     $('vpStudio').hidden = true;
     $('vpWorld').hidden = false;
@@ -534,10 +534,12 @@ async function setWorldViewMode() {
     if (!window.crossOriginIsolated || !('credentialless' in $('studioFrame'))) {
       throw new Error('请通过本机 Chrome 或 Edge 打开 Console');
     }
-    const { url } = await api('POST', '/console/studio', {});
+    const { url, collisionBoxes } = await api('POST', '/console/studio', {});
     if (request !== studioRequest) return;
     stopNavigation();
     studioActive = true;
+    setStudioCollisionBoxes(collisionBoxes);
+    $('studioCollisionBoxes').hidden = typeof collisionBoxes !== 'boolean';
     $('vpWorld').hidden = true;
     $('vpStudio').hidden = false;
     $('studioFrame').src = url;
@@ -548,6 +550,31 @@ async function setWorldViewMode() {
     mode.value = 'image';
     error.textContent = `Studio 3D 无法启动：${e.message || e}`;
     error.hidden = false;
+  }
+}
+
+function setStudioCollisionBoxes(enabled) {
+  const button = $('studioCollisionBoxes');
+  button.setAttribute('aria-pressed', String(enabled === true));
+  button.classList.toggle('on', enabled === true);
+}
+
+async function toggleStudioCollisionBoxes() {
+  const button = $('studioCollisionBoxes');
+  const error = $('studioError');
+  const enabled = button.getAttribute('aria-pressed') !== 'true';
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    const { collisionBoxes } = await api('POST', '/console/studio/collision-boxes', { enabled });
+    setStudioCollisionBoxes(collisionBoxes);
+  } catch (e) {
+    if (studioActive) {
+      error.textContent = `碰撞盒显示切换失败：${e.message || e}`;
+      error.hidden = false;
+    }
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -1467,19 +1494,33 @@ const ACTIVITY_SKILL_ACTIONS = { control: '直控', predict: '预测', execute: 
   list: '查目录', get: '读取', save: '保存', delete: '淘汰' };
 const ACTIVITY_SKILL_STATUS = { ...THINKING_CALL_STATUS, feasible: '可行', infeasible: '不可行',
   queued: '已排队', running: '已启动', succeeded: '成功', cancelled: '已取消', interrupted: '已中断' };
+const skillArgumentsExpanded = new Map();
+function renderRobotSkillArguments(call) {
+  if (!call.arguments) return '';
+  if (!call.argumentsId) return `<code class="args">${esc(call.arguments)}</code>`;
+  const detail = skillArgumentsExpanded.get(call.argumentsId);
+  const text = detail?.text ?? (call.arguments + '…');
+  const label = detail?.loading ? '正在读取…' : detail?.text ? '收起参数' : detail?.error ? '重试' : '展开参数';
+  return `<code class="args">${esc(text)}<button type="button" data-skill-arguments="${esc(call.argumentsId)}"`
+    + ` aria-expanded="${!!detail?.text}"${detail?.loading ? ' disabled' : ''}>${label}</button></code>`;
+}
 function renderRobotSkillCalls(robot) {
-  const calls = robot.skillCalls;
-  $('rsSkillCalls').hidden = !robot.sessionId || !Object.hasOwn(robot, 'skillCalls');
-  setText($('rsSkillCount'), calls?.length ? `· ${calls.length} 条` : '');
-  const rows = (calls || []).slice().reverse().map(call => {
+  const box = $('rsSkillCalls');
+  const calls = robot.sessionId ? robot.skillCalls : undefined;
+  const ids = new Set((calls || []).map(call => call.argumentsId));
+  for (const id of skillArgumentsExpanded.keys()) if (!ids.has(id)) skillArgumentsExpanded.delete(id);
+  const rows = (calls || []).map(call => {
     const level = ACTIVITY_SKILL_LEVELS[call.level] || call.level;
-    const name = call.name ? `<code>${esc(call.name)}</code>` : '';
-    const lift = typeof call.targetLiftM === 'number' ? ` · 目标 ${esc(call.targetLiftM)} m` : '';
+    const name = call.name ? ` <code>${esc(call.name)}</code>` : '';
+    const lift = !call.arguments && typeof call.targetLiftM === 'number' ? ` · 目标 ${esc(call.targetLiftM)} m` : '';
     const status = ACTIVITY_SKILL_STATUS[call.status] || call.status;
-    return `<li><span class="level">${esc(level)}</span>${name}<code>${esc(call.tool)}</code>`
-      + `<span class="outcome ${esc(call.status)}">${esc(ACTIVITY_SKILL_ACTIONS[call.action] || call.action)} · ${esc(status)}${lift}</span></li>`;
+    return `<div class="row skill-call"><span class="t">${esc(level)}</span>`
+      + `<span class="k">${esc(ACTIVITY_SKILL_ACTIONS[call.action] || call.action)}</span>`
+      + `<span class="x">${name} <code>${esc(call.tool)}</code>`
+      + ` <span class="outcome ${esc(call.status)}">· ${esc(status)}${lift}</span>`
+      + `${renderRobotSkillArguments(call)}</span></div>`;
   }).join('');
-  setHtml($('rsSkillList'), rows || `<li>${calls === null ? '暂时无法读取调用记录' : '本会话暂无技能调用'}</li>`);
+  setHtml(box, rows || (calls === null ? '<div class="row">暂时无法读取技能调用记录</div>' : ''));
 }
 function renderRobotStatus(chat) {
   // Macro step (phase), micro step (current action) and running skill of the robot, then its
@@ -1502,31 +1543,58 @@ function renderRobotStatus(chat) {
   setHtml($('rsNow'), view ? `<div><span class="label">宏观步骤：</span>${esc(macro)}</div>`
     + `<div><span class="label">微观步骤：</span>${esc(micro)}</div><div><span class="label">技能：</span>${esc(skill)}</div>${wait}`
     : (wait || '机器人尚未发布计划'));
-  renderRobotSkillCalls(robot);
-  if (!view) return;
   const box = $('rsHistory');
-  // A new runtime process (the operator's reset restarts it) or a runtime that rebooted itself: this
-  // view was asked for entries after the old process's last id, so the next poll fetches them all.
-  const booted = activityBoot !== null && view.boot !== activityBoot;
-  activityBoot = view.boot;
-  if ((view.activityLast || 0) < activityLast || booted) {
-    activityLast = 0; thinkLast = 0; box.innerHTML = '';
-    if (booted) return;
+  const activity = $('rsActivity');
+  // After a Runtime restart the current reply may still be filtered by the old cursor.
+  const booted = view && activityBoot !== null && view.boot !== activityBoot;
+  if (view) {
+    activityBoot = view.boot;
+    if (booted || (view.activityLast || 0) < activityLast) {
+      activityLast = 0; thinkLast = 0; activity.innerHTML = '';
+    }
   }
-  if (selecting(box)) return;  // the rows not added now come again with the next poll
-  const fresh = (view.activity || []).filter(e => e.id > activityLast);
-  const thoughts = (chat.messages || []).filter(m => m.agent === 'robot' && m.role === 'assistant' && m.id > thinkLast);
-  if (!fresh.length && !thoughts.length) return;
+  if (selecting(box)) return;
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
-  const row = (kind, t, text) => `<div class="row ${kind}"><span class="t">t=${t.toFixed(0)}s</span>`
-    + `<span class="k">${ACTIVITY_KINDS[kind] || kind}</span><span class="x">${esc(text)}</span></div>`;
-  box.insertAdjacentHTML('beforeend', fresh.map(e => row(e.kind, e.t, e.kind === 'state' ? (PLAN_STATES[e.text] || e.text) : e.text))
-    .concat(thoughts.map(m => row('think', view.t, m.text))).join(''));
-  while (box.children.length > 300) box.firstChild.remove();
-  if (fresh.length) activityLast = fresh[fresh.length - 1].id;
-  if (thoughts.length) thinkLast = thoughts[thoughts.length - 1].id;
+  if (view && !booted) {
+    const fresh = (view.activity || []).filter(e => e.id > activityLast);
+    const thoughts = (chat.messages || []).filter(m => m.agent === 'robot' && m.role === 'assistant' && m.id > thinkLast);
+    const row = (kind, t, text) => `<div class="row ${kind}"><span class="t">t=${t.toFixed(0)}s</span>`
+      + `<span class="k">${ACTIVITY_KINDS[kind] || kind}</span><span class="x">${esc(text)}</span></div>`;
+    if (fresh.length || thoughts.length) {
+      activity.insertAdjacentHTML('beforeend', fresh.map(e => row(e.kind, e.t, e.kind === 'state' ? (PLAN_STATES[e.text] || e.text) : e.text))
+        .concat(thoughts.map(m => row('think', view.t, m.text))).join(''));
+      while (activity.children.length > 300) activity.firstChild.remove();
+      if (fresh.length) activityLast = fresh[fresh.length - 1].id;
+      if (thoughts.length) thinkLast = thoughts[thoughts.length - 1].id;
+    }
+  }
+  renderRobotSkillCalls(robot);
   if (nearBottom) box.scrollTop = box.scrollHeight;
 }
+$('rsSkillCalls').addEventListener('click', async event => {
+  const button = event.target.closest('button[data-skill-arguments]');
+  const robot = chatState?.agents?.robot;
+  if (!button || !robot?.sessionId) return;
+  const id = button.dataset.skillArguments;
+  if (skillArgumentsExpanded.get(id)?.text) {
+    skillArgumentsExpanded.delete(id);
+    renderRobotSkillCalls(robot);
+    return;
+  }
+  const detail = {loading: true};
+  skillArgumentsExpanded.set(id, detail);
+  renderRobotSkillCalls(robot);
+  try {
+    const response = await api('GET', `/console/skill-arguments?session=${encodeURIComponent(robot.sessionId)}&call=${encodeURIComponent(id)}`);
+    detail.text = response.arguments;
+  } catch {
+    detail.error = true;
+  } finally {
+    detail.loading = false;
+    const current = chatState?.agents?.robot;
+    if (current?.sessionId === robot.sessionId && skillArgumentsExpanded.get(id) === detail) renderRobotSkillCalls(current);
+  }
+});
 async function refreshChat() {
   try {
     chatState = await api('GET', `/console/chat?activity=${activityLast}`);
@@ -2171,6 +2239,7 @@ for (const id of ['showGtLabels', 'showEgoLabels', 'showSigma', 'showError']) $(
 
 $('fps').value = String(fps);
 $('worldViewMode').onchange = setWorldViewMode;
+$('studioCollisionBoxes').onclick = toggleStudioCollisionBoxes;
 $('showLocalization').onclick = () => showLocalization($('localizationPanel').hidden);
 $('localizationLayer').onchange = drawLocalization;
 $('egoInspectorObject').onchange = () => renderEgoInspector(state?.robots?.[robotId]?.ego);

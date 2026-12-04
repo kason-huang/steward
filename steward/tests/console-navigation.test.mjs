@@ -395,28 +395,31 @@ test('the thinking panel shows fetched capabilities and S0 encoder confirmation'
 });
 
 test('the robot activity box shows the level, action and result of actual skill calls', () => {
-  const controls = { rsSkillCalls: {}, rsSkillCount: {}, rsSkillList: {} };
+  const controls = { rsSkillCalls: {} };
+  assert.match(html, /id="rsHistory">\s*<div id="rsActivity"><\/div>\s*<div id="rsSkillCalls"><\/div>/);
   const context = vm.createContext({
     $: id => controls[id],
-    setText: (node, text) => { node.text = text; },
     setHtml: (node, markup) => { node.markup = markup; },
     robot: { sessionId: 'active', skillCalls: [
-      { level: 'S0', tool: 'body_set_lift', action: 'control', status: 'reached', targetLiftM: 0.35 },
-      { level: 'S1', tool: 'ego_predict', action: 'predict', status: 'infeasible', name: 'pick' },
-      { level: 'S2', tool: 'capability_get', action: 'get', status: 'completed', name: '<recipe>' },
+      { level: 'S0', tool: 'body_set_lift', action: 'control', status: 'reached', targetLiftM: 0.35,
+        arguments: '{"liftM":0.35}' },
+      { level: 'S1', tool: 'ego_predict', action: 'predict', status: 'infeasible', name: 'pick',
+        arguments: '{"skill":"pick","target":"e:2"}' },
+      { level: 'S2', tool: 'capability_get', action: 'get', status: 'completed', name: '<recipe>',
+        arguments: '<safe-preview>', argumentsId: 'long-args' },
     ] },
   });
   const esc = html.split('\n').find(line => line.startsWith('const esc = '));
   const status = html.split('\n').find(line => line.startsWith('const THINKING_CALL_STATUS'));
   const skills = html.slice(html.indexOf('const ACTIVITY_SKILL_LEVELS'), html.indexOf('function renderRobotStatus'));
   vm.runInContext(`${esc}\n${status}\n${skills}\nrenderRobotSkillCalls(robot)`, context);
-  assert.equal(controls.rsSkillCalls.hidden, false);
-  assert.equal(controls.rsSkillCount.text, '· 3 条');
-  assert.match(controls.rsSkillList.markup, /S0 直控<\/span><code>body_set_lift<\/code>.*已到达 · 目标 0\.35 m/);
-  assert.match(controls.rsSkillList.markup, /S1 技能<\/span><code>pick<\/code><code>ego_predict<\/code>.*预测 · 不可行/);
-  assert.match(controls.rsSkillList.markup, /S2 能力库<\/span><code>&lt;recipe&gt;<\/code>.*读取 · 已返回/);
+  assert.match(controls.rsSkillCalls.markup, /S0 直控<\/span>.*body_set_lift<\/code>.*已到达.*\{&quot;liftM&quot;:0\.35\}/);
+  assert.match(controls.rsSkillCalls.markup, /S1 技能<\/span>.*预测<\/span>.*<code>pick<\/code> <code>ego_predict<\/code>.*不可行/);
+  assert.match(controls.rsSkillCalls.markup, /S2 能力库<\/span>.*读取<\/span>.*<code>&lt;recipe&gt;<\/code>.*已返回/);
+  assert.match(controls.rsSkillCalls.markup, /&quot;target&quot;:&quot;e:2&quot;/);
+  assert.match(controls.rsSkillCalls.markup, /&lt;safe-preview&gt;…<button.*展开参数/);
   vm.runInContext('renderRobotSkillCalls({})', context);
-  assert.equal(controls.rsSkillCalls.hidden, true);
+  assert.equal(controls.rsSkillCalls.markup, '');
 });
 
 test('the operator can resume only the displayed settled protection hold', async () => {
