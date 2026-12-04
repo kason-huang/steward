@@ -37,6 +37,7 @@
   .viewport img, .viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #vpStudio iframe, #vpRobotStudio iframe { width: 100%; height: 100%; border: 0; display: block; }
   #vpRobotStudio { cursor: default; }
+  #robotCameraChoices:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   /* Give the Studio 4.0.1 footer its own space below the clipped camera viewport. */
   #vpRobotStudio iframe { height: calc(100% + 32px); pointer-events: none; }
   #worldViewMode { margin-left: auto; }
@@ -421,7 +422,7 @@
           <option value="studio">Studio 3D</option>
         </select>
       </h2>
-      <select id="robotStudioSensor" aria-label="选择机器人相机" hidden></select>
+      <div id="robotCameraChoices" role="group" aria-label="机器人相机视角" hidden></div>
       <p class="caption" id="robotStudioError" role="status" hidden></p>
       <div class="viewport" id="vpRobotStudio" hidden>
         <iframe id="robotStudioFrame" title="MuJoCo Studio · 机器人相机" tabindex="-1"
@@ -1937,7 +1938,8 @@ function activeRobotCameras() {
   return ['head_camera', 'wide_camera'];
 }
 const robotCameraMode = $('robotCameraMode');
-const robotStudioSensor = $('robotStudioSensor');
+const robotCameraChoices = $('robotCameraChoices');
+let robotCameraSensor = 'all';
 const robotStudioFrame = $('robotStudioFrame');
 let robotStudioKey = null, robotStudioPending = false;
 
@@ -1945,20 +1947,38 @@ function showRobotCameraImage() {
   robotStudioKey = null;
   robotStudioFrame.removeAttribute('src');
   $('vpRobotStudio').hidden = true;
-  robotStudioSensor.hidden = true;
   $('robotCamList').hidden = false;
 }
 
-async function syncRobotStudio(sensors) {
-  const previous = robotStudioSensor.value;
-  const imageMode = robotCameraMode.value === 'image';
+function selectRobotCamera(sensor) {
+  robotCameraSensor = sensor;
+  refreshRobotCamera();
+}
+
+function renderRobotCameraChoices(sensors, imageMode) {
   const options = imageMode && sensors.length > 1 ? ['all', ...sensors] : sensors;
-  if (Array.from(robotStudioSensor.options, option => option.value).join() !== options.join()) {
-    robotStudioSensor.replaceChildren(...options.map(id =>
-      new Option(id === 'all' ? '全部相机' : (cameraCaption[id] || id).split(' · ')[0], id)));
-    if (options.includes(previous)) robotStudioSensor.value = previous;
+  if (!options.includes(robotCameraSensor)) robotCameraSensor = options[0] ?? '';
+  if (Array.from(robotCameraChoices.children, button => button.value).join() !== options.join()) {
+    robotCameraChoices.replaceChildren(...options.map(id => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.value = id;
+      button.textContent = id === 'all' ? '全部相机' : (cameraCaption[id] || id).split(' · ')[0];
+      button.onclick = () => selectRobotCamera(id);
+      return button;
+    }));
   }
-  robotStudioSensor.hidden = sensors.length < 2;
+  robotCameraChoices.hidden = sensors.length === 0 || (imageMode && sensors.length === 1);
+  for (const button of robotCameraChoices.children) {
+    const selected = button.value === robotCameraSensor;
+    button.setAttribute('aria-pressed', String(selected));
+    button.classList.toggle('on', selected);
+  }
+}
+
+async function syncRobotStudio(sensors) {
+  const imageMode = robotCameraMode.value === 'image';
+  renderRobotCameraChoices(sensors, imageMode);
   if (imageMode) return;
   const error = $('robotStudioError');
   if (!robotId || !sensors.length) {
@@ -1968,12 +1988,11 @@ async function syncRobotStudio(sensors) {
     error.hidden = false;
     return;
   }
-  robotStudioSensor.hidden = sensors.length < 2;
-  const robot = robotId, sensor = robotStudioSensor.value;
+  const robot = robotId, sensor = robotCameraSensor;
   const key = JSON.stringify([robot, sensor]);
   if (robotStudioKey === key || robotStudioPending) return;
   const current = () => robotCameraMode.value === 'studio'
-    && robotId === robot && robotStudioSensor.value === sensor;
+    && robotId === robot && robotCameraSensor === sensor;
   error.hidden = true;
   robotStudioPending = true;
   try {
@@ -2003,7 +2022,6 @@ robotCameraMode.onchange = () => {
   if (robotCameraMode.value === 'image') showRobotCameraImage();
   refreshRobotCamera();
 };
-robotStudioSensor.onchange = () => refreshRobotCamera();
 
 function syncRobotCameraPanes(sensors) {
   const want = new Set(sensors);
@@ -2045,8 +2063,7 @@ async function refreshRobotCamera() {
   const sensors = robotId ? activeRobotCameras() : [];
   await syncRobotStudio(sensors);
   if (!robotId || robotStudioKey !== null) return;
-  const selected = robotStudioSensor.value;
-  const visible = selected === 'all' ? sensors : sensors.filter(sensor => sensor === selected);
+  const visible = robotCameraSensor === 'all' ? sensors : sensors.filter(sensor => sensor === robotCameraSensor);
   syncRobotCameraPanes(visible);
   await Promise.all(visible.map(refreshCameraImage));
   if (robotStudioKey === null) {

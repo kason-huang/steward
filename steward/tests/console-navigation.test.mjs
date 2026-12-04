@@ -9,6 +9,44 @@ const cameraScript = html.slice(html.indexOf('function cameraFrame('), html.inde
 const script = html.slice(html.indexOf('let viewPosting ='), html.indexOf('// ------------------------------------------------------------------ refresh'));
 assert.ok(script.includes('function postView()') && script.includes("vp.addEventListener('keydown'"));
 
+test('G1 robot camera buttons stay visible in Studio and carry over the selected wrist', async () => {
+  const sensors = ['head_camera', 'L_wrist_camera', 'R_wrist_camera'];
+  const requests = [];
+  const group = { children: [], replaceChildren(...children) { this.children = children; } };
+  const mode = { value: 'image' };
+  const nodes = { robotCameraChoices: group, robotCameraMode: mode, robotStudioError: {},
+    vpRobotStudio: { style: {} }, robotCamList: {}, robotCamLabel: {},
+    robotStudioFrame: { credentialless: true, getAttribute: () => null } };
+  const context = vm.createContext({
+    $: id => nodes[id], robotId: 'robot', window: { crossOriginIsolated: true }, rateMeter: () => {},
+    state: { robots: { robot: { cameras: sensors } } },
+    document: { createElement: () => ({
+      setAttribute(name, value) { this[name] = value; }, classList: { toggle() {} },
+    }) },
+    api: async (_method, _path, request) => {
+      requests.push(request.sensor);
+      return { url: 'studio', aspect: 1 };
+    },
+    setText: (node, text) => { node.textContent = text; },
+  });
+  const section = html.slice(html.indexOf('const ROBOT_CAMERA_ORDER'), html.indexOf('function syncRobotCameraPanes'));
+  vm.runInContext(section + '\nfunction refreshRobotCamera() { return syncRobotStudio(activeRobotCameras()); }', context);
+  const refresh = () => vm.runInContext('refreshRobotCamera()', context);
+  await refresh();
+  assert.deepEqual(Array.from(group.children, button => button.value), ['all', ...sensors]);
+  group.children.find(button => button.value === 'R_wrist_camera').onclick();
+
+  mode.value = 'studio';
+  await refresh();
+  assert.equal(group.hidden, false);
+  assert.deepEqual(Array.from(group.children, button => button.value), sensors);
+  assert.equal(group.children.find(button => button.value === 'R_wrist_camera')['aria-pressed'], 'true');
+  group.children.find(button => button.value === 'L_wrist_camera').onclick();
+  await refresh();
+  assert.equal(group.children.find(button => button.value === 'L_wrist_camera')['aria-pressed'], 'true');
+  assert.deepEqual(requests, ['R_wrist_camera', 'L_wrist_camera']);
+});
+
 test('Ego object truth uses the Observer match and the geometry of a matched part', () => {
   const controls = { egoInspectorTruthNote: {}, egoInspectorTruth: {} };
   const robot = { matches: { 'e:plate': 'w:plate', 'e:drawer': 'w:cabinet/drawer' } };
