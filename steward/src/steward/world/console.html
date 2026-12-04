@@ -110,17 +110,18 @@
   .skill-list p { margin: 4px 0 0; }
   .skill-scope, .skill-disabled { color: var(--muted); font-size: 12px; }
   .skill-list code { color: #ffd2a6; }
-  .grasp-mode { margin-inline-start: 5px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px;
-                font-size: 11px; color: var(--muted); }
-  .skill-list li:not(.restricted) .grasp-mode.contact { color: #8fe0b8; border-color: #2f7a57; }
+  .skill-tag { margin-inline-start: 5px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px;
+               font-size: 11px; color: var(--muted); }
   .skill-list li.restricted, .skill-list li.restricted code { color: var(--muted); }
-  .tool-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-                 gap: 16px; align-items: start; margin: 16px 0; }
-  @media (max-width: 1100px) { .tool-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 650px) { .tool-groups { grid-template-columns: 1fr; } }
-  .tool-group { min-width: 0; padding-top: 8px; border-top: 2px solid var(--line); }
-  .tool-group .skill-list { grid-template-columns: 1fr; gap: 4px; }
-  .tool-group h4 { margin: 12px 0 4px; color: var(--muted); font-size: 12px; }
+  .tool-groups { display: grid; gap: 8px; margin-top: 12px; }
+  .tool-group { min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 7px; }
+  .tool-group > summary { font-weight: 600; }
+  .tool-group[open] > summary { margin-bottom: 8px; }
+  #skillOptions > li { align-self: start; }
+  .skill-purpose { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .skill-steps { margin: 8px 0 0; padding-inline-start: 22px; font-size: 12px; }
+  .skill-steps li { padding: 2px 0; border: 0; background: none; }
+  .direct-tool-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
   .tool-count { color: var(--muted); font-size: 12px; font-weight: 400; margin-inline-start: 5px; }
   .session-skills summary { cursor: pointer; }
   .session-skills summary:focus-visible { outline: 2px solid var(--ego); outline-offset: 2px; }
@@ -239,6 +240,8 @@
     <option value="textured">外观：纹理（Textured）</option>
   </select>
   <button id="load">加载</button>
+  <span class="sub" id="episodeLoadStatus" role="status"></span>
+  <span class="err" id="episodeLoadError" role="alert"></span>
   <button id="reset">重置</button>
   <button id="pause">暂停</button>
   <button id="motionResume" type="button" hidden>解除保护</button>
@@ -371,40 +374,48 @@
   </section>
   <section class="card session-skills" id="robot-tools" aria-labelledby="sessionSkillsTitle">
     <h2 id="sessionSkillsTitle">机器人工具 <span class="sub" id="sessionSkillBody"></span></h2>
-    <div class="skill-note" id="sessionSkillNote" role="status">正在读取机器人工具…</div>
     <div class="tool-groups">
-      <section class="tool-group" aria-labelledby="perceptionToolsTitle">
-        <h3 id="perceptionToolsTitle">感知与核验 <span class="tool-count" id="perceptionCount"></span></h3>
-        <ul class="skill-list" id="perceptionTools" aria-labelledby="perceptionToolsTitle"></ul>
-      </section>
-      <section class="tool-group" aria-labelledby="skillToolsTitle">
-        <h3 id="skillToolsTitle">S1 技能 <span class="tool-count" id="skillCount"></span></h3>
-        <ul class="skill-list" id="skillTools" aria-labelledby="skillToolsTitle"></ul>
-        <h4 id="skillOptionsTitle" hidden><code>ego_predict</code> 的技能选项</h4>
-        <ul class="skill-list" id="skillOptions" aria-labelledby="skillOptionsTitle"></ul>
-      </section>
-      <section class="tool-group" id="capabilityGroup" aria-labelledby="capabilityTitle">
-        <h3 id="capabilityTitle">S2 能力库 <span class="tool-count" id="capabilityCount"></span></h3>
+      <details class="tool-group" id="capabilityGroup">
+        <summary id="capabilityTitle">S2 能力库 <span class="tool-count" id="capabilityCount"></span></summary>
+        <div class="skill-note" id="toolInvocation"></div>
         <div class="skill-note" id="capabilityNote"></div>
         <ul class="skill-list" id="savedCapabilities" aria-labelledby="capabilityTitle"></ul>
-        <details id="capabilityInterfaces" hidden>
+        <details class="tool-disclosure" id="capabilityInterfaces" hidden>
           <summary id="capabilityToolsTitle">能力库接口</summary>
           <ul class="skill-list" id="capabilityTools" aria-labelledby="capabilityToolsTitle"></ul>
         </details>
-      </section>
-      <section class="tool-group" aria-labelledby="directToolsTitle">
-        <h3 id="directToolsTitle">S0 直控 <span class="tool-count" id="directCount"></span></h3>
-        <ul class="skill-list" id="directTools" aria-labelledby="directToolsTitle"></ul>
-      </section>
+        <details class="tool-disclosure" id="supportGroup" hidden>
+          <summary id="supportTitle">配套工具 <span class="tool-count" id="supportCount"></span></summary>
+          <ul class="skill-list" id="supportTools" aria-labelledby="supportTitle"></ul>
+        </details>
+      </details>
+      <details class="tool-group" id="skillGroup" open>
+        <summary id="skillToolsTitle">S1 技能与工具 <span class="tool-count" id="skillCount"></span></summary>
+        <div class="skill-note" id="sessionSkillNote" role="status">正在读取机器人工具…</div>
+        <ul class="skill-list" id="skillOptions" aria-labelledby="skillToolsTitle"></ul>
+        <details class="tool-disclosure" id="perceptionGroup">
+          <summary id="perceptionToolsTitle">通用工具 <span class="tool-count" id="perceptionCount"></span></summary>
+          <ul class="skill-list" id="perceptionTools" aria-labelledby="perceptionToolsTitle"></ul>
+        </details>
+      </details>
+      <details class="tool-group" id="directGroup">
+        <summary id="directToolsTitle">S0 直控 <span class="tool-count" id="directCount"></span></summary>
+        <div class="direct-tool-groups">
+          <section aria-labelledby="controlToolsTitle">
+            <h3 id="controlToolsTitle">控制</h3>
+            <ul class="skill-list" id="directTools" aria-labelledby="controlToolsTitle"></ul>
+          </section>
+          <section aria-labelledby="feedbackToolsTitle">
+            <h3 id="feedbackToolsTitle">读取反馈</h3>
+            <ul class="skill-list" id="feedbackTools" aria-labelledby="feedbackToolsTitle"></ul>
+          </section>
+        </div>
+        <details class="tool-disclosure" id="unavailableGroup" hidden>
+          <summary id="unavailableTitle">不可用接口 <span class="tool-count" id="unavailableCount"></span></summary>
+          <ul class="skill-list" id="unavailableTools" aria-labelledby="unavailableTitle"></ul>
+        </details>
+      </details>
     </div>
-    <details class="tool-disclosure" id="unavailableGroup" hidden>
-      <summary id="unavailableTitle">当前受限 <span class="tool-count" id="unavailableCount"></span></summary>
-      <ul class="skill-list" id="unavailableTools" aria-labelledby="unavailableTitle"></ul>
-    </details>
-    <details class="tool-disclosure" id="supportGroup" hidden>
-      <summary id="supportTitle">配套工具 <span class="tool-count" id="supportCount"></span></summary>
-      <ul class="skill-list" id="supportTools" aria-labelledby="supportTitle"></ul>
-    </details>
   </section>
   <details class="card prompt-card" id="promptCard">
     <summary>机器人会话 Prompt</summary>
@@ -1032,7 +1043,7 @@ async function refresh() {
     showError(null);
     if (appearanceDraft === state.appearance) appearanceDraft = null;
     $('appearance').value = appearanceDraft ?? state.appearance ?? 'flat';
-    if (!state.loaded) { stopNavigation(false); setText($('clock'), '未加载 Episode'); renderEgoInspector(); renderSessionSkills(); renderMotionResume(); return; }
+    if (!state.loaded) { updateLoadButton(); stopNavigation(false); setText($('clock'), '未加载 Episode'); renderEgoInspector(); renderSessionSkills(); renderMotionResume(); return; }
     robotId = robotId && state.robots[robotId] ? robotId : Object.keys(state.robots)[0];
     const key = `${state.scenario}|${state.view.lookat}|${state.view.distance}`;
     if (key !== viewKey) { stopNavigation(false); viewKey = key; view = presetView('south'); panes.world.rendered = panes.ego.rendered = null;
@@ -1616,9 +1627,15 @@ $('rsSkillCalls').addEventListener('click', async event => {
     if (current?.sessionId === robot.sessionId && skillArgumentsExpanded.get(id) === detail) renderRobotSkillCalls(current);
   }
 });
+let robotToolChat = null, robotToolRequest = 0, robotToolApplied = 0;
 async function refreshChat() {
+  const toolRequest = ++robotToolRequest;
   try {
     chatState = await api('GET', `/console/chat?activity=${activityLast}`);
+    if (toolRequest > robotToolApplied) {
+      robotToolApplied = toolRequest;
+      robotToolChat = chatState.agents.robot;
+    }
     robotAlerts = (chatState.agents.robot && chatState.agents.robot.alerts) || [];
     renderAlerts();
     renderRobotStatus(chatState);
@@ -1634,6 +1651,7 @@ async function refreshChat() {
   } catch (e) { showError(e); }
 }
 const S1_SKILLS = {
+  look_around: ['环视', '主动转向并更新周边观测。', '需要为机器人留出转向空间。'],
   navigate: ['导航', '规划并执行底盘到目标位置的避障路径。', '移动本体的可通行区域，路径需为底盘和随行物体留出空间。'],
   pick: ['抓取', '接近指定物体，合爪并提起。', '已观测、可抓且有可达接近姿态的物体。'],
   place: ['放置', '将手中物体移到指定位置并释放。', '夹爪已持物，目标支撑面或地面位置可达；落点可在释放后独立核验。'],
@@ -1649,7 +1667,72 @@ const S1_SKILLS = {
   regrasp_upright: ['重新抓握并扶正', '调整物体姿态，再从可用位置重新抓取。', '当前姿态不利于后续操作，但可安全放下和重抓的物体。'],
   complete_assembly: ['完成装配', '按装配进度安排零件就位和紧固。', '已建立装配目标且可识别零件、安装面和接口的任务。'],
 };
-const GRASP_MODES = { contact: '双指接触与摩擦', rigid: '理想附着' };
+const S1_PARAMETERS = {
+  navigate: [['x, y', '目标坐标，单位为米'], ['yaw', '可选目标朝向，单位为弧度']],
+  pick: [['target', '待抓取物体的自我态 ID'], ['flip', '可选，为后续翻转选择抓法'], ['arm', '可选，双臂本体的工作臂']],
+  place: [['on / at', '支撑面或容器 ID，或地面坐标 [x, y]'], ['offset, clearance', '可选落点偏移和最小间隙'],
+    ['yaw, roll, flip', '可选放置姿态'], ['alignTo, hole, heldHole, alignHoles', '可选孔位对齐参数']],
+  open: [['target', '待打开抽屉的 ID']],
+  close: [['target', '待关闭抽屉的 ID']],
+  pour: [['on', '目标支撑面 ID'], ['offset, clearance', '可选落点偏移和最小间隙']],
+  assemble_onto: [['part, body', '组件 ID 和承载本体 ID'], ['hole, heldHole', '可选配对孔位']],
+  insert_screw_into_hole: [['on', '带目标孔的物体 ID'], ['maxAttempts', '可选放置核验次数']],
+  seat_screw: [['part, body, hole', '组件、本体和目标孔'], ['method', '可选控制方法']],
+  drive_screw: [['screw / body + hole / target', '已就位的螺钉 ID，或本体和目标孔'], ['method, roll', '可选控制方法和工具倾角']],
+  fasten_onto: [['part, body', '组件 ID 和承载本体 ID'],
+    ['hole, heldHole', '可选配对孔位'], ['drive', '可选，是否使用动力工具驱动']],
+  flip_assembly: [['body', '组件本体 ID'], ['turnOver', '可选，是否翻转']],
+  regrasp_upright: [['target', '需扶正的物体 ID'], ['on', '可选支撑面 ID']],
+  complete_assembly: [['interfaces, materials, tools', '绑定目标接口、材料与工具'],
+    ['finalPose, budgetSimS', '可选最终姿态和仿真时间预算'], ['session', '恢复已有装配会话的 ID']],
+};
+
+function skillParameters(parameters) {
+  return `<dl class="cap-fields">${parameters.map(([name, description]) =>
+    `<dt><code>${esc(name)}</code></dt><dd>${esc(description)}</dd>`).join('')}</dl>`;
+}
+
+function robotSkillCard(name) {
+  const [label, purpose, scope] = Object.hasOwn(S1_SKILLS, name) ? S1_SKILLS[name] : [name];
+  const heading = `<strong>${esc(label)}</strong><span class="skill-purpose">${esc(purpose ?? '')}</span>`;
+  let steps = '';
+  if (name === 'look_around') {
+    steps = `<ol class="skill-steps"><li><code>ego_explore</code> 更新周边观测。
+      ${skillParameters([['timeoutS', '可选等待时间，单位为秒']])}</li></ol>`;
+  } else if (Object.hasOwn(S1_PARAMETERS, name)) {
+    steps = `<ol class="skill-steps">
+      <li><code>ego_predict</code> 预测动作并取得规划收据。
+        ${skillParameters([['skill', name], ...S1_PARAMETERS[name]])}</li>
+      <li><code>skill_run</code> 使用该收据执行技能。
+        ${skillParameters([['receipt', '预测返回的收据 ID'], ['wait, timeoutS', '可选，是否等待及等待时限']])}</li>
+      <li>如需查询作业，用 <code>skill_status</code>。
+        ${skillParameters([['job', '执行返回的作业 ID']])}</li>
+    </ol>`;
+  }
+  if (!steps) return `<li><code>${esc(name)}</code></li>`;
+  return `<li><details data-disclosure="${esc(name)}"><summary>${heading}</summary>
+    <p class="skill-scope">${esc(scope)}</p>${steps}</details></li>`;
+}
+
+function renderToolList(list, markup) {
+  const open = new Set(Array.from(list.querySelectorAll('details[open]'), row => row.dataset.disclosure));
+  const focused = list.querySelector('summary:focus')?.parentElement.dataset.disclosure;
+  if (!setHtml(list, markup) || (!open.size && focused === undefined)) return;
+  for (const row of list.querySelectorAll('details')) {
+    row.open = open.has(row.dataset.disclosure);
+    if (row.dataset.disclosure === focused) row.querySelector('summary').focus({ preventScroll: true });
+  }
+}
+
+let robotToolContext;
+function updateToolContext(rid, body, sessionId) {
+  const context = JSON.stringify([rid, body, sessionId]);
+  if (context === robotToolContext) return;
+  robotToolContext = context;
+  for (const details of $('robot-tools').querySelectorAll('details[open]')) details.open = false;
+  $('skillGroup').open = true;
+}
+
 const S0_SKILLS = {
   body_stop: ['停止并保持', '请求停止当前运动并进入保持状态。', '需要中止正在执行的运动时使用。'],
   ego_motion_status: ['查询运动状态', '读取当前运动和停稳状态。', '只读接口，适合确认停机或保护状态。'],
@@ -1695,14 +1778,14 @@ const PERCEPTION_ORDER = ['ego_explore', 'ego_state', 'ego_query', 'ego_observe'
   'ego_match_face', 'ego_screw_holes', 'ego_annotate', 'ego_forget'];
 const SKILL_ORDER = ['ego_predict', 'skill_run', 'skill_status'];
 const S0_READ_TOOLS = new Set(['ego_gripper_pose', 'ego_motion_status']);
-const TOOL_BADGES = { ego_explore: '会移动机器人', ego_verify_placement: '结果核验', run_code: '调用方式' };
+const TOOL_BADGES = { ego_explore: '会移动机器人', ego_verify_placement: '结果核验' };
 
 function skillCard(name, catalogue, { badge = '', status = '' } = {}) {
   const [label, purpose, scope] = Object.hasOwn(catalogue, name) ? catalogue[name] : [];
   const title = label ? `<strong>${esc(label)}</strong>` : '';
   const nameLine = `<span class="skill-name">${title}<code>${esc(name)}</code>${badge}</span>`;
   const description = purpose
-    ? `<details><summary>${nameLine}</summary><p>${esc(purpose)}</p><p class="skill-scope">${esc(scope)}</p></details>`
+    ? `<details data-disclosure="${esc(name)}"><summary>${nameLine}</summary><p>${esc(purpose)}</p><p class="skill-scope">${esc(scope)}</p></details>`
     : nameLine;
   return `<li${status ? ' class="restricted"' : ''}>${description}`
     + (status ? `<p class="skill-disabled">${esc(status)}</p>` : '') + '</li>';
@@ -1737,7 +1820,7 @@ function capabilityCard(record, { reported, names, unavailable, readOnly, motion
     ['受限依赖', codes([...missingTools, ...missingSkills])],
   ];
   const detail = fields.filter(([, value]) => value).map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join('');
-  return `<li><details data-program="${esc(name)}"><summary><code>${esc(name)}</code><span class="cap-version">${versionText}</span>`
+  return `<li><details data-disclosure="${esc(name)}"><summary><code>${esc(name)}</code><span class="cap-version">${versionText}</span>`
     + `<span class="cap-tags"><span>${layerText}</span><span${status === 'verified' ? ' class="cap-verified"' : ''}>${statusText}</span>`
     + (permission ? `<span${!canRead || missingTools.length || missingSkills.length ? ' class="cap-limited"' : ''}>${permission}</span>` : '')
     + '</span></summary>' + (description ? `<p>${esc(description)}</p>` : '')
@@ -1754,28 +1837,20 @@ function renderCapabilityLibrary(catalogue, session) {
   else if (session.reported && !session.names.has('capability_get')) notes.push('当前会话未开放 capability_get，仅供操作员查看。');
   setText($('capabilityNote'), notes.join(' '));
 
-  const list = $('savedCapabilities');
-  const openPrograms = new Set(Array.from(list.querySelectorAll('details[open]'), row => row.dataset.program));
-  const focused = list.querySelector('summary:focus')?.parentElement.dataset.program;
-  const markup = known ? catalogue.map(record => capabilityCard(record, session)).join('') : '';
-  if (setHtml(list, markup) && (openPrograms.size || focused)) {
-    for (const row of list.querySelectorAll('details')) {
-      row.open = openPrograms.has(row.dataset.program);
-      if (row.dataset.program === focused) row.querySelector('summary').focus({ preventScroll: true });
-    }
-  }
+  renderToolList($('savedCapabilities'), known ? catalogue.map(record => capabilityCard(record, session)).join('') : '');
 }
+
 function renderSessionSkills() {
-  const robot = chatState?.agents?.robot;
+  const robot = robotToolChat;
   const rid = state?.loaded && Object.keys(state.robots)[0];
   const robotState = rid && state.robots[rid];
   const body = robotState?.embodiment;
   const plan = robot?.plan;
   const readOnly = Boolean(robot?.readOnly);
   const bodyMatches = plan?.body ? plan.body === body?.id : Array.isArray(plan?.availableSkills);
-  const currentBody = Boolean(rid && robot?.available && bodyMatches
-    && (Array.isArray(plan?.availableSkills) || Array.isArray(robot.sessionTools)));
-  const reported = currentBody && Array.isArray(robot.sessionTools);
+  const currentBody = Boolean(rid && bodyMatches
+    && (Array.isArray(plan?.availableSkills) || Array.isArray(robot?.sessionTools)));
+  const reported = currentBody && robot?.available && Array.isArray(robot.sessionTools);
   const supported = currentBody && Array.isArray(plan.availableSkills) ? plan.availableSkills : [];
   const access = currentBody ? (plan.availableS0Tools ?? {}) : {};
   const sessionS0 = new Map((reported ? robot.sessionS0Tools ?? [] : []).map(({name, enabled}) => [name, enabled]));
@@ -1786,31 +1861,44 @@ function renderSessionSkills() {
   const names = new Set(reported ? robot.sessionTools : preview
     ? ['ego_state', 'ego_query', 'ego_observe', 'ego_capabilities', ...Object.keys(access),
       ...(supported.includes('place') ? ['ego_verify_placement'] : []),
-      ...(supported.includes('look_around') ? ['ego_explore'] : []),
-      ...(supported.some(skill => skill !== 'look_around') ? SKILL_ORDER : [])] : []);
+      ...(supported.includes('look_around') ? ['ego_explore'] : [])] : []);
+  const choices = new Set(preview ? supported
+    : names.has('ego_predict') && Array.isArray(predicted) ? predicted.filter(name => name !== 'look_around') : []);
+  if (reported && names.has('ego_explore') && (robot.sessionSkills?.includes('look_around')
+      || (!Array.isArray(robot.sessionSkills) && supported.includes('look_around')))) choices.add('look_around');
 
+  updateToolContext(rid, body?.id, robot?.sessionId);
   let note;
   if (!rid) note = '等待加载机器人。';
-  else if (!robot?.available) note = '机器人会话未就绪。';
   else if (!currentBody) note = '等待读取当前本体的工具清单。';
-  else if (preview) note = '本体预览 · 等待 Ego Harness 上报本轮工具。';
+  else if (preview) note = '本体技能预览 · 等待 Ego Harness 上报本轮目录。';
   else if (!names.size) note = '当前会话已上报空目录。';
   else note = '当前会话 · 已上报工具清单。';
-  if (reported && names.has('ego_predict') && !Array.isArray(predicted)) note += ' 会话未上报可预测的技能选项。';
-  else if (reported && names.has('ego_predict') && !Object.hasOwn(robot, 'sessionPredictionSkills')) note += ' 技能选项来自旧版会话清单。';
-  const invocation = reported ? robot.sessionToolInvocation : null;
-  if (reported && (invocation === 'ptc' || (!invocation && names.has('run_code')))) {
-    note += ' 可在 run_code 中通过 tools.<工具名> 调用。';
-  } else if (invocation === 'native') {
-    note += ' 可直接按工具名调用。';
+  if (reported && names.has('ego_predict') && !Array.isArray(predicted)) note += ' 会话未上报技能选项。';
+  else if (reported && names.has('ego_predict') && !Object.hasOwn(robot, 'sessionPredictionSkills')) {
+    note += ' 技能选项来自旧版会话清单。';
   }
-  if (currentBody && readOnly) note += ' 运动保护复查中。';
-  setText($('sessionSkillBody'), [body?.label, robot?.profile].filter(Boolean).join(' · '));
+  setText($('sessionSkillBody'), [body?.label, currentBody ? robot?.profile : null].filter(Boolean).join(' · '));
   setText($('sessionSkillNote'), note);
+  const invocation = reported ? robot.sessionToolInvocation : null;
+  let invocationNote = '调用方式待确认。';
+  if (invocation === 'ptc' || (reported && !invocation && names.has('run_code'))) {
+    invocationNote = '通过 run_code 中的 tools.<工具名> 调用。';
+  } else if (invocation === 'native') {
+    invocationNote = '直接按工具名调用。';
+  }
+  setText($('toolInvocation'), invocationNote);
 
-  const groups = { perception: [], skill: [], direct: [], capability: [], support: [] };
+  const groups = { perception: [], direct: [], feedback: [], capability: [], support: [] };
   const unavailable = new Map();
-  const reviewReason = '运动保护复查期间禁止此动作。';
+  const categories = reported ? robot.sessionToolGroups : null;
+  const isDirect = name => (categories && Object.hasOwn(categories, name))
+    ? categories[name] === 'direct'
+    : !PERCEPTION_ORDER.includes(name) && (sessionS0.has(name) || Object.hasOwn(access, name)
+      || Object.hasOwn(S0_SKILLS, name) || name.startsWith('body_'));
+  const isFeedback = name => access[name] === 'read' || S0_READ_TOOLS.has(name);
+  const motion = name => name === 'ego_explore' || name === 'skill_run' || access[name] === 'control'
+    || (name.startsWith('body_') && !isFeedback(name));
   const rab = 'body_execute_rab_actions';
   if (currentBody && body?.id === 'agibot-g1') {
     if (robotState.rabTimingIssue === 'freeze_idle') unavailable.set(rab, '当前仿真未启用 --freeze-idle，无法按 20 Hz 执行动作流。');
@@ -1820,50 +1908,47 @@ function renderSessionSkills() {
   if (reported && body?.id === 'phyagent-piper' && access.body_set_joints === 'control' && !names.has('body_set_joints')) {
     unavailable.set('body_set_joints', '当前会话未开放关节调试。此接口要求 profile 启用 allowDirectS0。');
   }
-
-  const motion = name => name === 'ego_explore' || name === 'skill_run' || access[name] === 'control'
-    || (name.startsWith('body_') && access[name] !== 'read');
-  if (currentBody && readOnly) {
-    const candidates = [...Object.keys(access), ...(supported.includes('look_around') ? ['ego_explore'] : []),
-      ...(supported.some(skill => skill !== 'look_around') ? ['skill_run'] : []), ...names];
-    for (const name of new Set(candidates)) {
-      if (motion(name)) unavailable.set(name, [unavailable.get(name), reviewReason].filter(Boolean).join(' '));
+  for (const name of new Set([...Object.keys(access), ...sessionS0.keys(), ...names])) {
+    if (!isDirect(name)) continue;
+    if (readOnly && motion(name)) {
+      const reason = '运动保护复查期间禁止此动作。';
+      unavailable.set(name, [unavailable.get(name), reason].filter(Boolean).join(' '));
+    } else if (!unavailable.has(name) && (sessionS0.get(name) === false || (reported && !names.has(name)))) {
+      unavailable.set(name, '当前会话未开放此接口。');
     }
   }
 
-  const categories = reported ? robot.sessionToolGroups : null;
+  const hasReceiptSkills = [...choices].some(name => Object.hasOwn(S1_PARAMETERS, name));
   const ordered = new Set([...PERCEPTION_ORDER, ...SKILL_ORDER, ...Object.keys(S0_SKILLS), ...CAPABILITY_INTERFACES, ...names]);
   for (const name of ordered) {
-    if (!names.has(name)) continue;
-    if (sessionS0.get(name) === false && !unavailable.has(name)) unavailable.set(name, '当前会话已停用此接口。');
-    if (unavailable.has(name)) continue;
-    const direct = sessionS0.has(name) || Object.hasOwn(access, name) || Object.hasOwn(S0_SKILLS, name) || name.startsWith('body_');
+    if (!names.has(name) || unavailable.has(name) || name === 'run_code') continue;
+    if (name === 'ego_explore' && (choices.has('look_around') || readOnly)) continue;
+    if (name === 'skill_run' && readOnly) continue;
+    if (SKILL_ORDER.includes(name) && hasReceiptSkills) continue;
     const declared = categories && Object.hasOwn(categories, name) ? categories[name] : null;
-    const group = declared || (PERCEPTION_ORDER.includes(name) ? 'perception' : SKILL_ORDER.includes(name) ? 'skill'
-      : CAPABILITY_INTERFACES.includes(name) ? 'capability' : direct ? 'direct' : 'support');
-    const kind = group === 'direct' && (access[name] === 'read' || S0_READ_TOOLS.has(name))
-      ? '只读' : (Object.hasOwn(TOOL_BADGES, name) ? TOOL_BADGES[name] : '');
-    groups[group].push(skillCard(name, ROBOT_TOOLS, { badge: kind ? `<span class="grasp-mode">${kind}</span>` : '' }));
+    let group = 'support';
+    if (isDirect(name)) group = isFeedback(name) ? 'feedback' : 'direct';
+    else if (declared === 'capability' || CAPABILITY_INTERFACES.includes(name)) group = 'capability';
+    else if (declared === 'perception' || declared === 'skill' || PERCEPTION_ORDER.includes(name) || SKILL_ORDER.includes(name)) {
+      group = 'perception';
+    }
+    const badge = Object.hasOwn(TOOL_BADGES, name) ? `<span class="skill-tag">${TOOL_BADGES[name]}</span>` : '';
+    groups[group].push(skillCard(name, ROBOT_TOOLS, { badge }));
   }
   for (const [group, cards] of Object.entries(groups)) {
-    if (group !== 'capability') setText($(group + 'Count'), currentBody ? `${cards.length} 项` : '');
-    const empty = reported && group !== 'support' && group !== 'capability' ? '<li class="skill-scope">当前会话未开放此类工具</li>' : '';
-    setHtml($(group + 'Tools'), cards.join('') || empty);
+    const empty = reported && (group === 'direct' || group === 'feedback' || group === 'perception')
+      ? '<li class="skill-scope">当前会话未开放此类工具</li>' : '';
+    renderToolList($(group + 'Tools'), cards.join('') || empty);
   }
-
-  const choices = names.has('ego_predict') && Array.isArray(predicted) ? [...new Set(predicted)].filter(s => s !== 'look_around') : [];
-  const choiceBadge = readOnly || !names.has('skill_run') ? '仅可预测' : '技能选项';
-  const graspMode = state?.holding?.[rid]?.graspMode;
-  $('skillOptionsTitle').hidden = !choices.length;
-  setHtml($('skillOptions'), choices.map(skill => {
-    const mode = skill === 'pick' && Object.hasOwn(GRASP_MODES, graspMode)
-      ? `<span class="grasp-mode ${graspMode}">${GRASP_MODES[graspMode]}</span>` : '';
-    return skillCard(skill, S1_SKILLS, { badge: `<span class="grasp-mode">${choiceBadge}</span>` + mode });
-  }).join(''));
-
+  setText($('skillCount'), currentBody ? `${choices.size} 项` : '');
+  setText($('perceptionCount'), currentBody ? `${groups.perception.length} 项` : '');
+  setText($('directCount'), currentBody ? `${groups.direct.length + groups.feedback.length} 项` : '');
+  setText($('supportCount'), `${groups.support.length} 项`);
+  const noSkills = reported ? '<li class="skill-scope">当前会话没有上报可展示的技能。</li>' : '';
+  renderToolList($('skillOptions'), [...choices].map(robotSkillCard).join('') || noSkills);
   $('unavailableGroup').hidden = !unavailable.size;
   setText($('unavailableCount'), `${unavailable.size} 项`);
-  setHtml($('unavailableTools'), Array.from(unavailable, ([name, status]) => skillCard(name, ROBOT_TOOLS, { status })).join(''));
+  renderToolList($('unavailableTools'), Array.from(unavailable, ([name, status]) => skillCard(name, ROBOT_TOOLS, { status })).join(''));
   $('supportGroup').hidden = !groups.support.length;
   $('capabilityInterfaces').hidden = !groups.capability.length;
   const libraryMatchesBody = currentBody || (rid && body?.id && plan?.body === body.id);
@@ -2185,12 +2270,17 @@ function renderBodies() {
   updateLoadButton();
 }
 // Say it on the button when loading would mean a different body, so the confirm is no surprise.
+let episodeLoadingMessage = '';
 function updateLoadButton() {
-  const switching = !!(state && state.loaded && loadedBody() && selectedBody() && loadedBody() !== selectedBody());
-  $('load').textContent = switching ? '加载（换本体）' : '加载';
-  $('load').title = switching
+  const button = $('load');
+  const switching = !!(state?.loaded && loadedBody() && selectedBody() && loadedBody() !== selectedBody());
+  button.disabled = Boolean(episodeLoadingMessage);
+  button.textContent = episodeLoadingMessage ? '加载中…' : switching ? '加载（换本体）' : '加载';
+  button.title = switching
     ? '这会重开 Episode 并换掉机器人运行时：本体编译在世界模型里，不能热切换'
     : '用所选本体加载所选 Scenario';
+  const running = state?.loaded ? `当前运行：${bodyLabel(state.embodiments)}` : '当前未加载本体';
+  setText($('episodeLoadStatus'), episodeLoadingMessage || running);
 }
 // The robot the loaded scenario has: the chat target and its placeholder follow it, since the
 // console can hold a scenario of either body.
@@ -2226,16 +2316,29 @@ $('body').onchange = () => renderBodies();
 $('scenario').onchange = () => updateLoadButton();
 $('appearance').onchange = event => { appearanceDraft = event.target.value; };
 $('load').onclick = async () => {
+  if (episodeLoadingMessage) return;
   const name = $('scenario').value;
-  const target = catalog.find(s => s.name === name);
   const body = selectedBody();
   const appearance = appearanceDraft ?? state?.appearance;
-  const now = state && state.loaded ? bodyLabel(state.embodiments) : null;
-  const next = (bodies.find(b => b.id === body) || {}).label;
-  if (now && next && loadedBody() !== body && !confirm(
+  const now = state?.loaded ? bodyLabel(state.embodiments) : null;
+  const next = bodies.find(b => b.id === body)?.label;
+  const switching = now && next && loadedBody() !== body;
+  if (switching && !confirm(
     `切换本体：${now} → ${next}\n\n本体编译在世界模型里，这不是热切换：会重开 Episode，停掉当前机器人的运行时，再拉起新本体的运行时。继续？`)) return;
-  if (target && !target.built) setText($('clock'), '正在构建场景…');
-  try { await api('POST', '/wca/episode', { action: 'load', scenario: name, body, appearance }); viewKey = ''; refresh(); loadScenarios(); } catch (e) { showError(e); }
+  episodeLoadingMessage = switching ? `正在切换本体：${next}…` : `正在加载场景：${name}…`;
+  $('episodeLoadError').textContent = '';
+  updateLoadButton();
+  try {
+    await api('POST', '/wca/episode', { action: 'load', scenario: name, body, appearance });
+    viewKey = '';
+    await refresh();
+    void loadScenarios();
+  } catch (e) {
+    $('episodeLoadError').textContent = `加载失败：${e.message || e}`;
+  } finally {
+    episodeLoadingMessage = '';
+    updateLoadButton();
+  }
 };
 $('reset').onclick = async () => { try { await api('POST', '/wca/episode', { action: 'reset' }); appearanceDraft = null; refresh(); refreshChat(); } catch (e) { showError(e); } };
 $('pause').onclick = async () => { try { await api('POST', '/wca/clock', { action: state && state.paused ? 'resume' : 'pause' }); refresh(); } catch (e) { showError(e); } };

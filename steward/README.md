@@ -74,6 +74,8 @@ Passing `--misnames-config ''` disables name mappings. A switch to `phase0-misna
 
 In the Console’s scene toolbar, select **Flat** or **Textured** under **Scene appearance**, then click **Load**. The new episode uses the selection. Reset keeps the applied appearance.
 
+In the Console, choose an embodiment and click **Load**, then confirm the switch. The button stays disabled while the scene loads. The toolbar then displays the running embodiment. If loading fails, the reason stays visible until you confirm another load.
+
 Use `--appearance textured` with `steward up` or `steward world` to render available scan meshes, photographed surfaces and shadows. The simulation uses the same collision geometry in both modes. Robot camera images reflect the selected appearance.
 
 ```sh
@@ -257,9 +259,9 @@ XLeRobot's `open` and `close` skills plan a tilted approach to the handle and mo
 
 In a controlled Ego Harness task, S2 can call `body_set_pose` with the right gripper TCP's forward position `x` and height `z` in metres relative to the base, and `pitch` in radians from pointing down toward the front. The lateral offset and wrist roll are fixed. S0 checks reachability and returns the encoder-measured pose. For direct gripper actuation, call `body_set_gripper` with `open` or `close`. Direct commands use joint limits and motion protection. Use the S1 skills for collision-aware paths.
 
-In the Console's **机器人工具** panel, start under **感知与核验** to find the cup and table for `cup_to_table`, or the refreshments, tray, book and side table for `host_guests`. Under **S1 技能**, use `ego_predict` to select `navigate`, `pick` or `place`, then pass the receipt to `skill_run`. Return to `ego_state` to check where the object landed. In the default PTC profile, the model invokes `run_code` with a program such as `console.log(await tools.ego_state({}))`. The System Prompt lists the bindings and their current parameters. During motion protection review, the SDK keeps eligible reading and prediction bindings. See the [Ego tool visibility migration guide](../docs/upgrade-guide/v0.2.2-alpha.2/steward-ego-tool-visibility/guide.md).
+Console's **机器人工具** panel groups tools under **S2 能力库**, **S1 技能与工具** and **S0 直控**. S1 opens by default. Expand **抓取** or **放置** to see the interfaces, parameters and call order. For example, `ego_predict` returns a receipt for `skill_run`. Expand **通用工具** below the cards for shared observation and verification tools such as `ego_state`. The cards follow the current session catalogue and show a body preview while it is pending. See the [Ego tool visibility migration guide](../docs/upgrade-guide/v0.2.2-alpha.2/steward-ego-tool-visibility/guide.md).
 
-Next to **S1 技能**, the **S2 能力库** library lists saved programs by name, type, version and status. Expand a program to see its parameters, preconditions, expected results and the tool or skill calls identified in its code. The library shows a preview until the session reports its tools, then indicates whether S2 can fetch a program and which motion restrictions apply. Expand **能力库接口** at the bottom of the library to see its available management tools. **S0 直控** lists direct body commands, including the optional G1 policy interface `body_execute_rab_actions`. Other supporting tools under **配套工具** are collapsed by default.
+Expand **S2 能力库** for the session's call mode and saved programs. Program details include parameters, preconditions, expected results and known tool or skill dependencies. Management tools sit under **能力库接口**. **S0 直控** separates **控制** from **读取反馈**. Expand **不可用接口** to see why a supported interface is unavailable.
 
 The **Ego State · 自我态详情** panel shows a top-down view of the robot’s estimates and an object selector. Selecting an object shows its estimated position, size, horizontal uncertainty, existence probability, last observation, and support or gripper relationship. The World State comparison below it uses the Observer match to show the actual position, dimensions, and 3D position error in simulation.
 
