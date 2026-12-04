@@ -1662,6 +1662,15 @@ class WorldSim:
         with self.lock:
             return entity_obb(self.model, self.data, self.build.names[entity_id], links)
 
+    def entity_collision_boxes(self, entity_id: str) -> list[int]:
+        """Return the model's collidable box geoms that belong to this world entity."""
+        with self.lock:
+            model = self.model
+            candidates = np.flatnonzero((model.geom_type == int(mujoco.mjtGeom.mjGEOM_BOX))
+                                        & ((model.geom_contype != 0) | (model.geom_conaffinity != 0)))
+            return [int(g) for g in candidates
+                    if self._body_entity.get(int(model.geom_bodyid[g])) == entity_id]
+
     # ---------------------------------------------------------------- sensors
     def robot_cameras(self, robot_id: str) -> list[dict]:
         """The camera sensors of a robot in model order; the first is its primary camera."""

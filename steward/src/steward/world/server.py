@@ -528,17 +528,21 @@ class StewardHost:
             def start():
                 camera = self.view_settings.camera if self.view_settings else None
                 return {"url": self.studio_view.start(self._require_sim(), camera),
-                        "collisionBoxes": self.studio_view.collision_boxes}
+                        "collisionBoxEntity": self.studio_view.collision_box_entity}
             return self.on_main(start)
 
         def studio_collision_boxes(q, b):
-            enabled = b.get("enabled")
-            if not isinstance(enabled, bool):
-                raise HttpError(400, "enabled must be a boolean")
+            entity = b.get("entity")
+            if "entity" not in b or (entity is not None and not isinstance(entity, str)):
+                raise HttpError(400, "entity must be a world entity id or null")
 
             def set_display():
-                self.studio_view.collision_boxes = enabled
-                return {"collisionBoxes": enabled}
+                sim = self._require_sim()
+                if entity is not None and sim.template.find(entity) is None:
+                    raise HttpError(404, "找不到所选物体")
+                self.studio_view.collision_box_entity = entity
+                count = len(sim.entity_collision_boxes(entity)) if entity is not None else 0
+                return {"collisionBoxEntity": entity, "count": count}
             return self.on_main(set_display)
 
         def camera_studio(q, b):

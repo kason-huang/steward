@@ -172,7 +172,7 @@ def test_studio_stream_follows_world_motion_reset_and_scene_load(kitchen_root, t
         host.stop()
 
 
-def test_world_studio_collision_boxes_use_live_geometry_without_reloading(kitchen_root, monkeypatch):
+def test_world_studio_shows_only_the_selected_entitys_collision_boxes(kitchen_root, monkeypatch):
     pytest.importorskip("mujoco_studio_wasm")
     from mujoco.studio.web import state_payload
 
@@ -180,35 +180,40 @@ def test_world_studio_collision_boxes_use_live_geometry_without_reloading(kitche
     serialize = state_payload.serialize_state_payload
 
     def capture(*args):
-        frames.append((args[0], [(list(g.size), list(g.pos)) for g in args[-2]]))
+        frames.append((args[0], [(int(g.type), list(g.size), list(g.pos)) for g in args[-2]]))
         return serialize(*args)
 
     monkeypatch.setattr(state_payload, "serialize_state_payload", capture)
     host = StewardHost(kitchen_root, scenario="phase0-kitchen", freeze_idle=True).start()
     try:
         start = f"{host.wca.url}/console/studio"
-        toggle = f"{start}/collision-boxes"
+        selection = f"{start}/collision-boxes"
 
         def post(url, arguments):
             return _pump_while(host, lambda: call("POST", url, arguments))
 
         world = post(start, {})["value"]
         model_crc, geometries = frames[-1]
-        assert world["collisionBoxes"] is False
+        assert world["collisionBoxEntity"] is None
         assert not geometries
-        assert post(toggle, {"enabled": "true"})["error"].status == 400
+        assert post(selection, {"entity": True})["error"].status == 400
+        assert post(selection, {"entity": "w:missing"})["error"].status == 404
 
-        assert post(toggle, {"enabled": True})["value"] == {"collisionBoxes": True}
-        assert post(start, {})["value"] == {**world, "collisionBoxes": True}
-        crc, boxes = frames[-1]
-        assert crc == model_crc
-        assert boxes
-        model = host.sim.model
-        first = next(g for g in range(model.ngeom)
-                     if (model.geom_contype[g] or model.geom_conaffinity[g])
-                     and model.geom_type[g] == int(mujoco.mjtGeom.mjGEOM_BOX)
-                     and model.geom_group[g] != HIDDEN_GROUP)
-        np.testing.assert_allclose(boxes[0], [model.geom_size[first], host.sim.data.geom_xpos[first]])
+        sim = host.sim
+        entities = [(ent.id, sim.entity_collision_boxes(ent.id)) for ent in sim.template.entities]
+        targets = [(entity, ids) for entity, ids in entities if ids][:2]
+        assert len(targets) == 2
+        for entity, ids in targets:
+            assert post(selection, {"entity": entity})["value"] == {
+                "collisionBoxEntity": entity, "count": len(ids),
+            }
+            assert post(start, {})["value"] == {**world, "collisionBoxEntity": entity}
+            crc, geometries = frames[-1]
+            assert crc == model_crc
+            assert len(geometries) == len(ids)
+            for geom, geom_id in zip(geometries, ids, strict=True):
+                assert geom[0] == int(mujoco.mjtGeom.mjGEOM_LINEBOX)
+                np.testing.assert_allclose(geom[1:], [sim.model.geom_size[geom_id], sim.data.geom_xpos[geom_id]])
 
         camera = post(f"{host.wca.url}/console/camera/studio", {
             "robot": "w:robot-1", "sensor": "head_camera",
@@ -216,7 +221,11 @@ def test_world_studio_collision_boxes_use_live_geometry_without_reloading(kitche
         assert "value" in camera
         assert frames[-1][1] == []
 
-        assert post(toggle, {"enabled": False})["value"] == {"collisionBoxes": False}
+        no_boxes = next(entity for entity, ids in entities if not ids)
+        assert post(selection, {"entity": no_boxes})["value"]["count"] == 0
+        assert post(start, {})["value"]["collisionBoxEntity"] == no_boxes
+        assert frames[-1] == (model_crc, [])
+        assert post(selection, {"entity": None})["value"] == {"collisionBoxEntity": None, "count": 0}
         assert post(start, {})["value"] == world
         assert frames[-1] == (model_crc, [])
     finally:

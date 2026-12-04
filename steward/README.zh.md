@@ -291,7 +291,7 @@ STEWARD_TEST_XLEROBOT=1 .venv/bin/python -m pytest -q tests/test_xlerobot.py
 
 ## 与 DeepSeek Harness 一起运行
 
-在本机 Console 的 **World State** 旁可以切换「图像」和「Studio 3D」。Studio 打开时沿用当前视角的近侧墙剖切，随后使用独立镜头。点击「碰撞盒」可在 World Studio 视图叠加场景的盒形碰撞几何。图像视图提供物体标签和 World/Ego 共用镜头。Studio 预览需要 Chrome 或 Edge。在本目录运行 `uv sync --locked` 安装 MuJoCo 4.0.1 和 Web Viewer，然后重启 Steward。
+在本机 Console 的 **World State** 旁可以切换「图像」和「Studio 3D」。Studio 打开时沿用当前视角的近侧墙剖切，随后使用独立镜头。在「碰撞盒」下拉框选择一个世界实体，即可用线框查看该物体的盒形碰撞几何。图像视图提供物体标签和 World/Ego 共用镜头。Studio 预览需要 Chrome 或 Edge。在本目录运行 `uv sync --locked` 安装 MuJoCo 4.0.1 和 Web Viewer，然后重启 Steward。
 
 下方「机器人相机」面板有独立的「图像 / Studio 3D」切换。Studio 一次显示一台已注册的相机，跟随它的实际位姿。切回「图像」可查看相机列表。上方 World Studio 与下方相机 Studio 可以同时显示。
 

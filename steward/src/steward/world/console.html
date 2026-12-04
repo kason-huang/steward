@@ -41,6 +41,7 @@
   /* Give the Studio 4.0.1 footer its own space below the clipped camera viewport. */
   #vpRobotStudio iframe { height: calc(100% + 32px); pointer-events: none; }
   #worldViewMode { margin-left: auto; }
+  #studioCollisionBoxes { max-width: min(50%, 18rem); }
   .viewport img:not([src]) { visibility: hidden; }
   .viewport .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
   .hint { position: absolute; right: 10px; bottom: 8px; max-width: calc(100% - 20px); padding: 3px 6px;
@@ -275,7 +276,9 @@
             <option value="image">图像</option>
             <option value="studio">Studio 3D</option>
           </select>
-          <button id="studioCollisionBoxes" type="button" aria-pressed="false" hidden>碰撞盒</button>
+          <select id="studioCollisionBoxes" aria-label="碰撞盒物体" title="选择一个物体显示碰撞盒" hidden>
+            <option value="">碰撞盒 · 选择物体</option>
+          </select>
         </div>
         <div class="pane-stats" id="fpsWorld" aria-live="polite"></div>
         <div class="pane-stats" id="studioError" role="status" hidden></div>
@@ -516,7 +519,7 @@ const panes = {
   ego: { img: 'imgEgo', overlay: 'ovEgo', label: 'fpsEgo', rendered: null, busy: false, shown: null, index: null },
 };
 
-let studioActive = false, studioRequest = 0;
+let studioActive = false, studioRequest = 0, studioCollisionBoxEntity = null, studioCollisionItemsKey = '';
 async function setWorldViewMode() {
   const mode = $('worldViewMode');
   const request = ++studioRequest;
@@ -535,12 +538,13 @@ async function setWorldViewMode() {
     if (!window.crossOriginIsolated || !('credentialless' in $('studioFrame'))) {
       throw new Error('请通过本机 Chrome 或 Edge 打开 Console');
     }
-    const { url, collisionBoxes } = await api('POST', '/console/studio', {});
+    const { url, collisionBoxEntity } = await api('POST', '/console/studio', {});
     if (request !== studioRequest) return;
     stopNavigation();
     studioActive = true;
-    setStudioCollisionBoxes(collisionBoxes);
-    $('studioCollisionBoxes').hidden = typeof collisionBoxes !== 'boolean';
+    studioCollisionBoxEntity = collisionBoxEntity ?? null;
+    $('studioCollisionBoxes').hidden = collisionBoxEntity === undefined;
+    renderStudioCollisionBoxes();
     $('vpWorld').hidden = true;
     $('vpStudio').hidden = false;
     $('studioFrame').src = url;
@@ -554,28 +558,43 @@ async function setWorldViewMode() {
   }
 }
 
-function setStudioCollisionBoxes(enabled) {
-  const button = $('studioCollisionBoxes');
-  button.setAttribute('aria-pressed', String(enabled === true));
-  button.classList.toggle('on', enabled === true);
+function renderStudioCollisionBoxes() {
+  const picker = $('studioCollisionBoxes');
+  if (picker.hidden) return;
+  const entities = (state?.groundTruth || []).map(g => ({ id: g.id, label: label(g.category, g.id) }));
+  const key = JSON.stringify(entities);
+  if (key !== studioCollisionItemsKey) {
+    studioCollisionItemsKey = key;
+    picker.replaceChildren(new Option('碰撞盒 · 不显示', ''),
+      ...entities.map(entity => new Option(entity.label, entity.id)));
+  }
+  if (!picker.disabled) {
+    picker.value = entities.some(entity => entity.id === studioCollisionBoxEntity)
+      ? studioCollisionBoxEntity : '';
+  }
 }
 
-async function toggleStudioCollisionBoxes() {
-  const button = $('studioCollisionBoxes');
+async function selectStudioCollisionBoxEntity() {
+  const picker = $('studioCollisionBoxes');
   const error = $('studioError');
-  const enabled = button.getAttribute('aria-pressed') !== 'true';
-  button.disabled = true;
+  const entity = picker.value || null;
+  picker.disabled = true;
   error.hidden = true;
   try {
-    const { collisionBoxes } = await api('POST', '/console/studio/collision-boxes', { enabled });
-    setStudioCollisionBoxes(collisionBoxes);
+    const result = await api('POST', '/console/studio/collision-boxes', { entity });
+    studioCollisionBoxEntity = result.collisionBoxEntity;
+    if (studioActive && entity !== null && result.count === 0) {
+      error.textContent = '所选物体没有盒形碰撞几何';
+      error.hidden = false;
+    }
   } catch (e) {
     if (studioActive) {
       error.textContent = `碰撞盒显示切换失败：${e.message || e}`;
       error.hidden = false;
     }
   } finally {
-    button.disabled = false;
+    picker.disabled = false;
+    renderStudioCollisionBoxes();
   }
 }
 
@@ -1009,6 +1028,7 @@ $('thinkBody').addEventListener('click', async (event) => {
 async function refresh() {
   try {
     state = await api('GET', '/console/state');
+    renderStudioCollisionBoxes();
     showError(null);
     if (appearanceDraft === state.appearance) appearanceDraft = null;
     $('appearance').value = appearanceDraft ?? state.appearance ?? 'flat';
@@ -2261,7 +2281,7 @@ for (const id of ['showGtLabels', 'showEgoLabels', 'showSigma', 'showError']) $(
 
 $('fps').value = String(fps);
 $('worldViewMode').onchange = setWorldViewMode;
-$('studioCollisionBoxes').onclick = toggleStudioCollisionBoxes;
+$('studioCollisionBoxes').onchange = selectStudioCollisionBoxEntity;
 $('showLocalization').onclick = () => showLocalization($('localizationPanel').hidden);
 $('localizationLayer').onchange = drawLocalization;
 $('egoInspectorObject').onchange = () => renderEgoInspector(state?.robots?.[robotId]?.ego);
