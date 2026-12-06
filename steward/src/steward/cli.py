@@ -455,8 +455,7 @@ class EgoSupervisor:
         self.procs: dict[str, _EgoProcess] = {}
         self._lock = threading.Lock()
 
-    @staticmethod
-    def _wanted(scenario: dict) -> dict[str, tuple[str, str | None, dict]]:
+    def _wanted(self, scenario: dict) -> dict[str, tuple[str, str | None, dict]]:
         """Per robot: the body, the mission and its parameters the scenario asks for."""
         from steward.embodiments import scenario_embodiments
 

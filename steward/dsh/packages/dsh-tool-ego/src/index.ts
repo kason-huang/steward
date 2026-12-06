@@ -29,7 +29,7 @@ function text(value: unknown): [{ type: 'text'; text: string }] {
 }
 
 const TASK_SKILLS: EgoSkill[] = ['regrasp_upright', 'assemble_onto', 'fasten_onto', 'seat_screw',
-  'drive_screw', 'flip_assembly', 'navigate', 'pick', 'place', 'pour', 'open', 'close']
+  'drive_screw', 'flip_assembly', 'navigate', 'pick', 'place', 'pour', 'wipe', 'open', 'close']
 const REVIEW_MOTION = new Set(['ego_explore', 'skill_run', 'body_stop'])
 const PERCEPTION_TOOLS = new Set(['ego_capabilities', 'ego_state', 'ego_query', 'ego_observe',
   'ego_capture_cameras', 'ego_camera_calibration', 'ego_explore', 'ego_inspect', 'ego_screw_holes',

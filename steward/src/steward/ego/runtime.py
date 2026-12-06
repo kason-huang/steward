@@ -3257,6 +3257,8 @@ class EgoRuntime:
             skill_names = PUBLIC_SKILLS
         else:
             skill_names = self.esim.skill_names()
+        if self.fixed_base:
+            return [skill for skill in skill_names if skill not in ("navigate", "look_around")]
         return [*skill_names, "look_around"] if self.arm is not None else list(skill_names)
 
     def describe_body(self) -> dict:

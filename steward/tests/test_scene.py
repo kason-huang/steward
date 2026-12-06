@@ -45,7 +45,8 @@ def test_rigid_tree_rejects_unconnected_link_and_bad_geometry():
 
 @pytest.mark.parametrize("name", sorted(GENERATORS))
 def test_every_generator_compiles_to_mjcf(name):
-    ent = GENERATORS[name]()
+    params = {"stains": [[0.0, 0.0]]} if name == "stained_table" else {}
+    ent = GENERATORS[name](**params)
     ent.id = "w:x"
     model = build_mjcf(SceneState(mode="world", entities=[ent])).compile()
     assert model.nbody >= 2

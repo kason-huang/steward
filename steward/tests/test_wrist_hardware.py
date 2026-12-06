@@ -83,7 +83,7 @@ const v=await t.execute({}, {signal:new AbortController().signal});
 process.stdout.write(t.output.render({},v)[0].text);
 """.replace('PARSER',json.dumps((root/'dsh-ego-runtime-client/src/sensor-packet.ts').as_uri())).replace('TOOLS',json.dumps((root/'dsh-tool-ego/src/index.ts').as_uri()))
     # The production tool's framework registration is identity-only in this offline test.
-    script=script.replace("if(s==='@steward/dsh-ego')", "if(s==='@deepseek-ai/dsh-tools')return {url:'data:text/javascript,export const defineTool=x=>x',shortCircuit:true};if(s==='@steward/dsh-ego')").replace('export class EgoError extends Error {}','export class EgoError extends Error {}; export const recordingId=x=>x;')
+    script=script.replace("if(s==='@steward/dsh-ego')", "if(s==='@deepseek-ai/dsh-tools')return {url:'data:text/javascript,export const defineTool=x=>x',shortCircuit:true};if(s==='@steward/dsh-ego')").replace('export class EgoError extends Error {}','export class EgoError extends Error {}; export const recordingId=x=>x; export const egoTaskGroups=new WeakMap();')
     result=json.loads(subprocess.run(['node','--input-type=module','-e',script],input=json.dumps(packet),text=True,capture_output=True,check=True).stdout)
     assert result['stamp']==1. and result['joint_encoders']==j
     assert 'wrist_camera' in result['views']

@@ -181,7 +181,7 @@ test('G1 tools forward base increments and expose the reported S0 capability', a
   const context = exec(move.name)
   assert.deepEqual(await move.execute({ forwardM: 0.1, leftM: -0.03, yawRad: 0.2 }, context), { state: 'reached' })
   assert.deepEqual(ego.calls, [[{ baseDelta: [0.1, -0.03, 0.2] }, context.signal]])
-  assert.match(tool(tools, 'ego_capture_cameras').description, /G1 head RGB camera/)
+  assert.match(tool(tools, 'ego_capture_cameras').description, /G1 head and both wrist RGB-D cameras/)
   assert.ok(!egoTools(ego, 'off', false, { ...capabilities, s0Tools: { ego_capture_cameras: 'read' } })
     .some(candidate => candidate.name === 'body_move_base'))
 })

@@ -59,19 +59,6 @@ def _matrix(pose: dict) -> np.ndarray:
     return result
 
 
-if _assembly_enabled():
-    def camera_rig(model: dict, encoders: dict) -> dict:
-        """Relative camera calibration at encoder time; exclusively robot-owned geometry."""
-        flu_from_cv = np.array([[0, 0, 1, 0], [-1, 0, 0, 0], [0, -1, 0, 0], [0, 0, 0, 1]])
-        transforms = {sensor['id']: _matrix(pose_compose(_link_pose(model, encoders, link['id']),
-                      sensor['mount'])) @ flu_from_cv
-                      for link in model['body']['links'] for sensor in link.get('sensors', [])
-                      if sensor.get('kind') in ('rgb', 'depth', 'rgbd')}
-        inverse = np.linalg.inv(transforms[reference_camera(model)])
-        return {key: {'camera_to_reference': np.round(inverse @ value, 12).tolist()}
-                for key, value in transforms.items()}
-
-
 def camera_in_base(model: dict, encoders: dict, camera: str) -> dict:
     """Project a moving camera mount into the base using a synchronized encoder sample."""
     link, sensor = next((link, sensor) for link in model["body"]["links"]
@@ -86,9 +73,10 @@ def camera_rig(model: dict, encoders: dict) -> dict:
                   sensor['mount'])) @ flu_from_cv
                   for link in model['body']['links'] for sensor in link.get('sensors', [])
                   if sensor.get('kind') in ('rgb', 'depth', 'rgbd')}
-    inverse = np.linalg.inv(transforms['head_camera'])
+    inverse = np.linalg.inv(transforms[reference_camera(model)])
     return {key: {'camera_to_reference': np.round(inverse @ value, 12).tolist()}
             for key, value in transforms.items()}
+
 
 def reference_to_odometry(model: dict, packet: dict) -> np.ndarray:
     """Map middle OpenCV camera points into the robot's measured odometry frame at this sample."""

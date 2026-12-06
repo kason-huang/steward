@@ -155,7 +155,7 @@
     "routeHelpers": {
       "control": "def control(b):\n    if b.get('action') == 'acquire':\n        return runtime.acquire_control(b.get('owner', ''))\n    if b.get('action') == 'release':\n        return runtime.release_control(b.get('owner', ''))\n    raise ValueError('action must be acquire or release')",
       "report": "def report(b):\n    message = str(b.get('message', '')).strip()\n    if not message:\n        raise ValueError('an alert needs a message')\n    return runtime.alert(message, str(b.get('source', 'agent')), str(b.get('level', 'blocked')), goal=str(b.get('goal') or ''), step=str(b.get('step') or ''), diagnosis=str(b.get('diagnosis') or ''))",
-      "view_frame": "def view_frame(q):\n    frame = runtime.view.latest(int(q['after']) if q.get('after') else None)\n    if frame is not None:\n        return frame_response(frame, runtime.view.status())\n    status = runtime.view.status()\n    if status['settings'] is None:\n        raise HttpError(409, 'the ego view is not configured; POST /ego/view first')\n    if status['error'] and status['frame'] is None:\n        raise HttpError(503, f'the ego view cannot render: {status['error']}')\n    return NO_CONTENT"
+      "view_frame": "def view_frame(q):\n    frame = runtime.view.latest(int(q['after']) if q.get('after') else None)\n    if frame is not None:\n        return frame_response(frame, runtime.view.status())\n    status = runtime.view.status()\n    if status['settings'] is None:\n        raise HttpError(409, 'the ego view is not configured; POST /ego/view first')\n    if status['error'] and status['frame'] is None:\n        raise HttpError(503, f\"the ego view cannot render: {status['error']}\")\n    return NO_CONTENT"
     },
     "routeParameters": {
       "GET /ego/alerts": "lambda q, b: runtime.alerts_view()",
@@ -163,7 +163,7 @@
       "GET /ego/control": "lambda q, b: {**runtime.control(), 'capabilities': _capabilities(routes, runtime)}",
       "GET /ego/dropped": "lambda q, b: {'dropped': runtime.dropped()}",
       "GET /ego/events": "lambda q, b: runtime.monitor.events(int(q.get('since', 0)))",
-      "GET /ego/gripper/pose": "lambda q, b: runtime.gripper_pose()",
+      "GET /ego/gripper/pose": "lambda q, b: runtime.gripper_pose(q.get('arm'))",
       "GET /ego/inputs": "lambda q, b: {'inputs': runtime.inputs}",
       "GET /ego/localization": "lambda q, b: runtime.localization_status()",
       "GET /ego/localization/preview": "lambda q, b: runtime.localization_preview(q.get('episode'), q.get('version'))",
@@ -269,6 +269,8 @@
       "GET /ego/localization/preview",
       "GET /ego/motion",
       "GET /ego/plan",
+      "GET /ego/rab/contract",
+      "GET /ego/rab/observation",
       "GET /ego/receipt",
       "GET /ego/segmentation",
       "GET /ego/state",
@@ -286,19 +288,20 @@
     ]
   },
   "source": {
-    "default": "upstream default reference snapshot",
+    "default": "rebased default reference snapshot",
+    "httpRoutes": "Includes localization, segmentation, stage protection, and RobotAgentBench routes.",
     "probe": "tests/profile_runtime_surface.py",
     "snapshotFilesSha256": {
-      "dsh/packages/dsh-ego-reflection/src/index.ts": "5a4c8fe26565fa332e2e107c15d6e0511aefcc3cd4feedc08d547a7e47b96fa7",
-      "dsh/packages/dsh-tool-ego/src/index.ts": "d939e292cf2adbb319d9273982cedc98502d42ca896e13601f74dbe4115e9a43",
-      "src/steward/diagnosis.py": "90e10eff76d8cd5184160fb3e1f1d2b78c96e2a8d165096b3a677e6230d5eae9",
-      "src/steward/ego/esim.py": "dad2233642e347fefb139c6a7c992a2fb4e2ef4f8080e3e4ad7f135c1d50c43f",
-      "src/steward/ego/runtime.py": "93ab8f14df24ccc305760645ea23329eb0536265768694d8ddc9b1a34c5d16dc",
-      "src/steward/ego/server.py": "1724b9bad59d533764a0775fa8efc680a25074bd94fee734d84c889b1048dac4",
-      "src/steward/ego/skills.py": "4ead9df196aac5f0ba35960e522e7e2ba425425300b2a2792b75504ba7071bc8",
-      "src/steward/world/chat.py": "91a067debe4c8e4ece221c3c992ca614e328ef8afda79d0cae4f11c60655e35a"
+      "dsh/packages/dsh-ego-reflection/src/index.ts": "fd174cdf6e239877d3b02a72cdc9fd978abf1174b8767d7e9bf1f18903e075b5",
+      "dsh/packages/dsh-tool-ego/src/index.ts": "ad9a9ce4814ed26d0365e8afda62e6dfa05404e482270146883390f3ddcfeb43",
+      "src/steward/diagnosis.py": "86225b855768f6f4b640a25e98dffe96ca4f21d3c2de8d8f8cbc6bf2c92a846a",
+      "src/steward/ego/esim.py": "ce29b2cf0f20f4b75604e1540cd905c03ed3b0331fda10da4535d682405e6de5",
+      "src/steward/ego/runtime.py": "62839f59f618e24c9965d22001ac39c37e96f188f17930cd22583916108f8f28",
+      "src/steward/ego/server.py": "f753dee8c8b5c753b9d1c7c442c8eeebbabfbdca1066f955c864db8fcda8d357",
+      "src/steward/ego/skills.py": "27f943677091369bbf98e902a426133a323d8d80e6743d627be16c5c004b5c54",
+      "src/steward/world/chat.py": "fc98195f6a22a81438200e44a85c4ae9a5a57601d82b8b023fbd25b8455948ca"
     },
-    "toy": "assembly reference snapshot",
+    "toy": "rebased assembly reference snapshot",
     "toyEnvironment": {
       "STEWARD_ASSEMBLY_COMPONENT_LANDING_CHECK": "0",
       "STEWARD_ASSEMBLY_DESTINATION_CHECK": "0",
@@ -479,7 +482,7 @@
     "routeHelpers": {
       "control": "def control(b):\n    if b.get('action') == 'acquire':\n        return runtime.acquire_control(b.get('owner', ''))\n    if b.get('action') == 'release':\n        return runtime.release_control(b.get('owner', ''))\n    raise ValueError('action must be acquire or release')",
       "report": "def report(b):\n    message = str(b.get('message', '')).strip()\n    if not message:\n        raise ValueError('an alert needs a message')\n    return runtime.alert(message, str(b.get('source', 'agent')), str(b.get('level', 'blocked')), goal=str(b.get('goal') or ''), step=str(b.get('step') or ''), diagnosis=str(b.get('diagnosis') or ''))",
-      "view_frame": "def view_frame(q):\n    frame = runtime.view.latest(int(q['after']) if q.get('after') else None)\n    if frame is not None:\n        return frame_response(frame, runtime.view.status())\n    status = runtime.view.status()\n    if status['settings'] is None:\n        raise HttpError(409, 'the ego view is not configured; POST /ego/view first')\n    if status['error'] and status['frame'] is None:\n        raise HttpError(503, f'the ego view cannot render: {status['error']}')\n    return NO_CONTENT"
+      "view_frame": "def view_frame(q):\n    frame = runtime.view.latest(int(q['after']) if q.get('after') else None)\n    if frame is not None:\n        return frame_response(frame, runtime.view.status())\n    status = runtime.view.status()\n    if status['settings'] is None:\n        raise HttpError(409, 'the ego view is not configured; POST /ego/view first')\n    if status['error'] and status['frame'] is None:\n        raise HttpError(503, f\"the ego view cannot render: {status['error']}\")\n    return NO_CONTENT"
     },
     "routeParameters": {
       "GET /ego/alerts": "lambda q, b: runtime.alerts_view()",
@@ -487,7 +490,7 @@
       "GET /ego/control": "lambda q, b: {**runtime.control(), 'assemblyProfile': 'toy', 'capabilities': _capabilities(routes, runtime)}",
       "GET /ego/dropped": "lambda q, b: {'dropped': runtime.dropped()}",
       "GET /ego/events": "lambda q, b: runtime.monitor.events(int(q.get('since', 0)))",
-      "GET /ego/gripper/pose": "lambda q, b: runtime.gripper_pose()",
+      "GET /ego/gripper/pose": "lambda q, b: runtime.gripper_pose(q.get('arm'))",
       "GET /ego/inputs": "lambda q, b: {'inputs': runtime.inputs}",
       "GET /ego/localization": "lambda q, b: runtime.localization_status()",
       "GET /ego/localization/preview": "lambda q, b: runtime.localization_preview(q.get('episode'), q.get('version'))",
@@ -591,6 +594,8 @@
       "GET /ego/localization/preview",
       "GET /ego/motion",
       "GET /ego/plan",
+      "GET /ego/rab/contract",
+      "GET /ego/rab/observation",
       "GET /ego/receipt",
       "GET /ego/segmentation",
       "GET /ego/state",
@@ -606,42 +611,5 @@
       "POST /skill/stop",
       "POST /skill/wait"
     ]
-  },
-  "source": {
-    "default": "upstream default reference snapshot",
-    "toy": "assembly reference snapshot",
-    "probe": "tests/profile_runtime_surface.py",
-    "toyEnvironment": {
-      "SUBGOAL_SUCCESS": "0",
-      "STEWARD_WRIST_CAMERA": "1",
-      "STEWARD_RGBD_STORED": "1",
-      "STEWARD_PERCEPTION_HZ": "5",
-      "STEWARD_ASSEMBLY_DRIVE_BUDGET_S": "600",
-      "STEWARD_ASSEMBLY_LANDING_CHECK": "0",
-      "STEWARD_ASSEMBLY_DESTINATION_CHECK": "0",
-      "STEWARD_ASSEMBLY_RELEASE_OBSERVATION": "0",
-      "STEWARD_ASSEMBLY_COMPONENT_LANDING_CHECK": "0",
-      "STEWARD_ASSEMBLY_SESSION_FACES": "0",
-      "STEWARD_ASSEMBLY_INSERTION_SEARCH": "0",
-      "STEWARD_ASSEMBLY_SESSION_INVENTORY": "0",
-      "STEWARD_ASSEMBLY_RELEASE_CONDITIONS": "0",
-      "STEWARD_ASSEMBLY_RELEASE_RETENTION": "0",
-      "STEWARD_ASSEMBLY_RELEASE_PLANE": "0",
-      "STEWARD_ASSEMBLY_FIRST_INTERFACE": "0",
-      "STEWARD_ASSEMBLY_SESSION_IDENTITY": "0",
-      "STEWARD_FASTEN_MODE": "seat",
-      "STEWARD_NOSLIP": "5"
-    },
-    "snapshotFilesSha256": {
-      "src/steward/ego/runtime.py": "93ab8f14df24ccc305760645ea23329eb0536265768694d8ddc9b1a34c5d16dc",
-      "src/steward/ego/esim.py": "dad2233642e347fefb139c6a7c992a2fb4e2ef4f8080e3e4ad7f135c1d50c43f",
-      "src/steward/ego/skills.py": "4ead9df196aac5f0ba35960e522e7e2ba425425300b2a2792b75504ba7071bc8",
-      "src/steward/ego/server.py": "1724b9bad59d533764a0775fa8efc680a25074bd94fee734d84c889b1048dac4",
-      "src/steward/world/chat.py": "91a067debe4c8e4ece221c3c992ca614e328ef8afda79d0cae4f11c60655e35a",
-      "src/steward/diagnosis.py": "90e10eff76d8cd5184160fb3e1f1d2b78c96e2a8d165096b3a677e6230d5eae9",
-      "dsh/packages/dsh-tool-ego/src/index.ts": "d939e292cf2adbb319d9273982cedc98502d42ca896e13601f74dbe4115e9a43",
-      "dsh/packages/dsh-ego-reflection/src/index.ts": "5a4c8fe26565fa332e2e107c15d6e0511aefcc3cd4feedc08d547a7e47b96fa7"
-    },
-    "httpRoutes": "Includes localization, segmentation, and stage protection routes."
   }
 }

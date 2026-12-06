@@ -29,15 +29,18 @@ def _intrinsics(sensor):
 def _sensor_kinematics(sim, robot):
     """Read encoders and camera-to-reference poses under the simulation lock.
 
-    G1 camera mounts use articulated FK. Other ordinary bodies publish their fixed rig.
+    Assembly and G1 camera mounts use articulated FK. Other bodies publish their fixed rig.
     """
     names = sim.build.names[robot]
-    if _assembly_enabled() or sim.template.entity(robot).category.value == G1_BODY:
-        from steward.ego.kinematics import camera_rig
+    entity = sim.template.entity(robot)
+    if _assembly_enabled() or entity.category.value == G1_BODY:
+        from steward.ego.kinematics import camera_rig, reference_camera
+
+        model = entity.to_dict()
         encoders = {key: sim._joint_q(name) for key, name in names.joints.items()}
-        return {"stamp": sim.time, "reference_camera": "head_camera", "calibration_source": "rig_calibration",
+        return {"stamp": sim.time, "reference_camera": reference_camera(model), "calibration_source": "rig_calibration",
                 "camera_axes": "opencv_x_right_y_down_z_forward", "joint_encoders": encoders,
-                "views": camera_rig(sim.template.entity(robot).to_dict(), encoders)}
+                "views": camera_rig(model, encoders)}
     else:
         transforms, bodies = {}, {}
         for sensor in sim.robot_cameras(robot):

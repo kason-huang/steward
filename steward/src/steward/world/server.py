@@ -30,7 +30,6 @@ from typing import Any
 import mujoco
 
 from steward.authoring.service import AuthoringError, AuthoringService
-from steward.ego.identity import EgoIdentity, EgoTarget
 from steward.authoring.host_guests import ROBOT as HOST_GUESTS_ROBOT, SCENARIO as HOST_GUESTS_SCENARIO
 from steward.authoring.host_guests_original import SCENARIO as HOST_GUESTS_ORIGINAL_SCENARIO
 from steward.ego.identity import EgoIdentity, EgoTarget

@@ -291,7 +291,7 @@ class Esim:
         """Skills exposed through prediction for this robot's motion model."""
         if self._waypoint_planner is not None:
             return self._waypoint_planner.skill_names
-        return (*self._planners, *_FASTEN_SKILLS) if self.arm is not None else ()
+        return (*self._planners, "wipe", *_FASTEN_SKILLS) if self.arm is not None else ()
 
     def waypoint_skills(self) -> dict[str, TargetFreshness]:
         """Skills whose planner produces a joint-waypoint program, with start-time target limits."""
