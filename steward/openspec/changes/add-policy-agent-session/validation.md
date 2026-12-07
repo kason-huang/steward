@@ -1,5 +1,13 @@
 # 验证记录
 
+## 空闲代码会话切换混合模式
+
+7527 的旧服务在代码回合结束后报告 `busy=false` 和 `taskActive=false`，选择混合模式时仍返回 HTTP 409，要求先停止任务。新版本按 Ego Runtime 报告的执行任务 ID 判断代码会话是否有后台动作。待续的混合任务仍可在两段执行之间由操作员停止。[旧服务回执](../../../var/steward/robocasa-chat-preview/evidence/new-session-switch/old-service.json)
+
+重启 7527 后，通过 Firefox 在开柜门场景的机器人代码会话发送 `hello`，等回复后选择 `xiaomi-kitchens`。此时「停止」灰显、「新会话」可点击，点一次后页面显示「新会话　混合 · xiaomi-kitchens」。[浏览器及服务状态](../../../var/steward/robocasa-chat-preview/evidence/new-session-switch/firefox.json)
+
+规格校验 `npx --yes @fission-ai/openspec@2.2.0 validate --all --strict --no-interactive` 通过 20 项。行为回归 `MUJOCO_GL=egl .venv/bin/python -m pytest -q tests/test_chat.py` 通过 30 项，`node --test tests/console-navigation.test.mjs` 通过 31 项。
+
 ## 4090-3 场景与基线
 
 - G1 使用仓库的 `assets/agibot-g1/g1.zip`。从 RobotAgentBench 资产 0.1.7（数据修订 `8c0c1c95f29dd658476e1ad8572ebf960ba98aa2`）提取西柚汽水罐、共享 USD 层和纹理，三份 SHA-256 均与原迁移记录一致。USD 导入使用独立环境，`STEWARD_RAB_GRAPEFRUIT_CAN_TEMPLATE` 指向 `/home/huawei/hqk/workspace/steward-stock-tray/can/template.json`。

@@ -12,6 +12,22 @@
 
 此前以本地 `imports/` 和专用按钮运行的记录保留为底层仿真及策略基线。
 
+### 从聊天框导航到指定坐标
+
+打开运行中的 `/console`，选择 `robocasa365-open-cabinet` 和 `robot-1`。在场景初态发送「用 S1 导航到 x=1.12 米、y=-5.42 米，保持当前朝向，停稳后报告位置」。展开「机器人工具 → S1 技能与工具 → 导航」可查看预测和执行参数。坐标属于当前场景，朝向以弧度表示。
+
+在 7527 的代码模式会话，S2 调用 `ego_predict` 和 `skill_run`。底盘从 `(0.824, -5.419)` 出发，驱动 54 步、制动 4 步，在 `(1.099, -5.419)` 停稳，距离目标 2.1 厘米。Firefox 实测该窗口的 S1 列表显示「导航」。[7527 聊天及底盘记录](../../../var/steward/robocasa-native-navigation/20261207-165602/7527-console-navigation.json)
+
+从同一场景初态另建 `xiaomi-kitchens` 混合会话，发送相同的坐标目标。S2 发现并执行 `navigate`，底盘也在距目标 2.1 厘米处停稳。另一次先用机器人端口闭合夹爪，再切换至 S1 导航，终态保留闭合指令。[混合会话记录](../../../var/steward/robocasa-native-navigation/20261207-165602/hybrid-navigation.json) · [夹爪指令记录](../../../var/steward/robocasa-native-navigation/20261207-165602/gripper-preservation.json)
+
+四个迁入场景的 Ego API 均上报 `navigate`。开柜门的另一目标包含约 15.5° 的转向，停稳后朝向误差约 0.21°。洗碗机和咖啡场景的坐标导航位置误差分别为 2.1、2.6 厘米。剩菜先按原工位路线驱动 69 步、制动 4 步，随后驶至另一坐标，停稳误差 2.3 厘米。本轮验收对象为底盘导航；厨房操作的任务评分见下文。[四个场景的预测与执行记录](../../../var/steward/robocasa-native-navigation/20261207-165602/four-scene-navigation.json)
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| 规格 | `npx --yes @fission-ai/openspec@2.2.0 validate --all --strict --no-interactive` | 20 项通过 |
+| 导航、策略作业和机器人端口隔离 | `MUJOCO_GL=egl .venv/bin/python -m pytest -q tests/test_robocasa_control.py tests/test_policy_segments.py tests/test_g1_floor_cover_planning.py tests/test_e2e.py::test_robot_port_exposes_no_world_state` | 26 项通过。环境缺少 robotagentbench，跳过 1 项 InternVLA 编解码测试 |
+| Console | `node --test tests/console-navigation.test.mjs` | 31 项通过 |
+
 ### 随附资产
 
 四个场景和 780 份共用资源位于 `assets/robocasa365/`，目录约 173 MiB。`uv build --wheel` 构建的 wheel 约 148 MiB。分别从用独立 Git index 物化的工作树快照和 `uv pip install --no-deps --target` 安装的 wheel 启动，使用空数据根，并通过 Bubblewrap 隐藏原版仿真工作区。四项均能用 `steward world --scenario ...` 启动，经 `POST /wca/episode` 装载和重置，并由 `GET /console/state` 确认场景与三路相机一致。直接推进 25 个物理子步，确认世界画面、各路相机、评分及重置后的 qpos。将测试副本的 `model.xml` 移除并放置同名旧包，装载报出缺失文件且活动 Episode 保持。没有运行时资产下载。[来源与许可](../../../assets/robocasa365/NOTICE.md) · [部署命令](design.md#目标运行命令)

@@ -1452,7 +1452,9 @@ function renderStatus() {
   setText($('chatSend'), revisable ? '修订任务' : '发送');
   $('chatSend').disabled = a.revising || (a.busy && !revisable) || !a.available;
   $('chatStop').disabled = !a.busy && !a.revising && !a.taskActive;
-  $('chatReset').title = `开始新的 ${a.label} 会话`;
+  const switching = chatTarget === 'robot' && policy.value !== (a.policyId || '');
+  $('chatReset').disabled = !!(a.busy || a.revising || (switching && a.taskActive));
+  $('chatReset').title = $('chatReset').disabled ? '请先停止当前任务，或等待任务结束' : `开始新的 ${a.label} 会话`;
 }
 let shownAlerts = [];
 const ALERT_SOURCES = { agent: '机器人智能体报告', skill: '技能执行异常', runtime: '感知异常', api: 'Ego API 异常',
@@ -2058,6 +2060,7 @@ $('egoAlertAck').onclick = async () => {
   try { await api('POST', '/console/alerts/ack'); refreshChat(); } catch (e) { showError(e); }
 };
 $('chatStop').onclick = async () => { try { await api('POST', '/console/chat/stop', { agent: chatTarget }); refreshChat(); } catch (e) { showError(e); } };
+$('robotPolicy').onchange = renderStatus;
 $('chatReset').onclick = async () => {
   const policyId = $('robotPolicy').value;
   const mode = policyId ? 'hybrid' : 'code';

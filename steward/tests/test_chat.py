@@ -859,6 +859,39 @@ def test_ego_runtime_control_blocks_other_clients_until_released(kitchen_root, t
         host.stop()
 
 
+def test_idle_code_session_can_switch_mode_after_chat_or_background_skill(tmp_path):
+    configured = {"policyConfigurations": [{"id": "kitchen"}]}
+    control = {"owner": None, "capabilities": configured}
+    stopped = []
+    api = JsonServer({
+        ("GET", "/ego/control"): lambda q, b: control,
+        ("POST", "/ego/control"): lambda q, b: {},
+        ("GET", "/ego/motion"): lambda q, b: {"state": "ready"},
+        ("POST", "/skill/stop"): lambda q, b: stopped.append(b["taskId"]) or {"stopped": None},
+    }).start()
+    home = _home(tmp_path, "robot-1", "ego")
+    chat = HarnessChat(ChatConfig(dsh=_fake_dsh(tmp_path), cwd=tmp_path, env_file=tmp_path / ".env",
+                                  robot_home=home, ego_api=api.url), lambda: "unused")
+    try:
+        chat.send("robot", "hello")
+        _wait_idle(chat, "robot")
+        task = chat.agents["robot"].task
+        control["activeTaskId"] = task.id
+        assert chat.state()["agents"]["robot"]["taskActive"]
+        with pytest.raises(HttpError) as active:
+            chat.reset("robot", "hybrid", "kitchen")
+        assert active.value.status == 409 and not task.ended.is_set()
+        del control["activeTaskId"]
+        assert not chat.state()["agents"]["robot"]["taskActive"]
+        assert chat.reset("robot", "hybrid", "kitchen") == {"reset": True}
+        state = chat.state()["agents"]["robot"]
+        assert state["policyId"] == "kitchen" and state["sessionId"] is None
+        assert task.ended.is_set() and stopped == [task.id]
+    finally:
+        chat.stop()
+        api.stop()
+
+
 @pytest.mark.parametrize("outcome", ["returned", "failed"])
 def test_hybrid_chat_polls_frames_and_deduplicates_policy_return(tmp_path, outcome):
     policy_config = {"id": "fixed", "adapter": "fixed", "checkpoint": "hold-v1"}

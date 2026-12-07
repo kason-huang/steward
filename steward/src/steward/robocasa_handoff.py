@@ -8,7 +8,7 @@ import subprocess
 
 import numpy as np
 
-from steward.ego.planner import Box2D, astar, build_grid
+from steward.ego.planner import Box2D, astar, build_grid, path_length
 from steward.math3d import yaw_from_quat
 
 
@@ -78,10 +78,10 @@ def choose_plan(dsh: Path, output: Path, instruction: str, pose, navigation_map)
     return reply["mode"]
 
 
-def navigation_action(gripper: float, vx: float = 0.0, vy: float = 0.0):
+def navigation_action(gripper: float, vx: float = 0.0, vy: float = 0.0, turn: float = 0.0):
     """Use PandaOmron base mode while preserving the commanded gripper state."""
     frame = np.zeros(12, dtype=np.float32)
-    frame[6:9] = gripper, vx, vy
+    frame[6:10] = gripper, vx, vy, turn
     frame[11] = 1
     return frame
 
@@ -114,6 +114,14 @@ def settle(control, segment, convert_action, gripper: float, capture=None):
     raise RuntimeError("Native motion did not settle within 40 steps")
 
 
+def base_obstacle(box: Box2D, yaw: float) -> Box2D:
+    """Inflate an obstacle for translation at fixed yaw about Omron's offset base."""
+    c = abs(math.cos(yaw - box.yaw))
+    s = abs(math.sin(yaw - box.yaw))
+    return Box2D(box.id, box.cx + 0.2 * math.cos(yaw), box.cy + 0.2 * math.sin(yaw), box.yaw,
+                 box.hx + 0.35 * c + 0.25 * s + 0.015, box.hy + 0.35 * s + 0.25 * c + 0.015)
+
+
 def plan_approach(observation, approved_map: dict):
     """Plan a surveyed empty-gripper approach with Steward A*."""
     sx, sy, yaw = localize(observation)
@@ -126,16 +134,12 @@ def plan_approach(observation, approved_map: dict):
         raise ValueError("Navigation map must bound a surveyed local area")
     if not all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in (start, goal)):
         raise ValueError("Start or goal lies outside the surveyed map")
-    c, s = math.cos(yaw), math.sin(yaw)
-    # Omron's floor collision box is offset 0.20 m behind the localized arm base.
-    hx = 0.35 * abs(c) + 0.25 * abs(s) + 0.015
-    hy = 0.35 * abs(s) + 0.25 * abs(c) + 0.015
     obstacles = []
     for item in approved_map["obstacles"]:
         name, cx, cy, ox, oy = (item[key] for key in ("id", "cx", "cy", "hx", "hy"))
         if not all(math.isfinite(component) for component in (cx, cy, ox, oy)) or not (0 < ox <= 5 and 0 < oy <= 5):
             raise ValueError("Invalid surveyed obstacle")
-        obstacles.append(Box2D(name, cx + 0.2 * c, cy + 0.2 * s, 0.0, ox + hx, oy + hy))
+        obstacles.append(base_obstacle(Box2D(name, cx, cy, 0, ox, oy), yaw))
     grid = build_grid(obstacles, 0, [(x0, y0), (x1, y1)], res=0.02, margin=0)
     for i in range(grid.occ.shape[0]):
         for j in range(grid.occ.shape[1]):
@@ -148,43 +152,56 @@ def plan_approach(observation, approved_map: dict):
     return start, goal, path
 
 
-def navigate(control, segment, convert_action, approved_map: dict, capture=None, *, planned=None):
-    """Execute the surveyed approach with native local base control."""
+def navigate(control, segment, convert_action, approved_map: dict, capture=None, *, planned=None, gripper=0):
+    """Follow a planned path with native local base control and verify the stopped pose."""
     _, observation = control.read(segment)
     start, goal, path = planned if planned is not None else plan_approach(observation, approved_map)
     x0, y0, x1, y1 = approved_map["bounds_xyxy"]
     executed = 0
-    for waypoint in path[1:]:
+    goal_yaw = approved_map.get("goal_yaw")
+    # Longer paths and terminal turns need more control time than a staging move.
+    heading_change = abs(math.remainder(goal_yaw - localize(observation)[2], math.tau)) if goal_yaw is not None else 0
+    max_steps = max(240, math.ceil(200 * path_length(path) + 160 * heading_change) + 40)
+    waypoints = path[1:] or [goal]
+    for index, waypoint in enumerate(waypoints):
         while True:
             ticket, observation = control.read(segment)
             x, y, yaw = localize(observation)
             if not (x0 <= x <= x1 and y0 <= y <= y1):
-                raise RuntimeError(f"Base left the surveyed area at ({x:.3f}, {y:.3f})")
+                raise RuntimeError(f"Base left the navigation area at ({x:.3f}, {y:.3f})")
             dx, dy = waypoint[0] - x, waypoint[1] - y
             remaining = math.hypot(dx, dy)
-            if remaining < 0.025:
+            turn_error = (math.remainder(goal_yaw - yaw, math.tau)
+                          if goal_yaw is not None and index == len(waypoints) - 1 and remaining < 0.05 else 0.0)
+            if remaining < 0.025 and abs(turn_error) < 0.03:
                 break
-            if executed >= 240:
+            if executed >= max_steps:
                 raise RuntimeError(
-                    f"Navigation did not reach {waypoint} within 240 steps, base at ({x:.3f}, {y:.3f})"
+                    f"Navigation did not reach {waypoint} within {max_steps} steps, base at ({x:.3f}, {y:.3f})"
                 )
             speed = min(0.55, max(0.32, 2.0 * remaining))
-            gain = speed / remaining
+            gain = speed / remaining if remaining >= 0.025 else 0.0
             vx = gain * (math.cos(yaw) * dx + math.sin(yaw) * dy)
             vy = gain * (-math.sin(yaw) * dx + math.cos(yaw) * dy)
             next_observation, _, terminated, truncated, _ = control.step(
-                ticket, convert_action(navigation_action(0, vx, vy)),
+                ticket, convert_action(navigation_action(gripper, vx, vy, np.clip(2 * turn_error, -0.6, 0.6))),
             )
             if capture is not None:
                 capture(next_observation)
             executed += 1
             if terminated or truncated:
                 raise RuntimeError("Episode ended during navigation")
-    observation, _, braking = settle(control, segment, convert_action, 0, capture)
-    end = localize(observation)[:2]
+    observation, _, braking = settle(control, segment, convert_action, gripper, capture)
+    ex, ey, final_yaw = localize(observation)
+    end = (ex, ey)
     if math.dist(end, goal) > 0.05:
         raise RuntimeError("Native base drifted outside its goal tolerance after braking")
-    return observation, {
+    if goal_yaw is not None and abs(math.remainder(goal_yaw - final_yaw, math.tau)) > 0.05:
+        raise RuntimeError("Native base drifted outside its requested heading after braking")
+    result = {
         "path": path, "goal_xy": goal, "distance_m": math.dist(start, end),
         "goal_error_m": math.dist(end, goal), "drive_steps": executed, "braking": braking,
     }
+    if goal_yaw is not None:
+        result.update(goal_yaw=goal_yaw, heading_error_rad=abs(math.remainder(goal_yaw - final_yaw, math.tau)))
+    return observation, result

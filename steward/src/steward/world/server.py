@@ -1014,7 +1014,8 @@ class StewardHost:
                     if not scenario.get("importedModel") or rid != "w:robot-1":
                         raise HttpError(404, "PandaOmron policy state is unavailable in this episode")
                     return {"episode": sim.episode, "step": sim.step_count, "time": sim.time,
-                            "instruction": scenario["task"], "state": policy_state(sim.data), "paused": sim.paused}
+                            "instruction": scenario["task"], "state": policy_state(sim.data), "paused": sim.paused,
+                            "gripperCommand": sim.pandaomron_grip}
 
         def pandaomron_navigation(q, b):
             with self._episode_lock:

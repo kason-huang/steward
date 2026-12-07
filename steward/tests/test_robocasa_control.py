@@ -1,7 +1,12 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
+from steward.authoring.imported_kitchens import kitchen_navigation
+from steward.ego.pandaomron import plan_navigation
 from steward.robocasa_control import EpisodeControl
+from steward.robocasa_handoff import plan_approach
 from steward.robocasa_online import policy_observation, validated_chunk, verify_initial
 
 
@@ -111,3 +116,30 @@ def test_xiaomi_rejects_an_unsupported_embodiment_even_if_the_pair_agrees():
 def test_rejects_invalid_action_chunks(chunk, message):
     with pytest.raises(ValueError, match=message):
         validated_chunk(chunk, 12, 16)
+
+
+def test_navigation_without_station_uses_perceived_floor_obstacles():
+    pose = {"state.base_position": (0, 0, 0), "state.base_rotation": (0, 0, 0, 1)}
+    counter = SimpleNamespace(id="e:counter", existence=1, pose=SimpleNamespace(
+        value={"p": [1.4, 0, 0.4], "q": [1, 0, 0, 0]}), rigid=SimpleNamespace(
+            links=[SimpleNamespace(geometry={"collision": [{"size": [0.4, 0.8, 0.8]}]})]))
+    scene = SimpleNamespace(self_id="e:self", entities=[counter])
+    _, (_, goal, path) = plan_navigation(pose, (2.8, 0), None, None, scene)
+    assert path[0] == (0, 0) and path[-1] == goal and len(path) > 2
+    with pytest.raises(ValueError, match="overlaps"):
+        plan_navigation(pose, (1.4, 0), None, None, scene)
+    with pytest.raises(ValueError, match="clearance"):
+        plan_navigation(pose, (0.85, 0), np.pi / 2, None, scene)
+    with pytest.raises(ValueError, match="outside"):
+        plan_navigation(pose, (1000, 4000), None, None, scene)
+
+
+def test_navigation_station_is_optional_even_in_surveyed_scene():
+    survey = kitchen_navigation("robocasa365-store-leftovers-in-bowl")
+    pose = {"state.base_position": (-1.25, -2.5, 0), "state.base_rotation": (0, 0, 0, 1)}
+    scene = SimpleNamespace(self_id="e:self", entities=[])
+    station = tuple(survey["goal_xy"])
+    _, approach = plan_navigation(pose, station, None, survey, scene)
+    assert approach == plan_approach(pose, survey)
+    _, (_, goal, path) = plan_navigation(pose, (-2.1, -2.5), None, survey, scene)
+    assert path[-1] == goal == (-2.1, -2.5)

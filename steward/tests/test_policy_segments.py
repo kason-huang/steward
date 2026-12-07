@@ -287,6 +287,10 @@ def test_xiaomi_jobs_use_current_cameras_and_fence_a_late_reply(tmp_path, monkey
     rt = EgoRuntime(RobotLink(host.robot_servers["w:robot-1"].url), setup.model, setup.config, out_dir=tmp_path)
     api = ego_api(rt).start()
     try:
+        capabilities = call("GET", f"{api.url}/ego/control")["capabilities"]
+        assert "navigate" in capabilities["skills"] and "navigationStation" not in capabilities
+        prediction = call("POST", f"{api.url}/ego/predict", {"skill": "navigate", "params": {"x": 1.12, "y": -5.42}})
+        assert prediction["feasible"], prediction["issues"]
         renderer = EgoViewRenderer()
         settings = ViewSettings({"lookat": [0, 0, 0.5], "distance": 5, "azimuth": 45, "elevation": -30}, 2, 320, 240)
         try:

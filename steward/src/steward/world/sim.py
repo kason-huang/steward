@@ -469,7 +469,7 @@ class WorldSim:
         self.build.apply_initial(self.model, self.data)
         self._pandaomron_drive: PandaOmronDrive | None = None
         self._pandaomron_owner: str | None = None
-        self._pandaomron_grip = 0.0
+        self.pandaomron_grip = 0.0
         self._pandaomron_brake_pending = False
         self.robots = {e.id: _robot_state(e) for e in self.template.entities if e.role == "robot"}
         for renderer in getattr(self, "_renderers", {}).values():
@@ -915,7 +915,7 @@ class WorldSim:
                     self._imported_model.initial.get("arm_initial_goal"),
                 )
             self._pandaomron_drive.queue(frame)
-            self._pandaomron_grip = float(frame[6])
+            self.pandaomron_grip = float(frame[6])
             self.step(round(0.05 / self.timestep))
             if self._kitchen_goal is not None:
                 self._kitchen_goal.sample()
@@ -934,7 +934,7 @@ class WorldSim:
             robot.still_since = self.time - _HOLD_SETTLE_SECONDS - 1e-6
             return
         stop = np.zeros(12)
-        stop[[6, 11]] = self._pandaomron_grip, 1
+        stop[[6, 11]] = self.pandaomron_grip, 1
         before = policy_state(self.data)
         quiet = 0
         for _ in range(40):

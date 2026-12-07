@@ -486,6 +486,10 @@ class _Agent:
     wait_tool: str | None = None
     wait_detail: str | None = None
 
+    def has_active_task(self, control: dict) -> bool:
+        """A hybrid parent can be between segments. A code task can outlive its turn while moving."""
+        return self.task is not None and (self.policy_id is not None or control.get("activeTaskId") == self.task.id)
+
 
 @dataclass
 class _Entry:
@@ -646,7 +650,7 @@ class HarnessChat:
                 read_only = agent.read_only or (tools is not None and tools.read_only)
                 agents["robot"].update(robot, profile=agent.profile, policyId=agent.policy_id,
                                        mode="hybrid" if agent.policy_id else "code",
-                                       taskActive=bool(agent.policy_id and agent.task),
+                                       taskActive=agent.has_active_task(control),
                                        lastPolicyResult=agent.last_policy_result,
                                        readOnly=read_only,
                                        sessionTools=sorted(tools.names) if tools is not None else None,
@@ -828,12 +832,14 @@ class HarnessChat:
         if mode not in (None, "code", "hybrid") or (mode == "hybrid" and key != "robot"):
             raise HttpError(400, "invalid conversation mode")
         endpoint = self.robot_endpoint
+        turn_id = agent.turn_id
+        control = {}
         if key == "robot" and mode is not None and endpoint:
             motion = call("GET", f"{endpoint}/ego/motion", timeout=0.5)
             if motion.get("state") not in ("ready", "held"):
                 raise HttpError(409, "机器人尚未确认停稳")
+            control = call("GET", f"{endpoint}/ego/control", timeout=0.5)
         if mode == "hybrid":
-            control = self._robot_control_state(endpoint) if endpoint else {}
             configurations = control.get("capabilities", {}).get("policyConfigurations", [])
             if not policy_id or not any(entry.get("id") == policy_id for entry in configurations):
                 raise HttpError(400, "select a policy configuration available for this robot")
@@ -842,7 +848,9 @@ class HarnessChat:
                 raise HttpError(409, "cannot start a new conversation while a message is running")
             if mode is not None and endpoint != self.robot_endpoint:
                 raise HttpError(409, "机器人已切换，请刷新后再试")
-            if mode is not None and agent.task is not None:
+            if mode is not None and turn_id != agent.turn_id:
+                raise HttpError(409, "聊天回合已更新，请重试")
+            if mode is not None and agent.has_active_task(control):
                 raise HttpError(409, "先停止当前任务，再切换机器人模式")
             task = self._end_robot_task(agent)
             agent.session_id = None

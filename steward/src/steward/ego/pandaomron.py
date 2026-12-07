@@ -4,15 +4,18 @@ from base64 import b64encode
 from collections import deque
 from concurrent.futures import CancelledError
 import json
+import math
 from pathlib import Path
 import time
 
 import numpy as np
 
-from steward.net import HttpError, call
+from steward.ego.perception import PerceptionConfig
+from steward.ego.planner import Box2D, astar, build_grid, floor_obstacles
 from steward.math3d import quat_from_yaw
+from steward.net import HttpError, call
 from steward.robocasa_control import EpisodeControl
-from steward.robocasa_handoff import navigate
+from steward.robocasa_handoff import base_obstacle, localize, navigate, plan_approach
 from steward.robocasa_online import validated_chunk
 
 CAMERAS = ("robot0_agentview_left", "robot0_agentview_right", "robot0_eye_in_hand")
@@ -72,6 +75,38 @@ class PandaOmron:
         return observation["policy_state"].tolist(), images
 
 
+def plan_navigation(observation, goal, goal_yaw, survey, ego_state):
+    """Use a surveyed approach when applicable, otherwise plan against perceived floor obstacles."""
+    x, y, yaw = localize(observation)
+    start = (x, y)
+    turning = goal_yaw is not None and abs(math.remainder(goal_yaw - yaw, math.tau)) > 0.03
+    if survey and list(goal) == survey["goal_xy"] and not turning:
+        x0, y0, x1, y1 = survey["bounds_xyxy"]
+        if x0 <= x <= x1 and y0 <= y <= y1 and math.dist(start, goal) >= 0.08:
+            return dict(survey, goal_yaw=goal_yaw), plan_approach(observation, survey)
+
+    obstacles = floor_obstacles(ego_state, set(), ground_clearance=0.015)
+    if survey:
+        obstacles.extend(Box2D(item["id"], item["cx"], item["cy"], 0, item["hx"], item["hy"])
+                         for item in survey["obstacles"])
+    blocked = [base_obstacle(box, yaw) for box in obstacles]
+    if turning:
+        turn_radius = math.hypot(0.35 + 0.2, 0.25) + 0.015
+        if any(box.distance(*goal) <= turn_radius for box in obstacles):
+            raise ValueError("Insufficient clearance at the goal for the requested turn")
+    around = [start, goal] if math.dist(start, goal) <= PerceptionConfig().max_range else [start]
+    grid = build_grid(blocked, 0, around)
+    bounds = [grid.x0, grid.y0, *grid.point(grid.occ.shape[0] - 1, grid.occ.shape[1] - 1)]
+    if not (bounds[0] <= goal[0] <= bounds[2] and bounds[1] <= goal[1] <= bounds[3]):
+        raise ValueError("Goal lies outside the local navigation area; observe the area or use an intermediate goal")
+    if any(box.contains(*goal) for box in blocked):
+        raise ValueError("Goal overlaps an observed obstacle")
+    path = astar(grid, start, goal, start_clear=0)
+    if path is None:
+        raise ValueError("No collision-free path to the requested goal")
+    return {"bounds_xyxy": bounds, "goal_yaw": goal_yaw}, (start, goal, path)
+
+
 def navigate_pandaomron(runtime, job, plan):
     def check():
         motion = runtime.link.motion_status()
@@ -84,7 +119,8 @@ def navigate_pandaomron(runtime, job, plan):
     body.lease()
     segment = control.begin("navigate", "approach")
     try:
-        _, result = navigate(control, segment, lambda frame: frame, plan["map"], planned=plan["approach"])
+        _, result = navigate(control, segment, lambda frame: frame, plan["map"], planned=plan["approach"],
+                             gripper=body.ticket["gripperCommand"])
         job.postcondition = result
     except Exception:
         # A cancelled job's replacement hold already revoked the lease.

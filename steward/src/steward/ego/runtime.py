@@ -50,8 +50,7 @@ from steward.ego.perception import (PerceptionConfig, box_of, decimated, decode_
 from steward.assets.agibot_g1 import RIGHT_GRIPPER as G1_RIGHT_GRIPPER
 from steward.assets.agibot_g1 import WRIST_CAMERAS as G1_WRIST_CAMERAS
 from steward.authoring.imported_kitchens import PANDAOMRON
-from steward.ego.pandaomron import PandaOmron, navigate_pandaomron
-from steward.robocasa_handoff import plan_approach
+from steward.ego.pandaomron import PandaOmron, navigate_pandaomron, plan_navigation
 from steward.ego.kinematics import camera_in_base, gripper_pose
 from steward.ego.arm import Arm
 from steward.ego.cobot_arm import PiperArm
@@ -3008,21 +3007,23 @@ class EgoRuntime:
         return call("GET", f"{self.link.url}/pandaomron/navigation", timeout=2) or None
 
     def _predict_pandaomron(self, skill, params, intent_revision):
-        navigation = self.pandaomron_map()
-        if skill != "navigate" or navigation is None:
-            raise ValueError("No surveyed navigation skill for this PandaOmron episode")
-        if [params.get("x"), params.get("y")] != navigation["goal_xy"] or "yaw" in params:
-            raise ValueError("Use the surveyed station as reported by ego_capabilities")
+        if skill != "navigate":
+            raise ValueError(f"Unsupported PandaOmron skill: {skill}")
+        coords = [params.get("x"), params.get("y")]
+        if any(type(v) not in (int, float) or not math.isfinite(v)
+               for v in coords + ([params["yaw"]] if "yaw" in params else [])):
+            raise ValueError("navigate requires finite x, y and optional yaw in radians")
         with self._dispatch_lock:
             self._check_policy_idle()
             port = PandaOmron(self.link.url, lambda: None)
             observation = port.read()
             stamp = port.ticket["time"]
             try:
-                approach = plan_approach(observation, navigation)
+                navigation, approach = plan_navigation(observation, tuple(coords), params.get("yaw"),
+                                                       self.pandaomron_map(), self.ego_state())
                 issues = []
             except ValueError as exc:
-                approach, issues = None, [str(exc)]
+                navigation, approach, issues = None, None, [str(exc)]
             receipt = {"id": f"nav-{uuid.uuid4().hex}", "skill": skill, "params": params,
                        "createdAt": stamp, "expiresAt": stamp + 8, "intentRevision": intent_revision,
                        "risk": float(bool(issues)), "feasible": not issues, "issues": issues,
@@ -3302,7 +3303,7 @@ class EgoRuntime:
     def available_skills(self) -> list[str]:
         """Return the skills supported by the attached embodiment."""
         if self.body_id == PANDAOMRON:
-            return ["navigate"] if self.pandaomron_map() is not None else []
+            return ["navigate"]
         if _assembly_enabled() and self.arm is not None:
             from steward.ego.skill_catalog import PUBLIC_SKILLS
 
@@ -3320,7 +3321,7 @@ class EgoRuntime:
                  if any(a.get("value") == "grasp-point" for a in link.get("affordances", []))])
         description = {"body": self.body_id, "skills": self.available_skills(), "arms": arms,
                        "cameras": list(self.estimator.cameras)}
-        if self.body_id == PANDAOMRON and "navigate" in description["skills"]:
+        if self.body_id == PANDAOMRON:
             surveyed = self.pandaomron_map()
             if surveyed:
                 description["navigationStation"] = {"description": surveyed["station"], "xy": surveyed["goal_xy"]}
@@ -3330,7 +3331,16 @@ class EgoRuntime:
     def control(self) -> dict:
         with self._dispatch_lock:
             job = self.policy.active
-            return {"owner": self.control_owner, **({"policyJob": dict(job.snapshot)} if job else {})}
+            state = {"owner": self.control_owner}
+            if job:
+                state.update(policyJob=dict(job.snapshot), activeTaskId=job.binding.task)
+            elif self._direct_motion:
+                state["activeTaskId"] = self._direct_motion[1]
+            else:
+                skill = self.executor.current
+                if skill and skill.state == "running" and skill.task_id:
+                    state["activeTaskId"] = skill.task_id
+            return state
 
     def acquire_control(self, owner: str) -> dict:
         """Give ``owner`` exclusive control until it releases control; previous motion stops.
