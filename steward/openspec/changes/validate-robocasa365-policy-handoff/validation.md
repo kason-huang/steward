@@ -103,3 +103,18 @@ taskset -c 24-27 timeout 520 "$robo_root/.sim-venv/bin/python" -m steward.roboca
 - 固定权重版本的模型、processor 和配置 Python 文件与发布快照逐字节一致。验证针对已登记的任务、回合、仿真版本及 RNG 设置。
 - `openspec validate validate-robocasa365-policy-handoff --strict --no-interactive` 通过。最终 `.venv/bin/python -m pytest -q tests/test_robocasa_control.py tests/test_robocasa_preview.py` 通过 10 项。Python 编译检查与 `git diff --check` 通过。
 - 本机验收页 `http://127.0.0.1:7500/` 提供首批对照录像、控制权及评分，`/coffee-verified/` 提供第二轮成功恢复，`/coffee/` 保留早期中断的失败结果。
+
+## 变基后重跑
+
+在 `469f0150ec` 上使用固定版本的 RoboCasa365、原版评分器、真实 Xiaomi BF16 模型和 DeepSeek Harness 重跑正常交接。四个回合在 S1 停稳并交还控制权后均通过原版评分。
+
+| 回合 | Seed | 策略步数 | 最终原版评分 |
+| --- | --- | --- | --- |
+| `OpenCabinet` | 257 | 418 | 通过 |
+| `StoreLeftoversInBowl` | 1607 | 1458 | 通过 |
+| `LoadDishwasher` | 1058 | 678 | 通过 |
+| `PrepareCoffee` | 1208 | 828 | 通过 |
+
+剩菜回合完成 S2 到 S1 的导航交接。Xiaomi 搬碗段净位移 5.266 m，371 帧均检测到抓持，两样食材留在碗中，冰箱层架最终承托碗。中断恢复和技能回退的结果见前述专项试验。
+
+本机产物位于 `var/steward/robocasa365/rebase-469f0150ec.NE9vFr`，含重跑命令 `run.sh`、逐步轨迹和录像。Steward 本机验收页的 `/rebase-469f0150ec/` 和 `/rebase-469f0150ec/coffee/` 显示本轮结果。
