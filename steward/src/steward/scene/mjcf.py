@@ -82,6 +82,10 @@ class MjcfBuild:
     """Whether the renderer should cast the key light. Flat appearance leaves this off."""
     fastener_welds: dict[tuple[str, str], str] = field(default_factory=dict)
 
+    initial_qvel: dict[str, list[float]] = field(default_factory=dict)
+    initial_ctrl: dict[str, float] = field(default_factory=dict)
+    initial_warmstart: dict[str, list[float]] = field(default_factory=dict)
+
     def compile(self) -> mujoco.MjModel:
         import mujoco
 
@@ -113,7 +117,14 @@ class MjcfBuild:
                 if model.actuator_biastype[aid] == mujoco.mjtBias.mjBIAS_AFFINE:
                     jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, names.actuator_joints[key])
                     data.ctrl[aid] = data.qpos[model.jnt_qposadr[jid]] * model.actuator_gear[aid, 0]
+        for name, values in self.initial_qvel.items():
+            data.joint(name).qvel[:] = values
+        for name, value in self.initial_ctrl.items():
+            data.actuator(name).ctrl[0] = value
         mujoco.mj_forward(model, data)
+        for name, values in self.initial_warmstart.items():
+            adr = int(model.joint(name).dofadr[0])
+            data.qacc_warmstart[adr:adr + len(values)] = values
 
 
 def camera_xyaxes(pos: list[float], target: list[float]) -> str:

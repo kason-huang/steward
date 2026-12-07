@@ -114,9 +114,8 @@ def settle(control, segment, convert_action, gripper: float, capture=None):
     raise RuntimeError("Native motion did not settle within 40 steps")
 
 
-def navigate(control, segment, convert_action, approved_map: dict, capture=None):
-    """Plan an empty-gripper approach with Steward A* and native local base control."""
-    _, observation = control.read(segment)
+def plan_approach(observation, approved_map: dict):
+    """Plan a surveyed empty-gripper approach with Steward A*."""
     sx, sy, yaw = localize(observation)
     start = sx, sy
     goal = tuple(map(float, approved_map["goal_xy"]))
@@ -146,6 +145,14 @@ def navigate(control, segment, convert_action, approved_map: dict, capture=None)
     path = astar(grid, start, goal, start_clear=0)
     if not path or math.dist(start, goal) < 0.08:
         raise ValueError("No distinct approach path from the current localization")
+    return start, goal, path
+
+
+def navigate(control, segment, convert_action, approved_map: dict, capture=None, *, planned=None):
+    """Execute the surveyed approach with native local base control."""
+    _, observation = control.read(segment)
+    start, goal, path = planned if planned is not None else plan_approach(observation, approved_map)
+    x0, y0, x1, y1 = approved_map["bounds_xyxy"]
     executed = 0
     for waypoint in path[1:]:
         while True:

@@ -265,6 +265,8 @@ class _Stall:
 class SkillExecutor:
     """Runs at most one skill at a time in a worker thread."""
 
+    native_navigation = None
+
     if _assembly_enabled():
         def __init__(self, command: Callable[[dict], None], state: Callable[[], dict], mark_held: Callable[[str], str],
                      config: MotionConfig | None = None, shift: Callable[[str, list[float]], None] | None = None,
@@ -501,6 +503,17 @@ class SkillExecutor:
 
     def start(self, skill: str, receipt: dict, *, motion_epoch: str | None = None,
               task_id: str | None = None, notify_completion: bool = False) -> Job:
+        if self.native_navigation is not None and skill == "navigate":
+            with self._lock:
+                if self.current is not None and self.current.state == "running":
+                    raise RuntimeError("another skill is still running")
+                job = Job(id=f"job-{next(self._ids)}", skill=skill, receipt=receipt["id"],
+                          started=self._state()["stamp"], motion_epoch=motion_epoch, task_id=task_id,
+                          intent_revision=receipt.get("intentRevision"), notify_completion=notify_completion)
+                self.jobs[job.id] = self.current = job
+                self._stop.clear()
+            threading.Thread(target=self._run_native_navigation, args=(job, receipt), daemon=True).start()
+            return job
         if _assembly_enabled():
             from steward.ego.look_timeout import ENABLED
             bounded_look = skill == 'look_around' and ENABLED
@@ -537,6 +550,21 @@ class SkillExecutor:
                 self._clock.arm(f"skill/{job.id}")
         threading.Thread(target=self._run, args=(job, skill, receipt), name=f"skill-{job.id}", daemon=True).start()
         return job
+
+    def _run_native_navigation(self, job: Job, receipt: dict) -> None:
+        from concurrent.futures import CancelledError
+
+        try:
+            self.native_navigation(job, receipt["plan"])
+            job.state, job.message = "succeeded", "navigate completed"
+        except CancelledError:
+            job.state, job.message = "stopped", "navigation was cancelled"
+        except Exception as exc:
+            job.state, job.message = "failed", str(exc)
+        finally:
+            job.finished = self._state()["stamp"]
+            if self._on_finish is not None:
+                self._on_finish(job)
 
     def cancel(self) -> None:
         """Interrupt the current skill without commanding the body (used when the world restarts)."""

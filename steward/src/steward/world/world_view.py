@@ -38,7 +38,7 @@ class WorldViewRenderer:
         """Render one JPEG frame of the current World State.
 
         :param settings: camera and image size.
-        :returns: the image, its content type and ``{"t": sim time}``.
+        :returns: the image, its content type and ``{"t": sim time, "episode": episode ID}``.
         """
         sim = self._sim()
         if sim is None:
@@ -51,9 +51,10 @@ class WorldViewRenderer:
                     self._data = mujoco.MjData(self._model)
                     self._source = sim.model
                 mujoco.mj_copyData(self._data, self._model, sim.data)
+                self._model.site_rgba[:] = sim.model.site_rgba
                 hidden = sim.cutaway_walls(settings.camera)
                 fingers = sim.finger_display()
-                t = sim.time
+                t, episode = sim.time, sim.episode
         else:
             with sim.lock:
                 if self._source is not sim.model:
@@ -62,8 +63,9 @@ class WorldViewRenderer:
                     self._data = mujoco.MjData(self._model)
                     self._source = sim.model
                 mujoco.mj_copyData(self._data, self._model, sim.data)
+                self._model.site_rgba[:] = sim.model.site_rgba
                 hidden = sim.cutaway_walls(settings.camera)
-                t = sim.time
+                t, episode = sim.time, sim.episode
         key = (settings.width, settings.height)
         if key not in self._renderers:
             self._renderers[key] = mujoco.Renderer(self._model, settings.height, settings.width)
@@ -85,7 +87,7 @@ class WorldViewRenderer:
             finally:
                 for gid, group in saved.items():
                     self._model.geom_group[gid] = group
-        return encode_image(self._renderers[key].render(), "jpeg"), "image/jpeg", {"t": round(t, 3)}
+        return encode_image(self._renderers[key].render(), "jpeg"), "image/jpeg", {"t": round(t, 3), "episode": episode}
 
     def close(self) -> None:
         for renderer in self._renderers.values():

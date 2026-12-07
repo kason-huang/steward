@@ -14,8 +14,9 @@ from steward.net import HttpError, call
 from steward.world.server import StewardHost
 
 
-def wait_job(api, job, task, session):
+def wait_job(api, job, task, session, pump=lambda: None):
     for _ in range(220):
+        pump()
         state = call("GET", f"{api.url}/ego/policy/status?job={job}&taskId={task}&sessionId={session}")
         if state["state"] not in ("running", "stopping"):
             return state
@@ -256,3 +257,77 @@ def test_lifecycle_transitions_fence_a_pending_policy_reply(g1, monkeypatch, tra
     assert replied.wait(3)
     assert rt.policy.active is None
     assert len([event for event in rt.monitor.events(0)["events"] if event["job"] == job]) == 1
+
+
+def test_xiaomi_jobs_use_current_cameras_and_fence_a_late_reply(tmp_path, monkeypatch):
+    from steward.authoring.imported_kitchens import PANDAOMRON
+    from steward.ego.view import EgoViewRenderer
+    from steward.net import JsonServer
+    from steward.viewloop import ViewSettings
+
+    entered, resume = threading.Event(), threading.Event()
+    requests = []
+
+    def infer(_, body):
+        requests.append(body)
+        if body["instruction"] == "invalid model output":
+            return {"actions": [[0.] * 11] * 16}
+        if body["instruction"] == "wait for cancellation":
+            entered.set()
+            assert resume.wait(15)
+        return {"actions": [[0.] * 12] * 16}
+
+    bridge = JsonServer({("POST", "/infer"): infer}).start()
+    cfg = tmp_path / "policies.json"
+    cfg.write_text(json.dumps({"policies": {"xiaomi": {"adapter": "xiaomi-http", "checkpoint": "fixture",
+                             "endpoint": bridge.url, "segmentFrames": 2, "framesPerInference": 2}}}))
+    monkeypatch.setenv("STEWARD_POLICY_CONFIG", str(cfg))
+    host = StewardHost(tmp_path, scenario="robocasa365-open-cabinet", freeze_idle=True).start()
+    setup = prepare_body(PANDAOMRON)
+    rt = EgoRuntime(RobotLink(host.robot_servers["w:robot-1"].url), setup.model, setup.config, out_dir=tmp_path)
+    api = ego_api(rt).start()
+    try:
+        renderer = EgoViewRenderer()
+        settings = ViewSettings({"lookat": [0, 0, 0.5], "distance": 5, "azimuth": 45, "elevation": -30}, 2, 320, 240)
+        try:
+            for _ in range(2):
+                pixels, content_type, _ = rt._render_view(renderer, settings)
+                assert content_type == "image/jpeg" and pixels.startswith(b"\xff\xd8")
+        finally:
+            renderer.close()
+        endpoint = f"{api.url}/ego/policy"
+        scope = {"sessionId": "session", "taskId": "parent", "owner": "operator"}
+        rt.acquire_control("operator")
+        call("POST", f"{endpoint}/bind", {**scope, "policyId": "xiaomi"})
+        first = {**scope, "segmentId": "hold", "instruction": "hold pose"}
+        job = call("POST", f"{endpoint}/run", first)["jobId"]
+        assert call("POST", f"{endpoint}/run", first)["jobId"] == job
+        end = wait_job(api, job, "parent", "session", host.pump)
+        assert end["state"] == "returned" and end["executedFrames"] == 2, end
+        assert set(requests[0]) == {"instruction", "states", "images"}
+        assert len(requests[0]["states"]) == 4 and len(requests[0]["states"][0]) == 14
+        assert len(requests[0]["images"][0]) == 3
+        invalid = {**scope, "segmentId": "invalid", "instruction": "invalid model output"}
+        invalid_job = call("POST", f"{endpoint}/run", invalid)["jobId"]
+        end = wait_job(api, invalid_job, "parent", "session", host.pump)
+        assert end["state"] == "failed" and end["executedFrames"] == 0, end
+        assert rt.link.motion_status()["state"] == "ready"
+        late = {**scope, "segmentId": "late", "instruction": "wait for cancellation"}
+        job = call("POST", f"{endpoint}/run", late)["jobId"]
+        deadline = time.monotonic() + 10
+        while not entered.wait(.05) and time.monotonic() < deadline:
+            host.pump()
+        assert entered.is_set()
+        rt.stop_motion(task_id="parent")
+        end = wait_job(api, job, "parent", "session", host.pump)
+        stopped_at = host.sim.step_count
+        resume.set()
+        assert end["state"] == "cancelled" and end["executedFrames"] == 0, end
+        assert rt.link.motion_status()["state"] == "held"
+        assert host.sim.step_count == stopped_at
+    finally:
+        resume.set()
+        api.stop()
+        rt.stop()
+        host.stop()
+        bridge.stop()

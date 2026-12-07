@@ -15,6 +15,7 @@ with, but any registered body can take it (:func:`with_body`).
 from __future__ import annotations
 
 import copy
+from steward.authoring.imported_kitchens import PANDAOMRON
 
 EMBODIMENTS: dict[str, dict] = {
     "steward-bot": {
@@ -60,6 +61,11 @@ EMBODIMENTS: dict[str, dict] = {
         "description": "平面移动底盘、单臂抓放和双视角仿真 RGB-D 相机",
         "profile": "xlerobot.yaml", "ego": "ego", "runs_mission": False, "skills": True,
     },
+    PANDAOMRON: {
+        "label": "PandaOmron", "description": "Omron 移动底盘、Panda 手臂与三路策略相机",
+        "profile": "generated/robocasa-panda-omron.yaml", "ego": "ego",
+        "runs_mission": False, "skills": True, "fixed_scenes": True,
+    },
 }
 
 
@@ -68,6 +74,8 @@ def _register_generated() -> None:
     from steward.assets.generated import GENERATED_DIR, generated_profiles
 
     for pid, profile in generated_profiles().items():
+        if pid == PANDAOMRON:
+            continue
         if pid in EMBODIMENTS:
             raise ValueError(f"generated profile {pid!r} would replace a built-in body")
         EMBODIMENTS[pid] = {"label": profile["display"], "description": profile.get("description", profile["display"]),
@@ -127,11 +135,15 @@ def scenario_embodiments(scenario: dict) -> dict[str, dict]:
 
 def embodiment_catalog() -> list[dict]:
     """Every registered body with its label and description."""
-    return [describe(k) for k in EMBODIMENTS]
+    return [describe(k) for k, entry in EMBODIMENTS.items() if not entry.get("fixed_scenes")]
 
 
 def robot_entity(embodiment_id: str) -> dict:
     """A fresh scene-state entity of a registered body, as its generator builds it."""
+    if embodiment_id == PANDAOMRON:
+        from steward.authoring.imported_kitchens import pandaomron_robot
+
+        return pandaomron_robot()
     if embodiment_id == "steward-bot":
         from steward.assets.generators import steward_bot
 

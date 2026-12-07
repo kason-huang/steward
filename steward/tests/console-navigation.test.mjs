@@ -104,6 +104,24 @@ function episodeLoadPanel() {
     complete: () => resolve(), fail: message => reject(new Error(message)) };
 }
 
+test('imported kitchens select their PandaOmron and restore the previous body on exit', () => {
+  const nodes = { body: { value: 'steward-bot' }, scenario: { value: 'robocasa365-open-cabinet' } };
+  const context = vm.createContext({
+    $: id => nodes[id],
+    catalog: [{ name: 'robocasa365-open-cabinet', fixedBody: 'robocasa-panda-omron' },
+      { name: 'phase0-kitchen', robots: { robot: { id: 'steward-bot' } } }],
+    bodies: [{ id: 'steward-bot' }, { id: 'robocasa-panda-omron' }],
+  });
+  const helpers = html.slice(html.indexOf('function scenarioBody('), html.indexOf('function fillScenarios('));
+  vm.runInContext(helpers + '\nsyncScenarioBody();', context);
+  assert.equal(nodes.body.value, 'robocasa-panda-omron');
+  assert.equal(nodes.body.disabled, true);
+  nodes.scenario.value = 'phase0-kitchen';
+  vm.runInContext('syncScenarioBody();', context);
+  assert.equal(nodes.body.value, 'steward-bot');
+  assert.equal(nodes.body.disabled, false);
+});
+
 test('body switching shows pending state and the loaded body from the refreshed episode', async () => {
   const { nodes, requests, controls, render, complete } = episodeLoadPanel();
   assert.equal(nodes.episodeLoadStatus.textContent, '当前运行：Steward');

@@ -37,6 +37,7 @@ from steward.authoring.merom import build_merom_house, merom_house_spec
 from steward.authoring.robot_tests import RETIRED_ROBOT_TESTS, ROBOT_TESTS, TEST_ASSETS, RobotTest
 from steward.authoring.stock_wooden_tray import SCENARIO as STOCK_TRAY_SCENARIO, TASK as STOCK_TRAY_TASK
 from steward.authoring.stock_wooden_tray import build_stock_wooden_tray, stock_wooden_tray_spec
+from steward.authoring.imported_kitchens import SCENARIOS as BUILTIN_KITCHENS, kitchen_scenario
 from steward.embodiments import EMBODIMENTS, describe, scenario_embodiments
 from steward.math3d import pose_compose, quat_from_yaw, yaw_from_quat
 from steward.scene.extent import entity_obb
@@ -229,11 +230,20 @@ class AuthoringService:
         """
         out: dict[str, dict] = {}
         for name in self.list_scenarios():
-            scenario = self.load_scenario(name)
+            try:
+                scenario = self.load_scenario(name)
+            except (OSError, ValueError, KeyError) as exc:
+                if name not in BUILTIN_KITCHENS:
+                    raise
+                out[name] = {"name": name, "task": "", "built": False,
+                             "robots": {"w:robot-1": describe("robocasa-panda-omron")},
+                             "fixedBody": "robocasa-panda-omron", "assetError": str(exc)}
+                continue
             if name in ROBOT_TESTS and scenario.get("testRevision", 1) < ROBOT_TESTS[name].revision:
                 continue
             out[name] = {"name": name, "task": scenario["task"], "mission": scenario.get("mission"),
-                         "robots": scenario_embodiments(scenario), "built": True}
+                         "robots": scenario_embodiments(scenario), "built": True,
+                         "fixedBody": "robocasa-panda-omron" if scenario.get("importedModel") else None}
         for name, builtin in BUILTIN_SCENARIOS.items():
             if name in out:
                 continue
@@ -278,6 +288,8 @@ class AuthoringService:
 
     def load_scenario(self, name: str) -> dict:
         """Load the scene and the current task for a generated test of this revision."""
+        if name in BUILTIN_KITCHENS:
+            return kitchen_scenario(name)
         path = self.root / "scenarios" / f"{name}.json"
         if not path.exists():
             raise AuthoringError(f"unknown scenario {name!r}")
@@ -291,7 +303,8 @@ class AuthoringService:
         return scenario | {"sceneState": scene}
 
     def list_scenarios(self) -> list[str]:
-        return sorted(p.stem for p in (self.root / "scenarios").glob("*.json") if p.stem not in RETIRED_ROBOT_TESTS)
+        authored = {p.stem for p in (self.root / "scenarios").glob("*.json") if p.stem not in RETIRED_ROBOT_TESTS}
+        return sorted(authored | BUILTIN_KITCHENS.keys())
 
 
 def _inner_floor(model: mujoco.MjModel, data: mujoco.MjData, body_name: str, obb) -> float:

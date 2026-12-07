@@ -1,4 +1,4 @@
-"""Task-bound G1 policy segments. The Runtime dispatch lock owns admission, control and terminal events."""
+"""Task-bound policy segments. The Runtime dispatch lock owns admission and terminal events."""
 
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING
 import uuid
 
 from steward import rab_g1
+from steward.authoring.imported_kitchens import PANDAOMRON
+from steward.ego.pandaomron import run_xiaomi
 from steward.net import HttpError, call
 
 if TYPE_CHECKING:
@@ -37,21 +39,25 @@ class PolicyConfig:
     task_frames: int
     timeout_s: float
     wall_budget_s: float
+    warmup: int = 0
 
     @classmethod
     def load(cls, name, data):
         adapter = data["adapter"]
-        if adapter not in ("internvla-http", "fixed"):
+        if adapter not in ("internvla-http", "fixed", "xiaomi-http"):
             raise ValueError(f"unknown policy adapter {adapter!r}")
-        endpoint = _text(data.get("endpoint"), "endpoint") if adapter == "internvla-http" else ""
+        endpoint = _text(data.get("endpoint"), "endpoint") if adapter != "fixed" else ""
         config = cls(_text(name, "policy id"), adapter, _text(data.get("checkpoint"), "checkpoint"),
                      endpoint, data.get("framesPerInference", 6), data.get("segmentFrames", 30),
-                     data.get("taskFrames", 600), data.get("timeoutS", 60), data.get("wallBudgetS", 180))
+                     data.get("taskFrames", 600), data.get("timeoutS", 60), data.get("wallBudgetS", 180),
+                     data.get("warmup", 0))
+        if type(config.warmup) is not int or not 0 <= config.warmup <= 102:
+            raise ValueError("policy warmup must be an integer from 0 to 102")
         for value in (config.frames_per_inference, config.segment_frames, config.task_frames):
             if type(value) is not int or value < 1:
                 raise ValueError("policy frame budgets must be positive integers")
-        if config.frames_per_inference > rab_g1.MAX_FRAMES:
-            raise ValueError("policy execution block exceeds the G1 contract")
+        if config.frames_per_inference > (16 if adapter == "xiaomi-http" else rab_g1.MAX_FRAMES):
+            raise ValueError("policy execution block exceeds the adapter contract")
         for value in (config.timeout_s, config.wall_budget_s):
             if type(value) not in (float, int) or not math.isfinite(value) or value <= 0:
                 raise ValueError("policy time budgets must be positive and finite")
@@ -108,7 +114,7 @@ class Binding:
     context: str
     episode: str
     config: PolicyConfig
-    adapter: InternVLA | FixedPolicy
+    adapter: InternVLA | FixedPolicy | None
     frames_used: int = 0
 
 
@@ -129,9 +135,10 @@ class PolicyJobs:
         self.rt = runtime
         self.configs = {}
         path = os.environ.get("STEWARD_POLICY_CONFIG")
-        if path and runtime.body_id == "agibot-g1":
+        if path and runtime.body_id in ("agibot-g1", PANDAOMRON):
             for name, row in json.loads(Path(path).read_text())["policies"].items():
-                self.configs[name] = PolicyConfig.load(name, row)
+                if (row.get("adapter") == "xiaomi-http") == (runtime.body_id == PANDAOMRON):
+                    self.configs[name] = PolicyConfig.load(name, row)
         self.bindings: dict[str, Binding] = {}
         self.jobs: dict[str, Segment] = {}
         self.keys: dict[tuple[str, str], str] = {}
@@ -146,6 +153,8 @@ class PolicyJobs:
         if adapter == "internvla-http":
             return {"family": "vla", "model": "InternVLA-A1.5-RAB", "interface": "HTTP POST /infer",
                     "protocol": "robotagentbench.internvla.infer.v1"}
+        if adapter == "xiaomi-http":
+            return {"family": "vla", "model": "Xiaomi-Robotics-1-RoboCasa365", "interface": "HTTP POST /infer"}
         return {"family": "test", "model": "Fixed hold", "interface": "Runtime 内置固定输出"}
 
     def bind(self, body):
@@ -163,21 +172,31 @@ class PolicyJobs:
             if rt.control_owner != owner:
                 raise PermissionError("binding requires current task control")
             identity = rt.link.identity()
-            if "rabTimingIssue" not in identity or identity["rabTimingIssue"] is not None:
+            if rt.body_id == PANDAOMRON:
+                if identity.get("pandaomronTimingIssue", True):
+                    raise ValueError("PandaOmron policy needs --freeze-idle")
+            elif "rabTimingIssue" not in identity or identity["rabTimingIssue"] is not None:
                 raise ValueError("G1 policy needs --freeze-idle and a 20 Hz compatible timestep")
-            contract = rt.rab_contract()
-            episode = call("GET", f"{rt.link.url}/rab/state", timeout=2)["episode_id"]
+            episode = self._episode()
             existing = self.bindings.get(task)
             if existing is not None:
                 if ((existing.session, existing.owner, existing.episode, existing.config, existing.context,
                      existing.original_instruction) != (session, owner, episode, config, context, instruction)):
                     raise PermissionError("policy binding conflicts with the existing task")
             else:
-                adapter = InternVLA(config) if config.adapter == "internvla-http" else FixedPolicy()
+                adapter = (None if config.adapter == "xiaomi-http" else
+                           InternVLA(config) if config.adapter == "internvla-http" else FixedPolicy())
+                if adapter is not None:
+                    contract = rt.rab_contract()
                 if isinstance(adapter, InternVLA):
                     adapter.codec.contract(contract)
                 self.bindings[task] = Binding(session, task, owner, instruction, context, episode, config, adapter)
             return {"sessionId": session, "taskId": task, "policyId": config.id, "episodeId": episode}
+
+    def _episode(self):
+        if self.rt.body_id == PANDAOMRON:
+            return str(self.rt.link.motion_status()["episode"])
+        return call("GET", f"{self.rt.link.url}/rab/state", timeout=2)["episode_id"]
 
     def status(self, job_id, session, task):
         with self.rt._dispatch_lock:
@@ -211,7 +230,7 @@ class PolicyJobs:
             if binding.frames_used >= binding.config.task_frames:
                 raise ValueError("parent task policy frame budget exhausted")
             epoch = rt._ready_motion_epoch()
-            if call("GET", f"{rt.link.url}/rab/state", timeout=2)["episode_id"] != binding.episode:
+            if self._episode() != binding.episode:
                 raise PermissionError("policy binding belongs to an earlier episode")
             job_id = f"pj-{uuid.uuid4().hex}"
             snapshot = {"jobId": job_id, "sessionId": session, "taskId": task, "segmentId": segment,
@@ -264,6 +283,9 @@ class PolicyJobs:
         outcome, reason, error = "returned", "review-boundary", None
         try:
             config = b.config
+            if config.adapter == "xiaomi-http":
+                reason = run_xiaomi(self, job)
+                return
             contract = rt.rab_contract()
             while True:
                 with rt._dispatch_lock:

@@ -240,7 +240,9 @@ def _chat_config(args):
         return None
     _dsh_bin = STEWARD_DIR / "dsh" / "node_modules" / ".bin"
     # Windows cannot exec the POSIX sh launcher; dsh.CMD is the npm-generated cmd wrapper
-    _dsh = _dsh_bin / ("dsh.CMD" if os.name == "nt" and (_dsh_bin / "dsh.CMD").exists() else "dsh")
+    bundled = _dsh_bin / ("dsh.CMD" if os.name == "nt" and (_dsh_bin / "dsh.CMD").exists() else "dsh")
+    launcher = getattr(args, "dsh_launcher", None)
+    _dsh = launcher.resolve() if launcher is not None else bundled
     return ChatConfig(dsh=_dsh, cwd=STEWARD_DIR,
                       env_file=STEWARD_DIR / ".env", world_home=Path(world) if world else None,
                       robot_home=Path(robot) if robot else None,
@@ -508,6 +510,8 @@ class EgoSupervisor:
                 if not body["registered"]:
                     print(f"steward up: {rid} is a {body['id']}, which is not a registered embodiment; "
                           f"no Ego Runtime drives it", file=sys.stderr, flush=True)
+                    continue
+                if rid not in wanted:
                     continue
                 _, task, mission_config = wanted[rid]
                 proc = _EgoProcess(self.args, host.robot_servers[rid].url, self.run_dir / f"ego-{rid.removeprefix('w:')}",
@@ -1189,6 +1193,7 @@ def main(argv: list[str] | None = None) -> int:
                            help="DSH home of the World Harness used by the console chat; '' disables it")
             p.add_argument("--robot-harness", default=str(STEWARD_DIR / "var" / "dsh" / "robot-1"),
                            help="DSH home of the robot's Ego Harness used by the console chat; '' disables it")
+            p.add_argument("--dsh-launcher", type=Path, help="DSH launcher for a separately installed Console")
             p.add_argument("--turn-budget-s", type=float, default=TURN_BUDGET_S,
                            help="wall seconds one console chat turn of a harness may run before it is ended; "
                                 "default: 24 days")

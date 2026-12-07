@@ -1053,7 +1053,7 @@ async function refresh() {
     $('appearance').value = appearanceDraft ?? state.appearance ?? 'flat';
     if (!state.loaded) { updateLoadButton(); stopNavigation(false); setText($('clock'), '未加载 Episode'); renderEgoInspector(); renderSessionSkills(); renderMotionResume(); return; }
     robotId = robotId && state.robots[robotId] ? robotId : Object.keys(state.robots)[0];
-    const key = `${state.scenario}|${state.view.lookat}|${state.view.distance}`;
+    const key = `${state.scenario}|${state.episode}|${state.view.lookat}|${state.view.distance}`;
     if (key !== viewKey) { stopNavigation(false); viewKey = key; view = presetView('south'); panes.world.rendered = panes.ego.rendered = null;
       postView(); document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === 'south')); }
     setText($('clock'), `t = ${state.t.toFixed(1)} s`);
@@ -2279,6 +2279,22 @@ function loadedBody() {
   return ids.length ? ids[0] : hostBody;
 }
 function selectedBody() { return $('body').value; }
+let previousScenarioBody = null;
+function syncScenarioBody() {
+  const select = $('body');
+  const scene = catalog.find(s => s.name === $('scenario').value);
+  if (scene?.fixedBody) {
+    if (!select.disabled) previousScenarioBody = select.value;
+    select.value = scene.fixedBody;
+    select.disabled = true;
+  } else if (select.disabled) {
+    select.disabled = false;
+    const previous = previousScenarioBody && previousScenarioBody !== 'robocasa-panda-omron'
+      ? previousScenarioBody : scenarioBody(scene);
+    if (bodies.some(body => body.id === previous)) select.value = previous;
+    previousScenarioBody = null;
+  }
+}
 function fillScenarios(preferred) {
   const sel = $('scenario');
   sel.innerHTML = catalog.map(s => {
@@ -2291,6 +2307,7 @@ function fillScenarios(preferred) {
   }).join('');
   const want = catalog.some(s => s.name === preferred) ? preferred : (catalog[0] ? catalog[0].name : '');
   if (want) sel.value = want;
+  syncScenarioBody();
   updateLoadButton();
 }
 function renderBodies() {
@@ -2353,7 +2370,7 @@ async function loadScenarios() {
   } catch (e) { showError(e); }
 }
 $('body').onchange = () => renderBodies();
-$('scenario').onchange = () => updateLoadButton();
+$('scenario').onchange = () => { syncScenarioBody(); updateLoadButton(); };
 $('appearance').onchange = event => { appearanceDraft = event.target.value; };
 $('load').onclick = async () => {
   if (episodeLoadingMessage) return;

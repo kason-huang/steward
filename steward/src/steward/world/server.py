@@ -31,6 +31,7 @@ from typing import Any
 
 import mujoco
 
+from steward.authoring.imported_kitchens import SCENARIOS as BUILTIN_KITCHENS, kitchen_directory, kitchen_navigation
 from steward.authoring.service import AuthoringError, AuthoringService
 from steward.authoring.host_guests import ROBOT as HOST_GUESTS_ROBOT, SCENARIO as HOST_GUESTS_SCENARIO
 from steward.authoring.host_guests_original import SCENARIO as HOST_GUESTS_ORIGINAL_SCENARIO
@@ -42,6 +43,8 @@ from steward.net import NO_CONTENT, Binary, HttpError, JsonServer, call, fetch
 from steward.observer.observer import Observer
 from steward.world.console import CONSOLE_HTML, console_state, console_thinking_text
 from steward.phases import DEFAULT_PHASE, phase_catalog, phase_modules
+from steward.world.pandaomron_observation import policy_state
+from steward.scene.imported_mjcf import ImportedMjcf
 from steward.scene.extent import entity_body_ids
 from steward.scene.mjcf import APPEARANCE_MODES, build_mjcf
 from steward.scene.schema import SceneState
@@ -112,7 +115,7 @@ class StewardHost:
         self._fallback_phase = fallback_phase
         self.phase = phase or fallback_phase
         self.authoring = AuthoringService(root)
-        self.chat = HarnessChat(chat, lambda: self.wca.url)
+        self.chat = HarnessChat(chat, lambda: self.wca.url, assess_policy=self._kitchen_chat_assessment)
         # Session files of reset episodes, whose thinking the console no longer shows.
         self.stale_sessions: frozenset[str] = frozenset()
         # On: every episode the WCA loads or resets starts the robot's Ego Harness on the scenario's
@@ -169,6 +172,8 @@ class StewardHost:
         scenario = self.authoring.load_scenario(name)
         if self.body is None or set(scenario_embodiments(scenario)[r]["id"] for r in scenario["robots"]) == {self.body}:
             return scenario
+        if scenario.get("importedModel"):
+            raise HttpError(400, f"{name} requires its installed PandaOmron body")
         bodied = with_body(scenario, self.body)
         blocked = start_blocked(bodied)
         if blocked:
@@ -176,24 +181,53 @@ class StewardHost:
                                  f"robot: {'; '.join(blocked)}")
         return bodied
 
-    def load_episode(self, name: str, *, appearance: str | None = None) -> dict:
+    def load_episode(self, name: str, *, appearance: str | None = None, notify: bool = False) -> dict:
         """Load the named scenario using the requested or currently applied appearance."""
-        scenario = self.scenario_for(name)
+        try:
+            scenario = self.scenario_for(name)
+        except (OSError, ValueError, KeyError) as exc:
+            if name not in BUILTIN_KITCHENS:
+                raise
+            raise HttpError(400, f"Cannot load {name}: {exc}") from exc
         mode = self.appearance if appearance is None else appearance
         if scenario.get("phase"):
             phase_modules(scenario["phase"])  # a scenario declares the level it was built for; unknown ones fail here
-        self.phase = self._pinned_phase or scenario.get("phase") or self._fallback_phase
+        phase = self._pinned_phase or scenario.get("phase") or self._fallback_phase
+        modules = phase_modules(phase)
+        perception = PerceptionConfig(mode=modules["perception"], masks=modules.get("masks", True),
+                                      misnames=self._misnames_at(phase))
+        def prepare_world(imported: ImportedMjcf | None = None) -> WorldSim:
+            overview = None
+            if imported is not None:
+                x, y, z = scenario["view"]["lookat"]
+                overview = {"name": "overview", "pos": [x, y - 2.3, z + 3.6],
+                            "target": [x, y, z], "fovy": 55}
+            return WorldSim(scenario["sceneState"], speed=self.speed, seed=self.seed,
+                            freeze_idle=self.freeze_idle, appearance=mode,
+                            perception=perception.with_odometry_drift(self.odom_drift),
+                            goal=scenario.get("goal"), imported_model=imported,
+                            overview_camera=overview)
+
+        if scenario.get("importedModel"):
+            try:
+                imported = ImportedMjcf.load(kitchen_directory(scenario["importedModel"]))
+                candidate = prepare_world(imported)
+            except (OSError, ValueError, KeyError) as exc:
+                raise HttpError(400, f"Cannot load {name}: {exc}") from exc
+        else:
+            candidate = prepare_world()
+
+        if notify:
+            self._stop_robot_turn()
+            if self.before_episode_load is not None:
+                self.before_episode_load(scenario)
         self.sensor_cameras.recordings.interrupt("Scene changed; start a new RGB recording")
         if self._stock_tray is not None:
             self._stock_tray.close()
         if self.sim is not None:
             self.sim.stop()
-        perception = PerceptionConfig(mode=phase_modules(self.phase)["perception"],
-                                      masks=phase_modules(self.phase).get("masks", True),
-                                      misnames=self._misnames_at(self.phase))
-        self.sim = WorldSim(scenario["sceneState"], speed=self.speed, seed=self.seed, freeze_idle=self.freeze_idle,
-                            appearance=mode, perception=perception.with_odometry_drift(self.odom_drift),
-                            goal=scenario.get("goal"))
+        self.sim = candidate
+        self.phase = phase
         self.appearance = mode
         self.scenario = scenario
         self._stock_tray = StockTrayAssessment(self.sim) if name == STOCK_TRAY_SCENARIO else None
@@ -431,7 +465,8 @@ class StewardHost:
     def dispatch_scenario_task(self) -> None:
         """With :attr:`dispatch_task` on, start the robot's Ego Harness on the loaded scenario's task
         in a new conversation; what keeps it from starting is reported in the chat."""
-        if not self.dispatch_task or "robot" not in self.chat.agents or self.scenario is None:
+        if (not self.dispatch_task or "robot" not in self.chat.agents or self.scenario is None
+                or self.scenario.get("importedModel")):
             return
         label = self.chat.agents["robot"].label
         task = self.scenario["task"].strip()
@@ -510,12 +545,17 @@ class StewardHost:
             try:
                 if action == "load" and "appearance" in b and b["appearance"] not in APPEARANCE_MODES:
                     raise HttpError(400, "appearance must be flat or textured")
+                previous_body = self.body
                 if action == "load" and "body" in b:
                     self.set_body(b["body"] or None)
                 self.chat.suspend_robot()
                 try:
-                    self._stop_robot_turn()
+                    if action == "reset":
+                        self._stop_robot_turn()
                     result = change_episode(action, b)
+                except Exception:
+                    self.body = previous_body
+                    raise
                 finally:
                     self.chat.resume_robot()
                 self.dispatch_scenario_task()
@@ -526,9 +566,7 @@ class StewardHost:
         def change_episode(action, b):
             if action == "load":
                 def load() -> dict:
-                    if self.before_episode_load is not None:
-                        self.before_episode_load(self.scenario_for(b["scenario"]))
-                    result = self.load_episode(b["scenario"], appearance=b.get("appearance"))
+                    result = self.load_episode(b["scenario"], appearance=b.get("appearance"), notify=True)
                     self.sim.start()
                     return result
                 result = self.on_main(load)
@@ -628,7 +666,7 @@ class StewardHost:
             after = q.get("after")
             if q.get("view", "world") == "world":
                 found = self.world_view.latest(int(after) if after else None)
-                if found is not None:
+                if found is not None and self.sim is not None and found.meta.get("episode") == self.sim.episode:
                     return frame_response(found, self.world_view.status())
                 status = self.world_view.status()
                 if status["error"] and status["frame"] is None:
@@ -857,6 +895,8 @@ class StewardHost:
         Placement fields are ``at`` {x, y, yaw?, z?} or ``on`` (support id) with ``offset``
         [dx, dy] and ``yaw``. Entity ids may omit the ``w:`` prefix."""
         sim = self._require_sim()
+        if (self.scenario or {}).get("importedModel"):
+            raise HttpError(400, "Installed kitchen scene geometry is read-only")
         action = request.get("action")
         entity = request.get("entity")
         if not entity:
@@ -888,7 +928,19 @@ class StewardHost:
         identity = {"robotId": rid, "embodiment": embodiment}
         if embodiment == "agibot-g1":
             identity["rabTimingIssue"] = self._require_sim().rab_timing_issue()
+        if (self.scenario or {}).get("importedModel"):
+            identity["pandaomronTimingIssue"] = not self._require_sim().freeze_idle
         return identity
+
+    def _kitchen_chat_assessment(self, event: dict) -> str | None:
+        sim = self.sim
+        if not (self.scenario or {}).get("importedModel") or sim is None or str(sim.episode) != event["episodeId"]:
+            return None
+        goal = sim.goal_progress()
+        if goal is not None:
+            verdict = "通过" if goal["complete"] else "未通过"
+            return f"Steward 世界评分（停稳后）：{verdict}。作业 {event['job']}"
+        return None
 
     @staticmethod
     def _world_id(sim: WorldSim, entity: str, *, must_exist: bool) -> str:
@@ -954,6 +1006,53 @@ class StewardHost:
             except PermissionError as exc:
                 raise HttpError(409, str(exc)) from exc
 
+        def pandaomron_state(q, b):
+            with self._episode_lock:
+                sim = self._require_sim()
+                with sim.lock:
+                    scenario = self.scenario or {}
+                    if not scenario.get("importedModel") or rid != "w:robot-1":
+                        raise HttpError(404, "PandaOmron policy state is unavailable in this episode")
+                    return {"episode": sim.episode, "step": sim.step_count, "time": sim.time,
+                            "instruction": scenario["task"], "state": policy_state(sim.data), "paused": sim.paused}
+
+        def pandaomron_navigation(q, b):
+            with self._episode_lock:
+                scenario = self.scenario or {}
+                name = scenario.get("importedModel")
+                if not name:
+                    raise HttpError(404, "PandaOmron navigation is unavailable")
+                navigation = kitchen_navigation(name)
+                if navigation is not None:
+                    return {key: navigation[key] for key in ("station", "goal_xy", "bounds_xyxy", "obstacles")}
+                return None
+
+        def pandaomron_control(q, b):
+            if not isinstance(b, dict) or "episode" not in b:
+                raise HttpError(400, "PandaOmron control requires an episode")
+            try:
+                with self._episode_lock:
+                    return self._require_sim().pandaomron_control(
+                        rid, b["episode"], b.get("owner"), release=b.get("release") is True
+                    )
+            except ValueError as exc:
+                raise HttpError(400, str(exc)) from exc
+            except PermissionError as exc:
+                raise HttpError(409, str(exc)) from exc
+
+        def pandaomron_frame(q, b):
+            if not isinstance(b, dict) or not {"frame", "episode", "step"} <= b.keys():
+                raise HttpError(400, "PandaOmron action requires frame, episode and step")
+            try:
+                with self._episode_lock:
+                    return self._require_sim().pandaomron_frame(
+                        rid, b["frame"], b["episode"], b["step"], b.get("owner")
+                    )
+            except (TypeError, ValueError) as exc:
+                raise HttpError(400, str(exc)) from exc
+            except PermissionError as exc:
+                raise HttpError(409, str(exc)) from exc
+
         def rab_frame(q, b):
             try:
                 self._require_sim().rab_frame(rid, b["frame"], b["episode_id"], b["time_s"], b["motionEpoch"])
@@ -984,6 +1083,10 @@ class StewardHost:
             ("GET", "/sensors/rgb/pose"): lambda q, b: self.sensor_cameras.odometry_kinematics(rid),
             ("GET", "/camera/rgb"): camera,
             ("POST", "/command"): command,
+            ("GET", "/pandaomron/state"): pandaomron_state,
+            ("GET", "/pandaomron/navigation"): pandaomron_navigation,
+            ("POST", "/pandaomron/frame"): pandaomron_frame,
+            ("POST", "/pandaomron/control"): pandaomron_control,
             ("GET", "/rab/state"): lambda q, b: self._require_sim().rab_state(rid),
             ("GET", "/rab/observation"): lambda q, b: self.sensor_cameras.rab_observation(rid),
             ("POST", "/rab/frame"): rab_frame,

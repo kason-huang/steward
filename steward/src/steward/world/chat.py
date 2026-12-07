@@ -507,8 +507,10 @@ class _Entry:
 
 
 class HarnessChat:
-    def __init__(self, config: ChatConfig | None, wca_url: Callable[[], str]):
+    def __init__(self, config: ChatConfig | None, wca_url: Callable[[], str], *,
+                 assess_policy: Callable[[dict], str | None] | None = None):
         self.config = config
+        self.assess_policy = assess_policy
         self._lock = threading.Lock()
         self._entries: list[_Entry] = []
         self._next_id = 1
@@ -586,6 +588,8 @@ class HarnessChat:
         if target is None:
             return "the robot's Ego API is not known to this host"
         if target.identity is not None and not target.identity.skills:
+            if self.agents["robot"].policy_id:
+                return None
             return "the robot's Ego API publishes Ego State but has no task skills"
         return None
 
@@ -832,7 +836,7 @@ class HarnessChat:
             control = self._robot_control_state(endpoint) if endpoint else {}
             configurations = control.get("capabilities", {}).get("policyConfigurations", [])
             if not policy_id or not any(entry.get("id") == policy_id for entry in configurations):
-                raise HttpError(400, "select an available G1 policy configuration")
+                raise HttpError(400, "select a policy configuration available for this robot")
         with self._lock:
             if agent.busy or agent.revising:
                 raise HttpError(409, "cannot start a new conversation while a message is running")
@@ -1120,11 +1124,17 @@ class HarnessChat:
                 agent.revising = True
                 instruction = task.instruction
                 self._add("robot", "system", f"Ego Runtime 事件 {event['kind']}，作业 {event['job']}")
+                assessment = self.assess_policy(event) if self.assess_policy and event["kind"] == "policy-finished" else None
+                if assessment:
+                    self._add("robot", "system", assessment)
             details = json.dumps(event, ensure_ascii=False)
             guidance = (
                 "请先用 ego_motion_status 核对是否停稳，再用只读工具观察。保持暂停，报告现场、"
                 "作业状态和是否需要协助。只引用已观测的事实，场景变化的成因写未知。"
                 if protection else
+                ("世界请求停稳复核。用 policy_status 和最新观测核验；如果机器人视角无法确认，"
+                 "报告已停稳并提示操作员查看独立评分。此轮只核验，勿发起新的操作。")
+                if event.get("reason") == "motion-review" else
                 "策略分段已停稳。用 policy_status 和最新观测核验完成条件，再继续或选择适用的回退技能。"
                 if event["kind"] == "policy-finished" else "后台技能已返回。查原作业和最新观测，核验任务结果，再决定下一步。"
             )
@@ -1190,6 +1200,20 @@ class HarnessChat:
                            "策略作业启动后让出回合，收到终态后用新观测核验。"
                            "每个新的操作子任务都重新尝试策略，除非已确认该子任务超出策略能力。"
                            "前一个子任务回退不代表后续子任务也应回退。策略未达标时按现场状态考虑回退技能。\n")
+                capabilities = self._robot_control_state(self.robot_endpoint).get("capabilities", {})
+                if capabilities.get("body") == "robocasa-panda-omron":
+                    prefix += (
+                        "PandaOmron：先用 ego_capabilities 发现本体支持的技能和 navigationStation。"
+                        "需要去该工位时，用返回坐标预测 navigate，执行收据并等待停稳。"
+                        "导航后及操作段返回后，根据最新状态核验。policy_run 异步返回，提交后结束本轮，等待作业事件。"
+                        "对下面语义相同的用户目标，沿用已标定的英文策略指令，保持完整操作目标：\n"
+                        "- Open the cabinet doors.\n"
+                        "- Pick up the cup and bowl from the counter, place them in the dishwasher, and close the dishwasher door.\n"
+                        "- Pick the mug from the cabinet, place it under the coffee machine dispenser, and press the start button.\n"
+                        "- Pick the chicken drumstick and sweet potato from their plates and place them in the bowl. Then put the bowl in the fridge.\n"
+                        "最后一项在提供 navigationStation 时先保持空爪导航到该处，持碗移动留在操作段。"
+                        "如果状态原因是 motion-review，表示世界请求停稳复核，仍需查看最新观测并向用户报告。\n"
+                    )
             err_reader = threading.Thread(target=lambda: stderr_tail.extend(proc.stderr), daemon=True)
             err_reader.start()
             timed_out = False

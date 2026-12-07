@@ -49,6 +49,9 @@ from steward.ego.perception import (PerceptionConfig, box_of, decimated, decode_
                                     world_up_face)
 from steward.assets.agibot_g1 import RIGHT_GRIPPER as G1_RIGHT_GRIPPER
 from steward.assets.agibot_g1 import WRIST_CAMERAS as G1_WRIST_CAMERAS
+from steward.authoring.imported_kitchens import PANDAOMRON
+from steward.ego.pandaomron import PandaOmron, navigate_pandaomron
+from steward.robocasa_handoff import plan_approach
 from steward.ego.kinematics import camera_in_base, gripper_pose
 from steward.ego.arm import Arm
 from steward.ego.cobot_arm import PiperArm
@@ -704,6 +707,8 @@ class EgoRuntime:
                                           waypoint_skills=frozenset(self._waypoint_skills),
                                           read_place_grip=self._read_place_grip,
                                           wrist_pick=self._wrist_pick_reading if self.body_id == "agibot-g1" else None)
+        if self.body_id == PANDAOMRON:
+            self.executor.native_navigation = lambda job, plan: navigate_pandaomron(self, job, plan)
         self.monitor = MotionMonitor(self, self.config.monitor)
         self._view_scene: tuple[dict, int, float] | None = None  # (ES dict, version, stamp) for the view
         # The belief part of the motion state, recorded under ``_lock`` at each read and around each
@@ -2875,6 +2880,8 @@ class EgoRuntime:
     if _assembly_enabled():
         @timed("prediction")
         def predict(self, skill: str, params: dict, intent_revision: str | None = None) -> dict:
+            if self.body_id == PANDAOMRON:
+                return self._predict_pandaomron(skill, params, intent_revision)
             self._observe_decision('prediction', skill)
             self.observation_audit.consume(skill, reason='prediction')
             params = {k:v for k,v in params.items() if k != 'preconditionContext'}
@@ -2938,6 +2945,8 @@ class EgoRuntime:
             return receipt
     else:
         def predict(self, skill: str, params: dict, intent_revision: str | None = None) -> dict:
+            if self.body_id == PANDAOMRON:
+                return self._predict_pandaomron(skill, params, intent_revision)
             planner = self._planner_for(params)
             if isinstance(planner.arm, PiperArm):
                 params = {**params, "arm": planner.arm.config.arm}
@@ -2994,6 +3003,35 @@ class EgoRuntime:
                 self.receipts[receipt["id"]] = receipt
                 self._receipt_generation[receipt["id"]] = self._generation
             return receipt
+
+    def pandaomron_map(self) -> dict | None:
+        return call("GET", f"{self.link.url}/pandaomron/navigation", timeout=2) or None
+
+    def _predict_pandaomron(self, skill, params, intent_revision):
+        navigation = self.pandaomron_map()
+        if skill != "navigate" or navigation is None:
+            raise ValueError("No surveyed navigation skill for this PandaOmron episode")
+        if [params.get("x"), params.get("y")] != navigation["goal_xy"] or "yaw" in params:
+            raise ValueError("Use the surveyed station as reported by ego_capabilities")
+        with self._dispatch_lock:
+            self._check_policy_idle()
+            port = PandaOmron(self.link.url, lambda: None)
+            observation = port.read()
+            stamp = port.ticket["time"]
+            try:
+                approach = plan_approach(observation, navigation)
+                issues = []
+            except ValueError as exc:
+                approach, issues = None, [str(exc)]
+            receipt = {"id": f"nav-{uuid.uuid4().hex}", "skill": skill, "params": params,
+                       "createdAt": stamp, "expiresAt": stamp + 8, "intentRevision": intent_revision,
+                       "risk": float(bool(issues)), "feasible": not issues, "issues": issues,
+                       "withinRiskLimit": not issues, "maxRisk": self.config.max_risk,
+                       "plan": {"map": navigation, "approach": approach, "step": port.ticket["step"]}}
+            with self._lock:
+                self.receipts[receipt["id"]] = receipt
+                self._receipt_generation[receipt["id"]] = self._generation
+        return receipt
 
     def annotate(self, request: dict) -> dict:
         """Name an Ego-State object as the robot's agent identified it (``label``, ``affordances``).
@@ -3263,6 +3301,8 @@ class EgoRuntime:
 
     def available_skills(self) -> list[str]:
         """Return the skills supported by the attached embodiment."""
+        if self.body_id == PANDAOMRON:
+            return ["navigate"] if self.pandaomron_map() is not None else []
         if _assembly_enabled() and self.arm is not None:
             from steward.ego.skill_catalog import PUBLIC_SKILLS
 
@@ -3278,8 +3318,13 @@ class EgoRuntime:
         arms = (self.body_control.describe_arms() if self.body_control is not None else
                 [{"id": link["id"], "gripper": link["id"]} for link in self.estimator.robot_model["body"]["links"]
                  if any(a.get("value") == "grasp-point" for a in link.get("affordances", []))])
-        return {"body": self.body_id, "skills": self.available_skills(), "arms": arms,
-                "cameras": list(self.estimator.cameras)}
+        description = {"body": self.body_id, "skills": self.available_skills(), "arms": arms,
+                       "cameras": list(self.estimator.cameras)}
+        if self.body_id == PANDAOMRON and "navigate" in description["skills"]:
+            surveyed = self.pandaomron_map()
+            if surveyed:
+                description["navigationStation"] = {"description": surveyed["station"], "xy": surveyed["goal_xy"]}
+        return description
 
     # ----------------------------------------------------------------- control
     def control(self) -> dict:
@@ -3642,6 +3687,14 @@ class EgoRuntime:
             current = self.executor.current
             if current is not None and current.state == "running":
                 raise RuntimeError(f"skill {current.skill} ({current.id}) is still running")
+            if self.body_id == PANDAOMRON:
+                now = call("GET", f"{self.link.url}/pandaomron/state", timeout=2)
+                if now["step"] != receipt["plan"]["step"]:
+                    raise PermissionError("Robot moved after the navigation prediction")
+                epoch = self._ready_motion_epoch()
+                self._consume_receipt(receipt)
+                return self.executor.start(receipt["skill"], receipt, motion_epoch=epoch,
+                                           task_id=task_id, notify_completion=notify_completion).to_dict()
             planner = self._planner_for(receipt.get("params") or {})
             issue = self._arm_load_issue(planner)
             if issue is not None:

@@ -14,6 +14,7 @@ steward/assets/agibot-g1/*.zip binary
 steward/assets/rab-host-guests-original/meshes/*.msh binary
 steward/assets/rab-host-guests-original/textures/*.png binary
 steward/assets/visual/**/*.obj binary
+steward/assets/robocasa365/resources/* binary
 
 # The persistence catalog is the readable projection of these generated schemas.
 docs/persistence-schema.json linguist-generated=true

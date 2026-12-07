@@ -74,7 +74,7 @@ export class EgoRuntimeClient extends EgoService {
     const response = await this.call<JsonObject>('GET', '/ego/control')
     if (response.capabilities !== undefined) {
       const value = object(response.capabilities)
-      const { body, skills, cameras, arms, tcp, skillStatus, rabTimingIssue } = value
+      const { body, skills, cameras, arms, tcp, skillStatus, rabTimingIssue, navigationStation } = value
       const tools = object(value.s0Tools)
       if (typeof body !== 'string'
         || !Array.isArray(skills) || !skills.every(item => typeof item === 'string')
@@ -90,6 +90,7 @@ export class EgoRuntimeClient extends EgoService {
       }
       this.bodyCapabilities = { body, skills, cameras, arms: arms.map(object), s0Tools, readOnly: this.config.readOnly,
         ...(tcp === undefined ? {} : { tcp: object(tcp) }),
+        ...(navigationStation === undefined ? {} : { navigationStation: object(navigationStation) }),
         ...(skillStatus === undefined ? {} : { skillStatus }),
         ...(rabTimingIssue === undefined ? {} : { rabTimingIssue }) }
     }

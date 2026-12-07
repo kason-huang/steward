@@ -88,6 +88,7 @@ def console_state(host) -> dict:
         view.update({key: value for key, value in host.scenario["view"].items() if key in view})
     return {
         "loaded": True,
+        "episode": sim.episode,
         "view": view,
         "scenario": (host.scenario or {}).get("name"),
         "appearance": sim.appearance,

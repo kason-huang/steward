@@ -19,6 +19,7 @@ from steward.assembly_profile import enabled as _assembly_enabled
 from concurrent.futures import CancelledError
 
 from steward.ego.identity import EgoIdentity
+from steward.authoring.imported_kitchens import PANDAOMRON
 from steward.ego.runtime import EgoRuntime
 from steward.ego.skill_catalog import PUBLIC_SKILLS
 from steward.ego.s0 import ORIENTATION_TOLERANCE_RAD, POSITION_TOLERANCE_M
@@ -65,6 +66,8 @@ def _capabilities(routes: dict, runtime: EgoRuntime) -> dict:
                          "positionUnit": "m", "orientationOrder": "wxyz",
                          "positionToleranceM": POSITION_TOLERANCE_M,
                          "orientationToleranceRad": ORIENTATION_TOLERANCE_RAD}
+    if runtime.body_id == PANDAOMRON and not runtime.link.identity().get("pandaomronTimingIssue", True):
+        result["policyConfigurations"] = runtime.policy.catalog()
     return result
 
 
@@ -118,7 +121,7 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
         routes[("GET", "/ego/rab/contract")] = lambda q, b: runtime.rab_contract()
         routes[("GET", "/ego/rab/observation")] = lambda q, b: runtime.rab_observation()
     handlers = {k: guarded(k, recorded(k, v)) for k, v in routes.items()}
-    if ("GET", "/ego/rab/contract") in routes:
+    if ("GET", "/ego/rab/contract") in routes or runtime.body_id == PANDAOMRON:
         # Async jobs and scoped status must not pin/advance the World input clock.
         policy_routes = {
             ("POST", "/ego/policy/bind"): lambda q, b: runtime.policy.bind(b),

@@ -859,7 +859,8 @@ def test_ego_runtime_control_blocks_other_clients_until_released(kitchen_root, t
         host.stop()
 
 
-def test_hybrid_chat_polls_frames_and_deduplicates_policy_return(tmp_path):
+@pytest.mark.parametrize("outcome", ["returned", "failed"])
+def test_hybrid_chat_polls_frames_and_deduplicates_policy_return(tmp_path, outcome):
     policy_config = {"id": "fixed", "adapter": "fixed", "checkpoint": "hold-v1"}
     binding, events = {}, []
     active = {"jobId": "pj-1", "state": "running", "executedFrames": 0}
@@ -890,8 +891,14 @@ def test_hybrid_chat_polls_frames_and_deduplicates_policy_return(tmp_path):
         ("POST", "/skill/stop"): stop,
     }).start()
     home = _home(tmp_path, "robot-1", "ego")
+    notes = []
+
+    def assess(event):
+        notes.append(event["job"])
+        return "Steward 已核验当前回合。"
+
     chat = HarnessChat(ChatConfig(dsh=_fake_dsh(tmp_path), cwd=tmp_path, env_file=tmp_path / ".env",
-                                  robot_home=home, ego_api=api.url), lambda: "unused")
+                                  robot_home=home, ego_api=api.url), lambda: "unused", assess_policy=assess)
     try:
         chat.reset("robot", "hybrid", "fixed")
         chat.send("robot", "拿起罐子")
@@ -903,7 +910,7 @@ def test_hybrid_chat_polls_frames_and_deduplicates_policy_return(tmp_path):
         active.clear()
         terminal = {"kind": "policy-finished", "job": "pj-1", "taskId": binding["taskId"],
                     "sessionId": binding["sessionId"], "intentRevision": None,
-                    "state": "returned", "reason": "review-boundary", "executedFrames": 4}
+                    "state": outcome, "reason": "review-boundary", "executedFrames": 4}
         events.extend([{**terminal, "id": 1, "job": "stale", "sessionId": "earlier-session"},
                        {**terminal, "id": 2}, {**terminal, "id": 3}])
         deadline = time.monotonic() + 8
@@ -913,10 +920,13 @@ def test_hybrid_chat_polls_frames_and_deduplicates_policy_return(tmp_path):
         state = chat.state()
         info = state["agents"]["robot"]
         assert info["lastPolicyResult"]["job"] == "pj-1"
+        assert info["lastPolicyResult"]["state"] == outcome
         assert info["lastPolicyResult"]["executedFrames"] == 4
         assert info["sessionId"] == agent["sessionId"]
         assert [(m["role"], m["text"]) for m in state["messages"]
                 if "policy-finished" in m["text"]] == [("system", "Ego Runtime 事件 policy-finished，作业 pj-1")]
+        assert notes == ["pj-1"]
+        assert any(m["role"] == "system" and m["text"] == "Steward 已核验当前回合。" for m in state["messages"])
         active.update(jobId="pj-2", state="running", executedFrames=1)
         assert chat.cancel("robot") == {"stopped": True}
         info = chat.state()["agents"]["robot"]

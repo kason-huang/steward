@@ -58,6 +58,10 @@ if _assembly_enabled():
 else:
     from steward.scene.mjcf import MjcfBuild, build_mjcf
 from steward.scene.schema import Relation, RigidTree, SceneState, exact
+from steward.scene.imported_mjcf import ImportedMjcf
+from steward.world.imported_kitchen_goal import ImportedKitchenGoal
+from steward.world.pandaomron_drive import PandaOmronDrive
+from steward.world.pandaomron_observation import policy_state
 from steward.world.odometry import OdometryTrack
 
 _COLLISION_GROUPS = np.array([1, 0, 0, 1, 0, 0], dtype=np.uint8)
@@ -355,7 +359,9 @@ class WorldSim:
         def __init__(self, scene: dict, *, timestep: float = 0.002, speed: float = 1.0, seed: int = 0,
                      perception: PerceptionConfig | None = None, grasp: GraspConfig | None = None,
                      overview_camera: dict | None = None, freeze_idle: bool = False, appearance: str = "flat",
-                     fasten: FastenConfig | None = None, support_fixture: bool | None = None, goal: dict | None = None):
+                     fasten: FastenConfig | None = None, support_fixture: bool | None = None, goal: dict | None = None,
+                     imported_model: ImportedMjcf | None = None):
+            self._imported_model = imported_model
             self._initial_scene = copy.deepcopy(scene)
             self.timestep = timestep
             self.speed = speed
@@ -388,7 +394,9 @@ class WorldSim:
         def __init__(self, scene: dict, *, timestep: float = 0.002, speed: float = 1.0, seed: int = 0,
                      perception: PerceptionConfig | None = None, grasp: GraspConfig | None = None,
                      overview_camera: dict | None = None, freeze_idle: bool = False, appearance: str = "flat",
-                     fasten: FastenConfig | None = None, goal: dict | None = None):
+                     fasten: FastenConfig | None = None, goal: dict | None = None,
+                     imported_model: ImportedMjcf | None = None):
+            self._imported_model = imported_model
             self._initial_scene = copy.deepcopy(scene)
             self.timestep = timestep
             self.speed = speed
@@ -420,6 +428,7 @@ class WorldSim:
     def _start_goal(self, goal: dict | None) -> None:
         self.subscribe_steps(self._step_cleaning)
         self._goal = goal
+        self._kitchen_goal = ImportedKitchenGoal(goal, self) if goal and goal.get("kind") == "imported-kitchen" else None
         self._episode_goal = EpisodeGoal(goal, self) if goal and goal.get("kind") == EPISODE_CHECKS else None
         if self._episode_goal is not None:
             self.subscribe_steps(self._episode_goal.sample)
@@ -432,6 +441,8 @@ class WorldSim:
         with self.lock:
             if self._episode_goal is not None:
                 return self._episode_goal.report()
+            if self._kitchen_goal is not None:
+                return self._kitchen_goal.report()
             return evaluate_goal(self._goal, self._entity_pose) if self._goal is not None else None
 
     # ------------------------------------------------------------------ setup
@@ -445,13 +456,21 @@ class WorldSim:
         if any(e.role == "robot" and e.category.value == G1_BODY for e in self.template.entities):
             self.timestep = min(self.timestep, G1_TIMESTEP)
         cameras = [self._overview or self._default_overview()]
-        self.build: MjcfBuild = build_mjcf(self.template, timestep=self.timestep, extra_cameras=cameras,
-                                           appearance=self.appearance, fasteners=self.fasten.mode != "off")
+        if self._imported_model is None:
+            self.build: MjcfBuild = build_mjcf(self.template, timestep=self.timestep, extra_cameras=cameras,
+                                               appearance=self.appearance, fasteners=self.fasten.mode != "off")
+        else:
+            self.build = self._imported_model.build(self.template, cameras, self.appearance)
         if _assembly_enabled():
             fixture_slots = reserve_support_fixtures(self.build, self.template, self.support_fixture)
         self.model = self.build.compile()
+        self.timestep = float(self.model.opt.timestep)
         self.data = mujoco.MjData(self.model)
         self.build.apply_initial(self.model, self.data)
+        self._pandaomron_drive: PandaOmronDrive | None = None
+        self._pandaomron_owner: str | None = None
+        self._pandaomron_grip = 0.0
+        self._pandaomron_brake_pending = False
         self.robots = {e.id: _robot_state(e) for e in self.template.entities if e.role == "robot"}
         for renderer in getattr(self, "_renderers", {}).values():
             close_renderer(renderer)
@@ -575,6 +594,8 @@ class WorldSim:
             self.events = [{"t": 0.0, "type": "episode/reset"}]
             if self._episode_goal is not None:
                 self._episode_goal.reset()
+            if self._kitchen_goal is not None:
+                self._kitchen_goal.reset()
 
     # ------------------------------------------------------------- live edits
     def placement_pose(self, spec: dict, current: dict | None = None) -> dict:
@@ -602,7 +623,7 @@ class WorldSim:
 
     def _entity_pose(self, entity_id: str) -> dict:
         ent = self.template.entity(entity_id)
-        if ent.rigid.root.value == "free":
+        if self._imported_model is not None or ent.rigid.root.value == "free":
             bid = self._root_body(entity_id)
             return {"p": self.data.xpos[bid].tolist(), "q": quat_normalize(self.data.xquat[bid].tolist())}
         if ent.rigid.root.value == "planar":
@@ -819,7 +840,7 @@ class WorldSim:
             with self.lock:
                 for _ in range(n):
                     self._drive_handles()
-                    mujoco.mj_step(self.model, self.data)
+                    self._physics_step()
                     self._follow_attached()
                     self._sample_contact_grasps()
                     self._sample_motion_holds()
@@ -839,7 +860,7 @@ class WorldSim:
             with self.lock:
                 for _ in range(n):
                     self._drive_handles()
-                    mujoco.mj_step(self.model, self.data)
+                    self._physics_step()
                     self._follow_attached()
                     self._sample_contact_grasps()
                     self._sample_motion_holds()
@@ -852,6 +873,85 @@ class WorldSim:
                     self.step_count += 1
                     for listener in tuple(self._step_listeners):
                         listener()
+
+    def _physics_step(self) -> None:
+        if self._pandaomron_drive is None:
+            mujoco.mj_step(self.model, self.data)
+        else:
+            self._pandaomron_drive.step()
+
+    def pandaomron_control(self, robot_id: str, episode: int, previous: str | None, *, release: bool) -> dict:
+        """Acquire, rotate, or release the exclusive policy lease in this episode."""
+        with self.lock:
+            self._check_pandaomron_owner(robot_id, episode, previous)
+            if release and self._pandaomron_owner is None:
+                raise PermissionError("No PandaOmron owner to release")
+            if not release and self.robots[robot_id].hold_requested:
+                raise PermissionError("PandaOmron motion is held")
+            self._pandaomron_owner = None if release else uuid.uuid4().hex
+            return {"owner": self._pandaomron_owner}
+
+    def _check_pandaomron_owner(self, robot_id: str, episode: int, owner: str | None) -> None:
+        if self._imported_model is None or robot_id not in self.robots:
+            raise ValueError("PandaOmron policy control is unavailable in this world")
+        if self.episode != episode or self._pandaomron_owner != owner:
+            raise PermissionError("PandaOmron control is no longer current")
+
+    def pandaomron_frame(self, robot_id: str, frame, episode: int, step: int, owner: str | None = None) -> dict:
+        """Advance one policy interval in a fixed imported PandaOmron scene."""
+        with self.lock:
+            self._check_pandaomron_owner(robot_id, episode, owner)
+            if owner is None:
+                raise PermissionError("Acquire PandaOmron control before sending actions")
+            if self.step_count != step:
+                raise PermissionError("PandaOmron observation no longer matches the current physics step")
+            if self.paused or not self.freeze_idle:
+                raise PermissionError("PandaOmron policy control requires a resumed, freeze-idle world")
+            if self.robots[robot_id].hold_requested:
+                raise PermissionError("PandaOmron motion is held")
+            if self._pandaomron_drive is None:
+                self._pandaomron_drive = PandaOmronDrive(
+                    self.model, self.data, self._imported_model.initial.get("arm_rest_qpos"),
+                    self._imported_model.initial.get("arm_initial_goal"),
+                )
+            self._pandaomron_drive.queue(frame)
+            self._pandaomron_grip = float(frame[6])
+            self.step(round(0.05 / self.timestep))
+            if self._kitchen_goal is not None:
+                self._kitchen_goal.sample()
+            goal = self.goal_progress()
+            return {"episode": self.episode, "step": self.step_count, "time": self.time,
+                    "yieldMotion": bool(goal and goal["complete"])}
+
+    def _brake_pandaomron(self) -> None:
+        """Brake the PandaOmron after revoking its lease."""
+        if not self._pandaomron_brake_pending or self.paused:
+            return
+        self._pandaomron_brake_pending = False
+        robot = next(iter(self.robots.values()))
+        drive = self._pandaomron_drive
+        if drive is None:
+            robot.still_since = self.time - _HOLD_SETTLE_SECONDS - 1e-6
+            return
+        stop = np.zeros(12)
+        stop[[6, 11]] = self._pandaomron_grip, 1
+        before = policy_state(self.data)
+        quiet = 0
+        for _ in range(40):
+            drive.queue(stop)
+            self.step(round(0.05 / self.timestep))
+            if self._kitchen_goal is not None:
+                self._kitchen_goal.sample()
+            after = policy_state(self.data)
+            still = (np.linalg.norm(np.subtract(after[8:10], before[8:10])) * 20 < 0.02
+                     and abs(math.remainder(after[13] - before[13], math.tau)) * 20 < 0.03
+                     and np.linalg.norm(np.subtract(after[:3], before[:3])) * 20 < 0.02)
+            before = after
+            quiet = quiet + 1 if still else 0
+            if quiet >= 4:
+                robot.still_since = self.time - _HOLD_SETTLE_SECONDS - 1e-6
+                return
+        robot.still_since = None
 
     def subscribe_steps(self, listener):
         """Subscribe a nonblocking recorder callback under the physics lock; return its disposer."""
@@ -920,6 +1020,7 @@ class WorldSim:
         wall0, sim0, speed0, epoch0 = time.perf_counter(), self.time, self.speed, self._epoch
         while self._running:
             with self._clock:
+                self._brake_pandaomron()
                 now, epoch = self.time, self._epoch
                 idle = self.freeze_idle and not self._pulled()
                 if self.paused or idle or self.speed != speed0 or epoch != epoch0:
@@ -1028,7 +1129,9 @@ class WorldSim:
 
     def _pulled(self) -> bool:
         """True when a caller waits for world time to pass (see ``freeze_idle``)."""
-        braking = any(robot.hold_requested and not self._motion_settled(robot) for robot in self.robots.values())
+        braking = self._imported_model is None and any(
+            robot.hold_requested and not self._motion_settled(robot) for robot in self.robots.values()
+        )
         return braking or self._pulling_waits > 0 or any(h.pulls and not h.woken for h in self._live_holds().values())
 
     def _hold_limit(self) -> int | float:
@@ -1183,6 +1286,8 @@ class WorldSim:
             yield name, actuator, int(self.model.actuator_trnid[actuator, 0])
 
     def _sample_motion_holds(self) -> None:
+        if self._imported_model is not None:
+            return
         for robot in self.robots.values():
             if not robot.hold_requested:
                 continue
@@ -1221,7 +1326,8 @@ class WorldSim:
             if robot.hold_requested and reason == "protection" and robot.hold_reason != reason:
                 robot.motion_epoch = uuid.uuid4().hex
                 robot.hold_reason = reason
-                robot.still_since = None
+                if self._imported_model is None:
+                    robot.still_since = None
                 self.events.append({"type": "motion/protection", "t": self.time, "robot": robot_id,
                                     "motionEpoch": robot.motion_epoch})
                 self._clock.notify_all()
@@ -1232,6 +1338,14 @@ class WorldSim:
                 robot.require_motion_epoch = True
                 robot.motion_epoch = uuid.uuid4().hex
                 robot.still_since = None
+                if self._imported_model is not None:
+                    self._pandaomron_owner = None
+                    self._pandaomron_brake_pending = True
+                    self._brake_pandaomron()
+                    self.events.append({"type": "motion/hold", "t": self.time, "robot": robot_id,
+                                        "motionEpoch": robot.motion_epoch})
+                    self._clock.notify_all()
+                    return self.motion_status(robot_id)
                 names = self.build.names[robot_id]
                 entity = self.template.entity(robot_id)
                 fingers = {names.actuators.get(joint_id) for link_id in robot.grippers
