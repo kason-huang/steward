@@ -124,7 +124,6 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
     if ("GET", "/ego/rab/contract") in routes or runtime.body_id == PANDAOMRON:
         # Async jobs and scoped status must not pin/advance the World input clock.
         policy_routes = {
-            ("POST", "/ego/policy/bind"): lambda q, b: runtime.policy.bind(b),
             ("POST", "/ego/policy/run"): lambda q, b: runtime.policy.run(b),
             ("GET", "/ego/policy/status"): lambda q, b: runtime.policy.status(q["job"], q["sessionId"], q["taskId"]),
         }
@@ -222,8 +221,16 @@ def _routes(runtime: EgoRuntime) -> dict:
             raise HttpError(503, f"the ego view cannot render: {status['error']}")
         return NO_CONTENT
 
+    def read_control(q):
+        caps = _capabilities(routes, runtime)
+        if "sessionId" in q:
+            caps = runtime.task_capabilities(q.get("taskId"), q["sessionId"], caps)
+        return {**runtime.control(), "capabilities": caps}
+
     def control(b):
         if b.get("action") == "acquire":
+            if "skillSession" in b:
+                return runtime.acquire_skill_session(b["owner"], b["skillSession"], _capabilities(routes, runtime))
             return runtime.acquire_control(b.get("owner", ""))
         if b.get("action") == "release":
             return runtime.release_control(b.get("owner", ""))
@@ -253,8 +260,7 @@ def _routes(runtime: EgoRuntime) -> dict:
             ("POST", "/ego/rgb/prepare-novelanything"): lambda q, b: runtime.prepare_novelanything(b["recording_id"], b.get("num_source_views")),
             ("POST", "/ego/explore"): lambda q, b: runtime.explore(
                 b.get("owner"), b.get("intentRevision"), task_id=b.get("taskId"), timeout_s=b.get("timeoutS", 120.)),
-            ("GET", "/ego/control"): lambda q, b: {**runtime.control(), "assemblyProfile": "toy",
-                                                    "capabilities": _capabilities(routes, runtime)},
+            ("GET", "/ego/control"): lambda q, b: {**read_control(q), "assemblyProfile": "toy"},
             ("GET", "/ego/alerts"): lambda q, b: runtime.alerts_view(),
             ("GET", "/ego/dropped"): lambda q, b: {"dropped": runtime.dropped()},
             ("POST", "/ego/alert"): lambda q, b: report(b),
@@ -266,8 +272,7 @@ def _routes(runtime: EgoRuntime) -> dict:
                 "availableS0Tools": _s0_tools(routes, runtime)},
             ("POST", "/ego/plan"): lambda q, b: runtime.set_plan(b),
             ("POST", "/ego/control"): lambda q, b: control(b),
-            ("POST", "/ego/predict"): lambda q, b: runtime.predict(
-                b["skill"], b.get("params", {}), b.get("intentRevision")),
+            ("POST", "/ego/predict"): lambda q, b: runtime.predict_for_task(b),
             ("POST", "/ego/annotate"): lambda q, b: runtime.annotate(b),
             ("POST", "/ego/stage-protect"): lambda q, b: runtime.stage_protect(b),
             ("POST", "/ego/forget"): lambda q, b: runtime.forget(b),
@@ -319,7 +324,7 @@ def _routes(runtime: EgoRuntime) -> dict:
         ("POST", "/ego/rgb/prepare-novelanything"): lambda q, b: runtime.prepare_novelanything(b["recording_id"], b.get("num_source_views")),
         ("POST", "/ego/explore"): lambda q, b: runtime.explore(
             b.get("owner"), b.get("intentRevision"), task_id=b.get("taskId")),
-        ("GET", "/ego/control"): lambda q, b: {**runtime.control(), "capabilities": _capabilities(routes, runtime)},
+        ("GET", "/ego/control"): lambda q, b: read_control(q),
         ("GET", "/ego/alerts"): lambda q, b: runtime.alerts_view(),
         ("GET", "/ego/dropped"): lambda q, b: {"dropped": runtime.dropped()},
         ("POST", "/ego/alert"): lambda q, b: report(b),
@@ -331,8 +336,7 @@ def _routes(runtime: EgoRuntime) -> dict:
             "availableS0Tools": _s0_tools(routes, runtime)},
         ("POST", "/ego/plan"): lambda q, b: runtime.set_plan(b),
         ("POST", "/ego/control"): lambda q, b: control(b),
-        ("POST", "/ego/predict"): lambda q, b: runtime.predict(
-            b["skill"], b.get("params", {}), b.get("intentRevision")),
+        ("POST", "/ego/predict"): lambda q, b: runtime.predict_for_task(b),
         ("POST", "/ego/annotate"): lambda q, b: runtime.annotate(b),
         ("POST", "/ego/stage-protect"): lambda q, b: runtime.stage_protect(b),
         ("POST", "/ego/forget"): lambda q, b: runtime.forget(b),

@@ -1,0 +1,55 @@
+---
+title: 机器人任务会话与技能
+config:
+  theme: base
+  themeCSS: |
+    .edgeLabel rect.background { opacity: 1 !important; }
+    .label, .edgeLabel, .flowchartTitleText { font-family: Noto Sans CJK SC, sans-serif; }
+    .flowchartTitleText { font-size: 23px !important; font-weight: 600; }
+  themeVariables:
+    fontSize: 17px
+    lineColor: '#586b79'
+    edgeLabelBackground: '#ffffff'
+  flowchart:
+    htmlLabels: false
+    curve: linear
+    nodeSpacing: 36
+    rankSpacing: 48
+    padding: 16
+    wrappingWidth: 260
+---
+flowchart TB
+    accTitle: 机器人任务会话与技能的目标领域模型
+    accDescr: 会话关联场景回合、机器人实例、技能配置和编排规则。本体声明技能列表和兼容实现。技能按用途分为感知、导航、操作等。技能实现分为 CaP 和 Policy。配置项指定实现版本和可见性，编排规则指导 S2 在可用实现中选择。
+    session["机器人任务会话"]
+    episode["场景回合（Episode）<br/>场景的一次运行"]
+    robot["机器人实例"]
+    body["机器人本体<br/>声明所支持的技能列表"]
+    skill["技能<br/>按用途分为感知、导航、操作等"]
+    impl["技能实现<br/>CaP 或 Policy<br/>实现标识与版本"]
+    conf["技能配置<br/>代码预设或混合预设"]
+    entry["技能配置项<br/>选用的实现版本、可见性"]
+    rules["S2 编排规则<br/>顺序、优先级与回退条件"]
+
+    session -->|所在的 1 个回合| episode
+    session -->|面向 1 台| robot
+    episode -->|装载| robot
+    robot -->|采用 1 种| body
+    session -->|应用 1 份| conf
+    session -->|遵循 1 套| rules
+    body -->|支持多项| skill
+    body -.->|声明兼容性| impl
+    skill -->|可有多个实现| impl
+    conf -->|包含零至多项| entry
+    entry -->|引用 1 个实现版本| impl
+
+    classDef context fill:#f3f6f8,stroke:#8093a0,color:#21394b,stroke-width:1.4px;
+    classDef sessionCore fill:#1e4053,stroke:#1e4053,color:#ffffff,stroke-width:2px;
+    classDef capability fill:#eaf2f8,stroke:#6488a1,color:#213f53,stroke-width:1.6px;
+    classDef configuration fill:#e7f3ee,stroke:#44785e,color:#174732,stroke-width:1.6px;
+    classDef guidance fill:#fff4de,stroke:#a77829,color:#624816,stroke-width:1.5px;
+    class session sessionCore;
+    class episode,robot,body context;
+    class skill,impl capability;
+    class conf,entry configuration;
+    class rules guidance;

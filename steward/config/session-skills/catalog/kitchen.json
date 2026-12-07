@@ -1,0 +1,17 @@
+[
+  {
+    "skillId": "kitchen_manipulation",
+    "name": "厨房操作",
+    "category": "manipulation",
+    "description": "从机器人相机和状态执行厨房操作。可开柜门、装洗碗机、存放剩菜、煮咖啡。作业返回后核验现场。",
+    "implementations": [
+      {
+        "id": "xiaomi_kitchen_policy",
+        "type": "Policy",
+        "deploymentId": "xiaomi-kitchens",
+        "body": "robocasa-panda-omron",
+        "guidance": "PandaOmron：先用 ego_capabilities 发现本体技能和 navigationStation。需要到工位时预测并执行 navigate。policy_run 提交后结束本轮，等待终态事件并核验。与下列目标相同时沿用完整英文指令：\nOpen the cabinet doors.\nPick up the cup and bowl from the counter, place them in the dishwasher, and close the dishwasher door.\nPick the mug from the cabinet, place it under the coffee machine dispenser, and press the start button.\nPick the chicken drumstick and sweet potato from their plates and place them in the bowl. Then put the bowl in the fridge.\n最后一项有 navigationStation 时先空爪导航到工位，持碗移动留在操作段。"
+      }
+    ]
+  }
+]

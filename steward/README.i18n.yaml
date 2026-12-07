@@ -6,8 +6,8 @@
   en: c9d5c4f189c5f348
   zh: 75573f6f183f5645
 /steward/quick-start:
-  en: 5ba100fd9a40397c
-  zh: c084be1c21c75bfd
+  en: 4f1354669a79bb02
+  zh: 4ae64456538d5ad5
 /steward/scene-appearance:
   en: 6e72504f15195318
   zh: d82a9c98991a6f2e
@@ -47,6 +47,9 @@
 /steward/ci-test-suites:
   en: de018d92b2345ce8
   zh: 1b715e2051eed0a3
+/steward/robocasa365-validation:
+  en: 58196e179c9b1e68
+  zh: 0395b4253040f14b
 /steward/windows:
   en: 8aef6adda0d21f2a
   zh: e5e292cb4cecb31a

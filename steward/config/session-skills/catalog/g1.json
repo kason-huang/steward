@@ -1,0 +1,22 @@
+[
+  {
+    "skillId": "g1_manipulation",
+    "category": "manipulation",
+    "name": "双臂操作",
+    "description": "根据现场观测和任务指令执行 G1 操作段。",
+    "implementations": [
+      {
+        "id": "g1_internvla",
+        "type": "Policy",
+        "deploymentId": "internvla-rab",
+        "body": "agibot-g1"
+      },
+      {
+        "id": "g1_fixed",
+        "type": "Policy",
+        "deploymentId": "fixed-hold",
+        "body": "agibot-g1"
+      }
+    ]
+  }
+]

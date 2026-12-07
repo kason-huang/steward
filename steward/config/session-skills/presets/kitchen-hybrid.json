@@ -1,0 +1,19 @@
+{
+  "id": "kitchen-hybrid",
+  "name": "PandaOmron · 导航与厨房操作",
+  "body": "robocasa-panda-omron",
+  "items": [
+    {
+      "skillId": "navigate",
+      "implementationId": "native_navigate",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "kitchen_manipulation",
+      "implementationId": "xiaomi_kitchen_policy",
+      "version": "Xiaomi-Robotics-1-RoboCasa365 BF16",
+      "visible": true
+    }
+  ]
+}

@@ -3,9 +3,9 @@ import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-tools'
 import { egoTaskGroups } from '@steward/dsh-ego'
 
-function skillChoices(properties: unknown): string[] | null {
-  if (!properties || typeof properties !== 'object' || !('skill' in properties)) return []
-  const skill = properties.skill
+function enumChoices(properties: unknown, key: string): string[] | null {
+  if (!properties || typeof properties !== 'object') return []
+  const skill = (properties as Record<string, unknown>)[key]
   if (!skill || typeof skill !== 'object') return []
   if ('enum' in skill && Array.isArray(skill.enum)) {
     return skill.enum.filter((value): value is string => typeof value === 'string').sort()
@@ -27,6 +27,7 @@ export function reportSessionTools(ctx: Context, readOnly: boolean, turnId?: str
       if (signal.aborted) return request
       const schemas = ctx.tools.schemas(agent)
       const prediction = schemas.find((tool) => tool.name === 'ego_predict')
+      const policy = schemas.find(tool => tool.name === 'policy_run')
       const tools = schemas.map(tool => tool.name).sort()
       const groups = Object.fromEntries(tools.flatMap(name => {
         const definition = ctx.tools.get(name, agent)
@@ -40,7 +41,8 @@ export function reportSessionTools(ctx: Context, readOnly: boolean, turnId?: str
         groups,
         invocation: tools.includes('run_code') ? 'ptc' : 'native',
         turnId,
-        predictSkills: skillChoices(prediction?.parameters.properties),
+        predictSkills: enumChoices(prediction?.parameters.properties, 'skill'),
+        policyImplementations: enumChoices(policy?.parameters.properties, 'implementationId') ?? [],
         readOnly,
       })
       if (lastBySession.get(agent.id) !== line) {

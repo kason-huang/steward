@@ -65,7 +65,8 @@ class MotionMonitor:
         with self._lock:
             self._events.append({"id": next(self._ids), "kind": "policy-finished", "job": snapshot["jobId"],
                                  "skill": "policy", "stamp": snapshot.get("simTime"), "wallTime": time.time(),
-                                 "notifyCompletion": True, **{key: snapshot[key] for key in fields}})
+                                 "notifyCompletion": True, **{key: snapshot[key] for key in fields},
+                                 **{k: snapshot[k] for k in ("skillId", "implementationId", "version") if k in snapshot}})
 
     def finished(self, job: Job) -> None:
         self._record(job, "skill-finished", job.finished,

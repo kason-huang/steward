@@ -191,7 +191,7 @@ def session_skill_arguments(home: str, session_id: str, call_id: str) -> str:
     raise KeyError(call_id)
 
 
-def session_skill_calls(home: str, session_id: str) -> list[dict]:
+def session_skill_calls(home: str, session_id: str, terminal_jobs: dict | None = None) -> list[dict]:
     """Project the current session's recent motion and capability calls for the activity panel."""
     path = _session_by_id(home, session_id)
     if path is None:
@@ -213,10 +213,12 @@ def session_skill_calls(home: str, session_id: str) -> list[dict]:
             name = (_arguments(data) or {}).get("name")
             if isinstance(name, str) and name:
                 call["name"] = name
-        elif tool in ("ego_predict", "skill_run", "ego_explore"):
+        elif tool in ("ego_predict", "skill_run", "skill_status", "ego_explore", "policy_run", "policy_status"):
             args = _arguments(data) or {}
             result = _call_result(data) if status == "completed" else {}
-            name = result.get("skill") or args.get("skill")
+            if tool == "policy_run" and terminal_jobs:
+                result = {**result, **terminal_jobs.get(result.get("jobId"), {})}
+            name = result.get("skillId") or result.get("skill") or args.get("skill")
             if tool == "ego_predict":
                 receipt = result.get("receipt")
                 if isinstance(receipt, str) and isinstance(name, str):
@@ -228,11 +230,12 @@ def session_skill_calls(home: str, session_id: str) -> list[dict]:
             elif not name and isinstance(args.get("receipt"), str):
                 name = receipts.get(args["receipt"])
             if tool != "ego_predict" and result.get("state") in (
-                "running", "queued", "succeeded", "failed", "cancelled", "interrupted",
+                "running", "queued", "succeeded", "failed", "cancelled", "interrupted", "returned", "stopped",
             ):
                 status = result["state"]
             call = {"level": "S1", "tool": tool,
-                    "action": "predict" if tool == "ego_predict" else "execute", "status": status}
+                    "action": {"ego_predict": "predict", "policy_status": "status", "skill_status": "status"}.get(tool, "execute"), "status": status,
+                    **{k: result[k] for k in ("skillId", "implementationId", "version") if k in result}}
             if isinstance(name, str) and name:
                 call["name"] = name
         else:

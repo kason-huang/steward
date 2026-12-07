@@ -120,7 +120,8 @@ def test_console_catalogue_matches_the_tools_reported_by_the_robot_session(tmp_p
     plan = {"body": "test-body", "availableSkills": ["pick", "place", "look_around"],
             "availableS0Tools": {"body_stop": "control", "ego_motion_status": "read", "ego_gripper_pose": "read",
                                  "body_set_joints": "control", "body_set_gripper": "control"}}
-    api = JsonServer({("GET", "/ego/plan"): lambda q, b: plan}).start()
+    api = JsonServer({("GET", "/ego/plan"): lambda q, b: plan,
+                      ("GET", "/ego/control"): lambda q, b: {"capabilities": {"body": plan["body"], "skills": plan["availableSkills"]}}}).start()
     try:
         home = _home(tmp_path, "robot-1", "ego")
         log = home / "sessions/workspace/session-1/session.v4.jsonl.zstd"
@@ -211,6 +212,7 @@ def test_console_catalogue_matches_the_tools_reported_by_the_robot_session(tmp_p
             assert robot["sessionPredictionSkills"] == prediction_skills
             assert robot["sessionSkills"] == execution_skills
         identity = EgoIdentity.create("w:robot-1", "xlerobot", skills=("pick",))
+        identity.add_routes(api.routes)
         chat.bind_robot(EgoTarget(api.url, identity))
         changed = chat.state()["agents"]["robot"]
         assert changed["sessionTools"] is None
@@ -249,7 +251,9 @@ def test_robot_chat_takes_control_for_the_turn_and_gives_it_back(tmp_path):
 
     identity = EgoIdentity.create("w:robot-1", "steward-bot", skills=PUBLIC_SKILLS,
                                   head_recording=True, prediction=True)
-    routes = {("POST", "/ego/control"): control, ("GET", "/ego/control"): lambda q, b: {"owner": None}}
+    routes = {("POST", "/ego/control"): control, ("GET", "/ego/control"): lambda q, b: {
+        "owner": None, "capabilities": {"body": identity.embodiment, "skills": identity.skills},
+    }}
     identity.add_routes(routes)
     ego = JsonServer(routes).start()
     try:
@@ -385,7 +389,11 @@ def _turns(home: Path) -> list[dict]:
 
 def _robot_ego(calls: list, identity=None) -> JsonServer:
     routes = {("POST", "/ego/control"): lambda q, b: calls.append(b["action"]) or {"owner": None},
-              ("GET", "/ego/control"): lambda q, b: {"owner": None},
+              ("GET", "/ego/control"): lambda q, b: {
+                  "owner": None, **({"capabilities": {"body": identity().embodiment, "skills": identity().skills}}
+                                    if identity else {}),
+              },
+              ("GET", "/ego/motion"): lambda q, b: {"state": "ready"},
               ("POST", "/skill/stop"): lambda q, b: calls.append("stop") or {"stopped": None}}
     if identity is not None:
         identity().add_routes(routes)
@@ -505,7 +513,7 @@ def test_intent_revision_resumes_the_same_ego_session_in_simulation(kitchen_root
         while chat.agents["robot"].session_id is None and time.monotonic() < deadline:
             time.sleep(0.02)
         assert chat.agents["robot"].session_id == "s-1"
-        job = runtime.explore(owner="operator") if moving else None
+        job = runtime.explore(owner="operator", task_id=chat.agents["robot"].task.id) if moving else None
         before = link.motion_status()
         updated = chat.revise_robot_intent("改放右边")
         with pytest.raises(HttpError, match="task intent is stale"):
@@ -595,7 +603,8 @@ def test_detached_job_routes_events_to_its_original_task(kitchen_root, tmp_path,
         if outcome == "finished":
             position = link.sensors()["odometry"]
             params = {key: position[key] for key in ("x", "y", "yaw")}
-            receipt = runtime.predict("navigate", params)
+            receipt = call("POST", f"{target.task_url}/ego/predict", {"skill": "navigate", "params": params,
+                           "taskId": task.id, "sessionId": agent.skill_session_id})
             assert receipt["withinRiskLimit"], receipt["issues"]
             # Hold the physics clock until the fake model has yielded the turn. A zero-distance
             # navigation can otherwise finish before the process exits on a loaded host.
@@ -705,6 +714,7 @@ def test_old_task_events_and_synchronous_completions_do_not_wake_a_new_turn(tmp_
         return {"boot": "sim", "last": len(batch), "events": [e for e in batch if e["id"] > since]}
 
     ego = JsonServer({("GET", "/ego/events"): packet,
+                      ("GET", "/ego/control"): lambda q, b: {"capabilities": {"body": "test", "skills": []}},
                       ("POST", "/ego/control"): lambda q, b: {"owner": None},
                       ("POST", "/skill/stop"): lambda q, b: {"stopped": None}}).start()
     chat = HarnessChat(ChatConfig(dsh=_recording_dsh(tmp_path), cwd=tmp_path, env_file=tmp_path / ".env",
@@ -859,8 +869,34 @@ def test_ego_runtime_control_blocks_other_clients_until_released(kitchen_root, t
         host.stop()
 
 
-def test_idle_code_session_can_switch_mode_after_chat_or_background_skill(tmp_path):
-    configured = {"policyConfigurations": [{"id": "kitchen"}]}
+def test_binding_after_scene_load_observes_the_new_episode_before_publishing_tools(kitchen_root):
+    host = StewardHost(kitchen_root, scenario="phase0-kitchen").start()
+    rt = EgoRuntime(RobotLink(host.robot_servers["w:robot-1"].url), steward_bot().to_dict())
+    try:
+        rt._poll_once()
+        old = rt._episode
+        host.load_episode("phase0-kitchen")
+        current = rt.link.motion_status()["episode"]
+        assert old != current
+        # The running perception worker has not delivered the new scene's first frame yet.
+        rt._running = True
+        caps = {"body": "steward-bot", "skills": rt.available_skills()}
+        config = rt.skill_catalog.resolve("steward-bot-default", caps)
+        selection = {"taskId": "t", "sessionId": "s", "skillConfigId": config["id"],
+                     "revision": config["revision"], "instruction": "navigate"}
+        rt.acquire_skill_session("operator", selection, caps)
+        rt._poll_once()
+        assert rt._episode == current
+        assert "navigate" in rt.task_capabilities("t", "s", caps)["skills"]
+        rt.acquire_skill_session("operator", selection, caps)
+    finally:
+        rt._running = False
+        rt.stop()
+        host.stop()
+
+
+def test_idle_session_can_switch_config_after_chat_or_background_skill(tmp_path):
+    configured = {"body": "robocasa-panda-omron", "skills": ["navigate"], "policyConfigurations": []}
     control = {"owner": None, "capabilities": configured}
     stopped = []
     api = JsonServer({
@@ -879,32 +915,71 @@ def test_idle_code_session_can_switch_mode_after_chat_or_background_skill(tmp_pa
         control["activeTaskId"] = task.id
         assert chat.state()["agents"]["robot"]["taskActive"]
         with pytest.raises(HttpError) as active:
-            chat.reset("robot", "hybrid", "kitchen")
+            chat.reset("robot", "kitchen-hybrid", "policy-first")
         assert active.value.status == 409 and not task.ended.is_set()
         del control["activeTaskId"]
         assert not chat.state()["agents"]["robot"]["taskActive"]
-        assert chat.reset("robot", "hybrid", "kitchen") == {"reset": True}
+        assert chat.reset("robot", "kitchen-hybrid", "policy-first") == {"reset": True}
         state = chat.state()["agents"]["robot"]
-        assert state["policyId"] == "kitchen" and state["sessionId"] is None
+        assert state["skillConfigId"] == "kitchen-hybrid" and state["sessionId"] is None
         assert task.ended.is_set() and stopped == [task.id]
+        assert state["orchestrationRuleId"] == "policy-first"
+        selection = state["skillConfig"]
+        assert selection["items"][1]["reason"] == "模型未部署"
+        for config_id, rule in (("unknown", "verify-goal"), ("body-native", "missing")):
+            with pytest.raises(HttpError) as invalid:
+                chat.reset("robot", config_id, rule)
+            assert invalid.value.status == 400 and chat.state()["agents"]["robot"]["skillConfig"] == selection
+        chat.reset("robot", "kitchen-hybrid", "verify-goal")
+        assert chat.state()["agents"]["robot"]["skillConfig"] == selection
+        assert chat.state()["agents"]["robot"]["orchestrationRuleId"] == "verify-goal"
+        chat.end_robot_episode()
+        assert chat.state()["agents"]["robot"]["skillConfig"] is None
+        assert chat.state()["agents"]["robot"]["lastPolicyResult"] is None
+    finally:
+        chat.stop()
+        api.stop()
+
+
+@pytest.mark.parametrize("visible", [True, False])
+def test_first_robot_prompt_respects_skill_visibility(tmp_path, visible):
+    identity = EgoIdentity.create("w:panda", "robocasa-panda-omron",
+                                  skills=("navigate", "pick"), prediction=True)
+    api = _robot_ego([], lambda: identity)
+    home = _home(tmp_path, "robot-1", "ego")
+    chat = HarnessChat(ChatConfig(dsh=_recording_dsh(tmp_path), cwd=tmp_path, env_file=tmp_path / ".env",
+                                  robot_home=home), lambda: "unused")
+    try:
+        chat.bind_robot(EgoTarget(api.url, identity))
+        chat.skill_catalog.presets["test"] = {
+            "id": "test", "name": "test", "items": [
+                {"skillId": "navigate", "implementationId": "native_navigate", "version": "v1", "visible": visible},
+            ],
+        }
+        chat.reset("robot", "test", "verify-goal")
+        chat.send("robot", "列出可用技能")
+        _wait_idle(chat, "robot")
+        prompt = _turns(home)[0]["text"]
+        assert "pick" not in prompt and "native_pick" not in prompt
+        assert ("native_navigate" in prompt) is visible
+        assert ("ego_predict" in prompt) is visible
+        assert ("当前配置没有可用任务技能" in prompt) is not visible
     finally:
         chat.stop()
         api.stop()
 
 
 @pytest.mark.parametrize("outcome", ["returned", "failed"])
-def test_hybrid_chat_polls_frames_and_deduplicates_policy_return(tmp_path, outcome):
-    policy_config = {"id": "fixed", "adapter": "fixed", "checkpoint": "hold-v1"}
+def test_configured_chat_polls_frames_and_deduplicates_policy_return(tmp_path, outcome):
+    policy_config = {"id": "fixed-hold", "adapter": "fixed", "checkpoint": "fixed-hold"}
     binding, events = {}, []
     active = {"jobId": "pj-1", "state": "running", "executedFrames": 0}
 
     def control(q, b):
-        return {"owner": None, "capabilities": {"policyConfigurations": [policy_config]},
+        if b and "skillSession" in b:
+            binding.update(b["skillSession"])
+        return {"owner": None, "capabilities": {"body":"agibot-g1", "policyConfigurations": [policy_config]},
                 "policyJob": dict(active) if active else None}
-
-    def bind(q, b):
-        binding.update(b)
-        return {}
 
     def event_feed(q, b):
         last = int(q.get("since", "0"))
@@ -919,7 +994,6 @@ def test_hybrid_chat_polls_frames_and_deduplicates_policy_return(tmp_path, outco
         ("GET", "/ego/control"): control,
         ("POST", "/ego/control"): control,
         ("GET", "/ego/motion"): lambda q, b: {"state": "ready"},
-        ("POST", "/ego/policy/bind"): bind,
         ("GET", "/ego/events"): event_feed,
         ("POST", "/skill/stop"): stop,
     }).start()
@@ -933,7 +1007,7 @@ def test_hybrid_chat_polls_frames_and_deduplicates_policy_return(tmp_path, outco
     chat = HarnessChat(ChatConfig(dsh=_fake_dsh(tmp_path), cwd=tmp_path, env_file=tmp_path / ".env",
                                   robot_home=home, ego_api=api.url), lambda: "unused", assess_policy=assess)
     try:
-        chat.reset("robot", "hybrid", "fixed")
+        chat.reset("robot", "fixed-hold", "policy-first")
         chat.send("robot", "拿起罐子")
         _wait_idle(chat, "robot")
         agent = chat.state()["agents"]["robot"]

@@ -35,6 +35,7 @@ build-backend = "hatchling.build"
 packages = ["src/steward"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"config/session-skills" = "steward/config/session-skills"
 "assets/agibot-g1" = "steward/assets/agibot-g1"
 "assets/piper" = "steward/assets/piper"
 "assets/rab-host-guests-original" = "steward/assets/rab-host-guests-original"

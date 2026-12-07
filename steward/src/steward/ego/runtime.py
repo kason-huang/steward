@@ -74,6 +74,7 @@ from steward.ego.segmenter import DepthClusters, Segmenter, SegmenterError
 from steward.ego.segmentation_preview import SegmentationPreview
 from steward.ego.monitor import MonitorConfig, MotionMonitor
 from steward.ego.policy import PolicyJobs, Segment
+from steward.session_skills import SkillCatalog, available_items
 from steward.ego.skill_adapter import RobotSkillAdapter, SkillRobot
 from steward.ego.skills import Job, MotionConfig, SkillExecutor, SkillFailed, SkillStopped
 from steward.ego.verification import placement_verdict
@@ -564,8 +565,8 @@ class EgoRuntime:
             self.estimator.config.semantic_shape_weight = segmenter.config.shape_weight
             self.estimator.config.semantic_label_floor = segmenter.config.label_floor
         self._keyframe: dict[str, dict] = {}  # camera → sensor header of its last segmented frame
+        self._observation_io = threading.RLock()
         if _assembly_enabled():
-            self._observation_io = threading.RLock()
             self.observation_audit = decision_views.Audit()
             self._decision_frames = {}
             self._previous_decision_frames = {}
@@ -606,6 +607,9 @@ class EgoRuntime:
         self._lock = threading.RLock()
         self._dispatch_lock = threading.RLock()
         self.policy = PolicyJobs(self)
+        self.skill_catalog = SkillCatalog()
+        self.skill_sessions: dict[str, dict] = {}
+        self.control_task: str | None = None
         self._running = False
         self._thread: threading.Thread | None = None
         self.receipts: dict[str, dict] = {}
@@ -783,6 +787,10 @@ class EgoRuntime:
                     self._observation_reason = old
     else:
         def _poll_once(self) -> None:
+            with self._observation_io:
+                self._poll_observation()
+
+        def _poll_observation(self) -> None:
             frame = self.link.sensors()
             if frame.get("imaging") != "rgbd":
                 mode = "detections"
@@ -3122,6 +3130,22 @@ class EgoRuntime:
             self._publish_view_scene()
             return dict(self.estimator.dropped[-1])
 
+    def predict_for_task(self, request):
+        task, session = request.get("taskId"), request.get("sessionId")
+        skill = request["skill"]
+        if session is None:
+            return self.predict(skill, request.get("params", {}), request.get("intentRevision"))
+        with self._dispatch_lock:
+            self._check_task(task)
+            scope = self.skill_sessions.get(task)
+            if not scope or scope["sessionId"] != session or scope["generation"] != self._generation:
+                raise PermissionError("no skill configuration for this prediction")
+            if not any(row["native"] == skill for row in available_items(scope["config"], "CaP")):
+                raise PermissionError(f"技能配置未开放 {skill}")
+            receipt = self.predict(skill, request.get("params", {}), request.get("intentRevision"))
+            receipt.update(taskId=task, sessionId=session)
+            return receipt
+
     def receipt(self, receipt_id: str) -> dict:
         """A Prediction Receipt with the robot clock now, so a caller can see whether it has expired."""
         if receipt_id not in self.receipts:
@@ -3348,6 +3372,71 @@ class EgoRuntime:
                     state["activeTaskId"] = skill.task_id
             return state
 
+    def acquire_skill_session(self, owner, request, capabilities):
+        """Resolve the requested selection locally before admitting the task."""
+        task = request["taskId"]
+        session = request["sessionId"]
+        if not isinstance(session, str) or not session or not isinstance(task, str) or not task:
+            raise ValueError("sessionId and taskId are required")
+        if self._running:
+            episode = self.link.motion_status().get("episode")
+            if episode is not None:
+                # A fresh scene can reuse the same robot process. Observe its first frame
+                # before binding a task, including when the physics clock is frozen.
+                with self._observation_io:
+                    if self._episode != episode:
+                        self._poll_once()
+                    if self._episode != episode:
+                        raise RuntimeError("robot sensors changed episode during session creation")
+        with self._dispatch_lock:
+            self._check_task(task)
+            identity = {"sessionId": session, "owner": owner, "generation": self._generation,
+                        "instruction": request["instruction"], "context": request.get("context", "")}
+            record = self.skill_sessions.get(task)
+            if record is None:
+                config = self.skill_catalog.resolve(request["skillConfigId"], capabilities)
+                if config["revision"] != request["revision"]:
+                    raise ValueError("技能配置或可用版本已改变，请新建会话")
+                record = {**identity, "config": config}
+            elif (any(record[key] != value for key, value in identity.items()) or
+                  (record["config"]["id"], record["config"]["revision"]) !=
+                  (request["skillConfigId"], request["revision"])):
+                raise PermissionError("task already bound to a different skill configuration")
+            previous = self.skill_sessions.get(self.control_task)
+            if previous and previous["generation"] != self._generation:
+                self.control_task = self.control_owner = None
+            if self.control_task not in (None, task):
+                raise PermissionError("another task holds control")
+            result = self.acquire_control(owner)
+            self.skill_sessions[task] = record
+            self.control_task = task
+            return result
+
+    def task_capabilities(self, task, session, capabilities):
+        with self._dispatch_lock:
+            scope = self.skill_sessions.get(task)
+            if not scope or scope["sessionId"] != session or scope["generation"] != self._generation:
+                raise PermissionError("no skill configuration bound to this session and task")
+            resolved = self.skill_catalog.resolve(scope["config"]["id"], capabilities)
+            supported = {(i["implementationId"], i["version"]) for i in available_items(resolved)}
+            rows = [i for i in available_items(scope["config"]) if (i["implementationId"], i["version"]) in supported]
+            native = {i["native"] for i in rows if i["type"] == "CaP"}
+            return {**capabilities, "skills": [s for s in capabilities["skills"] if s in native],
+                    "configuredSkills": rows}
+
+    def _native_implementation(self, task, native):
+        if self.control_task is not None and task != self.control_task:
+            raise PermissionError("skill call requires the controlling task")
+        scope = self.skill_sessions.get(task)
+        if scope is None:
+            return None
+        if scope["generation"] != self._generation or self.control_owner != scope["owner"] or self.control_task != task:
+            raise PermissionError("skill configuration belongs to an inactive task")
+        for row in available_items(scope["config"], "CaP"):
+            if row["native"] == native:
+                return {key: row[key] for key in ("skillId", "implementationId", "version")}
+        raise PermissionError(f"技能配置未开放 {native}")
+
     def acquire_control(self, owner: str) -> dict:
         """Give ``owner`` exclusive control until it releases control; previous motion stops.
         Clients that are not the owner cannot start skills meanwhile, but anyone may still stop."""
@@ -3374,6 +3463,7 @@ class EgoRuntime:
                 if self._direct_motion is not None and self.policy.active is None:
                     self._hold_motion("control-handoff")
                 self.control_owner = None
+                self.control_task = None
         return self.control()
 
     def _check_control(self, owner: str | None) -> None:
@@ -3698,6 +3788,14 @@ class EgoRuntime:
             if self._direct_motion is not None:
                 raise PermissionError("wait for the active S0 command before starting a skill")
             receipt = self.receipt(receipt_id)
+            implementation = self._native_implementation(task_id, receipt["skill"])
+            if implementation and (receipt.get("taskId"), receipt.get("sessionId")) != (
+                    task_id, self.skill_sessions[task_id]["sessionId"]):
+                raise PermissionError("prediction receipt belongs to a different task or session")
+            if receipt.get("taskId") and receipt["taskId"] != task_id:
+                raise PermissionError("prediction receipt requires the original task")
+            if implementation:
+                receipt = {**receipt, "implementation": implementation}
             if receipt.get("intentRevision") != intent_revision:
                 raise PermissionError("prediction receipt belongs to an earlier task intent")
             current = self.executor.current
@@ -3758,8 +3856,9 @@ class EgoRuntime:
             self._check_intent_revision(owner, intent_revision)
             self._check_task(task_id)
             self._check_policy_idle()
+            implementation = self._native_implementation(task_id, "look_around")
             epoch = self._ready_motion_epoch()
-            return self.executor.start("look_around", {"id": "look-around", "plan": plan,
+            return self.executor.start("look_around", {"id": "look-around", "plan": plan, "implementation": implementation,
                                                      "intentRevision": intent_revision},
                                        motion_epoch=epoch, task_id=task_id).to_dict()
 
@@ -4077,7 +4176,10 @@ class EgoRuntime:
                 if not isinstance(task_id, str) or not task_id:
                     raise ValueError("taskId must identify an Ego Harness task")
                 self._ended_tasks.add(task_id)
+                self.skill_sessions.pop(task_id, None)
                 self.policy.bindings.pop(task_id, None)
+                if self.control_task == task_id:
+                    self.control_task = None
                 active_policy = self.policy.active
                 if active_policy is not None and active_policy.binding.task != task_id:
                     return {"stopped": None}

@@ -209,6 +209,7 @@ class Job:
     task_id: str | None = None
     intent_revision: str | None = None
     notify_completion: bool = False
+    implementation: dict | None = None
 
     def to_dict(self) -> dict:
         if _assembly_enabled():
@@ -226,14 +227,14 @@ class Job:
                 postcondition = dict(postcondition)
                 if 'executed' in postcondition:
                     postcondition['actuatorSequenceExecuted'] = postcondition.pop('executed')
-            return public_json({"id": self.id, "skill": self.skill, "receipt": self.receipt, "state": self.state,
+            return public_json({**(self.implementation or {}), "id": self.id, "skill": self.skill, "receipt": self.receipt, "state": self.state,
                     "message": message, "started": self.started, "finished": self.finished, "log": self.log[-log_limit:],
                     "timing": getattr(self.log, "events", [])[-(4 if precision and hasattr(self, "phaseTiming") else log_limit):],
                     **({"phaseTiming": snapshot(self)} if hasattr(self, "phaseTiming") else {}),
                     **({"motionEpoch": self.motion_epoch} if self.motion_epoch is not None else {}),
                     **({"postcondition": postcondition} if postcondition is not None else {})})
         else:
-            return {"id": self.id, "skill": self.skill, "receipt": self.receipt, "state": self.state,
+            return {**(self.implementation or {}), "id": self.id, "skill": self.skill, "receipt": self.receipt, "state": self.state,
                     "message": self.message, "started": self.started, "finished": self.finished, "log": self.log[-20:],
                     "timing": getattr(self.log, "events", [])[-20:],
                     **({"posterior": self.posterior} if self.posterior else {}),
@@ -509,7 +510,8 @@ class SkillExecutor:
                     raise RuntimeError("another skill is still running")
                 job = Job(id=f"job-{next(self._ids)}", skill=skill, receipt=receipt["id"],
                           started=self._state()["stamp"], motion_epoch=motion_epoch, task_id=task_id,
-                          intent_revision=receipt.get("intentRevision"), notify_completion=notify_completion)
+                          intent_revision=receipt.get("intentRevision"), notify_completion=notify_completion,
+                          implementation=receipt.get("implementation"))
                 self.jobs[job.id] = self.current = job
                 self._stop.clear()
             threading.Thread(target=self._run_native_navigation, args=(job, receipt), daemon=True).start()
@@ -527,7 +529,8 @@ class SkillExecutor:
                 initial = self._state()
                 job = Job(id=f"job-{next(self._ids)}", skill=skill, receipt=receipt["id"], started=initial["stamp"],
                           motion_epoch=motion_epoch, task_id=task_id,
-                          intent_revision=receipt.get("intentRevision"), notify_completion=notify_completion)
+                          intent_revision=receipt.get("intentRevision"), notify_completion=notify_completion,
+                          implementation=receipt.get("implementation"))
                 if bounded_look:
                     receipt = {**receipt, 'plan':dict(receipt.get('plan', {}), timeoutS=timeout,
                         _lookDeadline=time.monotonic()+timeout, _lookInitialState=initial)}
@@ -542,7 +545,8 @@ class SkillExecutor:
                     raise RuntimeError(f"skill {self.current.skill} ({self.current.id}) is still running")
                 job = Job(id=f"job-{next(self._ids)}", skill=skill, receipt=receipt["id"], started=self._state()["stamp"],
                           motion_epoch=motion_epoch, task_id=task_id,
-                          intent_revision=receipt.get("intentRevision"), notify_completion=notify_completion)
+                          intent_revision=receipt.get("intentRevision"), notify_completion=notify_completion,
+                          implementation=receipt.get("implementation"))
                 self.jobs[job.id] = job
                 self.current = job
                 self._stop.clear()

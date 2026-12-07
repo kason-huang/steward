@@ -15,6 +15,7 @@ only extra input.
 
 from __future__ import annotations
 
+from steward.session_skills import SkillCatalog, available_items
 from steward.assembly_profile import enabled as _assembly_enabled, harness_environment
 
 import json
@@ -236,19 +237,21 @@ else:
 ROBOT_FOLLOW_UP = "操作员任务："
 
 
-def robot_brief(identity: EgoIdentity | None) -> str:
+def robot_brief(identity: EgoIdentity | None, *, available_native: set[str] | None = None) -> str:
     """Build the first user-message prefix from the selected Ego API's identity and capabilities."""
     if identity is None:
         return ("你是当前连接的机器人。" + _ROBOT_CONTROL_BRIEF
                 + "按当前提供的工具和已确认的能力执行任务。\n\n" + ROBOT_FOLLOW_UP)
 
     label = identity.robot_id.removeprefix("w:")
-    if (identity.embodiment == "steward-bot" and not identity.arms and identity.prediction
-            and identity.head_recording and set(PUBLIC_SKILLS) <= set(identity.skills)):
+    skills = tuple(skill for skill in identity.skills if available_native is None or skill in available_native)
+    full_body_access = skills == identity.skills
+    if (full_body_access and identity.embodiment == "steward-bot" and not identity.arms and identity.prediction
+            and identity.head_recording and set(PUBLIC_SKILLS) <= set(skills)):
         return (f"你是家用服务机器人 {label}。" + _ROBOT_CONTROL_BRIEF + _STEWARD_BODY_BRIEF
                 + ROBOT_BRIEF_BODY + ROBOT_FOLLOW_UP)
 
-    if identity.embodiment == "phyagent-piper" and identity.prediction and {"pick", "place"} <= set(identity.skills):
+    if full_body_access and identity.embodiment == "phyagent-piper" and identity.prediction and {"pick", "place"} <= set(skills):
         return (
             f"你控制固定在工作台上的 PiPER 机械臂 {label}。" + _ROBOT_CONTROL_BRIEF
             + "先用 ego_observe 和 ego_state 查看物体、左右托盘"
@@ -272,11 +275,11 @@ def robot_brief(identity: EgoIdentity | None) -> str:
     elif identity.fixed_base:
         lines.append("你的底座固定在原地，不能移动：没有导航，只能转动手臂、在手臂从这里够得到的范围内工作；"
                      "相机固定、不随手臂转动，没有环视（look_around）；够不到的物体如实汇报，不要尝试走过去。")
-    if identity.skills:
-        lines.append("当前运行时技能：" + "、".join(identity.skills) + "。")
+    if skills and available_native is None:
+        lines.append("当前运行时技能：" + "、".join(skills) + "。")
     if identity.arms:
         lines.append("需要指定手臂时，使用技能支持的 arm 参数，可选值：" + "、".join(identity.arms) + "。")
-    if identity.prediction:
+    if identity.prediction and (available_native is None or any(skill != "look_around" for skill in skills)):
         lines.append("先用 ego_state 了解场景。动作先用 ego_predict 检查，再用 skill_run 执行，完成后核实结果。")
     if identity.head_recording:
         lines.append("任务需要运动录像时，用 ego_rgb_recording_start 和 ego_rgb_recording_stop 录制 head_camera。")
@@ -419,7 +422,7 @@ class ChatConfig:
 @dataclass
 class _RobotTask:
     instruction: str
-    policy_instruction: str | None = None
+    original_instruction: str = ""
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     ended: threading.Event = field(default_factory=threading.Event)
 
@@ -433,6 +436,7 @@ class _SessionTools:
     groups: dict[str, str] | None
     invocation: str | None
     turn_id: str
+    policy_implementations: tuple[str, ...] = ()
 
     def prediction_choices(self, supported: list[str]) -> list[str] | None:
         """Return the reported prediction enum for this body, including during motion review."""
@@ -464,9 +468,10 @@ class _Agent:
     on_failure: Callable[[str], None] | None = None
     extra_reason: Callable[[], str | None] | None = None
     session_id: str | None = None
-    policy_id: str | None = None
-    policy_session_id: str | None = None
-    last_policy_result: dict | None = None
+    skill_config: dict | None = None
+    rule: dict | None = None
+    skill_session_id: str | None = None
+    policy_results: dict[str, dict] = field(default_factory=dict)
     busy: bool = False
     turn_error: str | None = None
     cancellation: threading.Event | None = None
@@ -486,9 +491,13 @@ class _Agent:
     wait_tool: str | None = None
     wait_detail: str | None = None
 
+    @property
+    def last_policy_result(self):
+        return next(reversed(self.policy_results.values()), None)
+
     def has_active_task(self, control: dict) -> bool:
-        """A hybrid parent can be between segments. A code task can outlive its turn while moving."""
-        return self.task is not None and (self.policy_id is not None or control.get("activeTaskId") == self.task.id)
+        """An independently running motion still belongs to the parent task after S2 yields."""
+        return self.task is not None and (control.get("activeTaskId") == self.task.id or bool(control.get("policyJob")))
 
 
 @dataclass
@@ -514,6 +523,7 @@ class HarnessChat:
     def __init__(self, config: ChatConfig | None, wca_url: Callable[[], str], *,
                  assess_policy: Callable[[dict], str | None] | None = None):
         self.config = config
+        self.skill_catalog = SkillCatalog()
         self.assess_policy = assess_policy
         self._lock = threading.Lock()
         self._entries: list[_Entry] = []
@@ -564,16 +574,27 @@ class HarnessChat:
             self._robot_target = target
             agent.label = identity.robot_id.removeprefix("w:") if identity else "机器人"
             agent.brief = robot_brief(identity)
-            agent.session_id = None
-            agent.turn_error = None
-            agent.policy_id = agent.policy_session_id = None
-            agent.last_policy_result = None
-            self._end_robot_task(agent)
-            agent.turn_id = None
-            agent.session_tools = None
-            agent.intent_revision = None
-            agent.termination_reason = None
-            self._seen_alerts.clear()
+            self._clear_robot_session(agent)
+
+    def _clear_robot_session(self, agent):
+        agent.session_id = agent.turn_id = agent.turn_error = None
+        agent.skill_config = agent.rule = agent.skill_session_id = None
+        agent.policy_results.clear()
+        agent.session_tools = None
+        agent.intent_revision = agent.termination_reason = None
+        self._seen_alerts.clear()
+        return self._end_robot_task(agent)
+
+    def end_robot_episode(self):
+        """Close the old session even when both episodes use the same Ego API."""
+        with self._lock:
+            agent = self.agents.get("robot")
+            if agent is None:
+                return
+            endpoint = self.robot_endpoint
+            task = self._clear_robot_session(agent)
+        if task is not None:
+            self._stop_robot_job(endpoint, agent, task)
 
     def suspend_robot(self) -> None:
         """Stop admitting robot turns while the host replaces or resets the world."""
@@ -591,9 +612,7 @@ class HarnessChat:
         target = self._robot_target
         if target is None:
             return "the robot's Ego API is not known to this host"
-        if target.identity is not None and not target.identity.skills:
-            if self.agents["robot"].policy_id:
-                return None
+        if target.identity is not None and not target.identity.skills and not target.identity.prediction:
             return "the robot's Ego API publishes Ego State but has no task skills"
         return None
 
@@ -627,7 +646,11 @@ class HarnessChat:
         target = self._robot_target
         if "robot" in self.agents and target is not None:
             control = self._robot_control_state(target.task_url)
-            robot = {"control": control.get("owner"),
+            caps = control.get("capabilities", {})
+            robot = {"skillConfigs": self.skill_catalog.choices(caps),
+                     "orchestrationRules": list(self.skill_catalog.rules.values()),
+                     "defaultSkillConfigId": self.skill_catalog.default(caps.get("body")),
+                     "control": control.get("owner"),
                      "policyJob": control.get("policyJob"),
                      "policyConfigurations": control.get("capabilities", {}).get("policyConfigurations", []), "alerts": self._robot_alerts(target),
                      "plan": self._robot_plan(target.task_url, activity_since),
@@ -641,6 +664,7 @@ class HarnessChat:
             if robot and target == self._robot_target:
                 agent = self.agents["robot"]
                 robot_home = agent.home
+                terminal_jobs = agent.policy_results.copy()
                 tools = agent.session_tools
                 plan = robot["plan"]
                 supported = plan.get("availableSkills") if isinstance(plan, dict) else None
@@ -648,8 +672,9 @@ class HarnessChat:
                                      and all(isinstance(skill, str) for skill in supported))
                 s0_tools = plan.get("availableS0Tools") if isinstance(plan, dict) else None
                 read_only = agent.read_only or (tools is not None and tools.read_only)
-                agents["robot"].update(robot, profile=agent.profile, policyId=agent.policy_id,
-                                       mode="hybrid" if agent.policy_id else "code",
+                agents["robot"].update(robot, profile=agent.profile, skillConfig=agent.skill_config,
+                                       skillConfigId=(agent.skill_config or {}).get("id"),
+                                       orchestrationRuleId=(agent.rule or {}).get("id"),
                                        taskActive=agent.has_active_task(control),
                                        lastPolicyResult=agent.last_policy_result,
                                        readOnly=read_only,
@@ -657,6 +682,7 @@ class HarnessChat:
                                        sessionToolGroups=tools.groups if tools is not None else None,
                                        sessionToolInvocation=tools.invocation if tools is not None else None,
                                        sessionToolTurnId=tools.turn_id if tools is not None else None,
+                                       sessionPolicyImplementations=list(tools.policy_implementations) if tools else None,
                                        sessionSkills=tools.skills(supported) if has_skill_catalog else None,
                                        sessionPredictionSkills=tools.prediction_choices(supported) if has_skill_catalog else None)
                 agents["robot"]["sessionS0Tools"] = (
@@ -667,7 +693,7 @@ class HarnessChat:
                 )
         if robot_home is not None and (session_id := agents["robot"]["sessionId"]):
             try:
-                agents["robot"]["skillCalls"] = session_skill_calls(str(robot_home), session_id)
+                agents["robot"]["skillCalls"] = session_skill_calls(str(robot_home), session_id, terminal_jobs)
             except (OSError, RuntimeError, TimeoutError, json.JSONDecodeError):
                 agents["robot"]["skillCalls"] = None
         return {"agents": agents, "messages": messages}
@@ -722,6 +748,9 @@ class HarnessChat:
                 raise HttpError(503, reason)
             if agent.busy or agent.revising:
                 raise HttpError(409, f"{agent.label} is still working on the previous message")
+            if key == "robot" and agent.skill_config is None and self.robot_endpoint:
+                caps = self._robot_control_state(self.robot_endpoint).get("capabilities", {})
+                self._select_skills(agent, caps, self.skill_catalog.default(caps.get("body")), "verify-goal")
             entry = self._add(key, "user", text)
             if key == "robot":
                 self._remember_robot_task(agent, text)
@@ -736,7 +765,7 @@ class HarnessChat:
 
     def _remember_robot_task(self, agent: _Agent, text: str) -> _RobotTask:
         if agent.task is None:
-            agent.task = _RobotTask(text, policy_instruction=text if agent.policy_id else None)
+            agent.task = _RobotTask(text, original_instruction=text)
             threading.Thread(target=self._watch_job_events, args=(agent, agent.task, self.robot_endpoint),
                              name="chat-robot-events", daemon=True).start()
         else:
@@ -825,39 +854,41 @@ class HarnessChat:
             with self._lock:
                 agent.revising = False
 
-    def reset(self, key: str, mode: str | None = None, policy_id: str | None = None) -> dict:
+    def _select_skills(self, agent, caps, config_id, rule_id):
+        if rule_id not in self.skill_catalog.rules:
+            raise HttpError(400, f"unknown orchestrationRuleId {rule_id}")
+        try:
+            config = self.skill_catalog.resolve(config_id, caps)
+        except ValueError as exc:
+            raise HttpError(400, str(exc)) from exc
+        agent.skill_config = config
+        agent.rule = self.skill_catalog.rules[rule_id]
+        agent.skill_session_id = uuid.uuid4().hex
+
+    def reset(self, key: str, skill_config_id: str | None = None, rule_id: str | None = None) -> dict:
         agent = self.agents.get(key)
         if agent is None:
             raise HttpError(400, f"unknown chat target {key!r}")
-        if mode not in (None, "code", "hybrid") or (mode == "hybrid" and key != "robot"):
-            raise HttpError(400, "invalid conversation mode")
-        endpoint = self.robot_endpoint
-        turn_id = agent.turn_id
+        endpoint, turn_id, selection = self.robot_endpoint, agent.turn_id, agent.skill_session_id
         control = {}
-        if key == "robot" and mode is not None and endpoint:
-            motion = call("GET", f"{endpoint}/ego/motion", timeout=0.5)
-            if motion.get("state") not in ("ready", "held"):
-                raise HttpError(409, "机器人尚未确认停稳")
-            control = call("GET", f"{endpoint}/ego/control", timeout=0.5)
-        if mode == "hybrid":
-            configurations = control.get("capabilities", {}).get("policyConfigurations", [])
-            if not policy_id or not any(entry.get("id") == policy_id for entry in configurations):
-                raise HttpError(400, "select a policy configuration available for this robot")
+        if key == "robot" and endpoint:
+            control = call("GET", f"{endpoint}/ego/control", timeout=1)
+            if skill_config_id or rule_id:
+                motion = call("GET", f"{endpoint}/ego/motion", timeout=1)
+                if motion.get("state") not in ("ready", "held"):
+                    raise HttpError(409, "机器人尚未确认停稳")
         with self._lock:
-            if agent.busy or agent.revising:
-                raise HttpError(409, "cannot start a new conversation while a message is running")
-            if mode is not None and endpoint != self.robot_endpoint:
-                raise HttpError(409, "机器人已切换，请刷新后再试")
-            if mode is not None and turn_id != agent.turn_id:
-                raise HttpError(409, "聊天回合已更新，请重试")
-            if mode is not None and agent.has_active_task(control):
-                raise HttpError(409, "先停止当前任务，再切换机器人模式")
+            if agent.busy or agent.revising or agent.has_active_task(control):
+                raise HttpError(409, "先停止当前任务，再创建新会话")
+            if key == "robot":
+                if endpoint != self.robot_endpoint or turn_id != agent.turn_id or selection != agent.skill_session_id:
+                    raise HttpError(409, "机器人或聊天回合已更新，请重试")
+                caps = control.get("capabilities", {})
+                config_id = skill_config_id or self.skill_catalog.default(caps.get("body"))
+                self._select_skills(agent, caps, config_id, rule_id or "verify-goal")
             task = self._end_robot_task(agent)
             agent.session_id = None
-            if mode is not None:
-                agent.policy_id = policy_id if mode == "hybrid" else None
-            agent.policy_session_id = uuid.uuid4().hex if agent.policy_id else None
-            agent.last_policy_result = None
+            agent.policy_results.clear()
             agent.session_tools = None
             agent.termination_reason = None
             self._add(key, "system", f"已开始新的 {agent.label} 会话")
@@ -875,14 +906,17 @@ class HarnessChat:
                 agent.session_tools = None
                 agent.turn_id = None
                 if not agent.busy:
+                    agent.skill_config = agent.rule = agent.skill_session_id = None
+                    agent.policy_results.clear()
+                    agent.intent_revision = None
                     agent.session_id = None
                     agent.termination_reason = None
 
-    def hybrid_task(self) -> tuple[str, str] | None:
+    def configured_task(self) -> tuple[str, str] | None:
         with self._lock:
             robot = self.agents.get("robot")
-            if robot and robot.task and robot.policy_id:
-                return robot.task.id, robot.policy_id
+            if robot and robot.task and robot.skill_config:
+                return robot.task.id, robot.skill_config["id"]
         return None
 
     def cancel(self, key: str, *, expected_task: str | None = None, completion_note: str | None = None) -> dict:
@@ -904,7 +938,7 @@ class HarnessChat:
                 agent.cancellation = cancellation
             endpoint = self.robot_endpoint
             task = self._end_robot_task(agent)
-            hybrid_cancelled = bool(task and agent.policy_id)
+            task_cancelled = task is not None
         try:
             if active and proc is not None and proc.poll() is None:
                 _terminate(proc)
@@ -913,10 +947,10 @@ class HarnessChat:
         finally:
             if cancellation is not None:
                 cancellation.set()
-        if active or job_stopped or hybrid_cancelled or completion_note:
+        if active or job_stopped or task_cancelled or completion_note:
             with self._lock:
                 self._add(key, "system", completion_note or f"已停止 {agent.label} 的本轮任务")
-        return {"stopped": active or job_stopped or hybrid_cancelled}
+        return {"stopped": active or job_stopped or task_cancelled}
 
     def _stop_robot_job(self, endpoint: str | None, agent: _Agent, task: _RobotTask | None, *, hold_during_handoff: bool = False) -> bool:
         if not endpoint:
@@ -975,7 +1009,13 @@ class HarnessChat:
         if target.identity is not None and action == "acquire":
             if EgoIdentity.read(target.url) != target.identity:
                 raise HttpError(409, "Ego API identity or capabilities changed; reconnect the robot before sending tasks")
-        result = call("POST", f"{api}/ego/control", {"action": action, "owner": ROBOT_OWNER})
+        body = {"action": action, "owner": ROBOT_OWNER}
+        agent = self.agents["robot"]
+        if action == "acquire" and agent.task and agent.skill_config:
+            body["skillSession"] = {"sessionId": agent.skill_session_id, "taskId": agent.task.id,
+                                    "skillConfigId": agent.skill_config["id"], "revision": agent.skill_config["revision"],
+                                    "instruction": agent.task.original_instruction}
+        result = call("POST", f"{api}/ego/control", body)
         if action == "acquire" and result.get("handoff") is not None:
             try:
                 self._resume_after_handoff(result["handoff"], "control-handoff",
@@ -1114,7 +1154,7 @@ class HarnessChat:
                 pending = [e for e in pending if e["kind"] != "skill-finished" or
                            e.get("intentRevision") == agent.intent_revision]
                 pending = [e for e in pending if e["kind"] != "policy-finished" or (
-                    e.get("sessionId") == agent.policy_session_id and e.get("intentRevision") == agent.intent_revision
+                    e.get("sessionId") == agent.skill_session_id and e.get("intentRevision") == agent.intent_revision
                     and e.get("job") not in seen_policy_jobs and e.get("state") in ("returned", "failed"))]
                 event = next((e for e in pending if e["kind"] not in completion_events
                               or e.get("reason") == "standstill-unconfirmed"), None)
@@ -1126,8 +1166,8 @@ class HarnessChat:
                 pending.remove(event)
                 if event["kind"] == "policy-finished":
                     seen_policy_jobs.add(event["job"])
-                    agent.last_policy_result = {
-                        key: event.get(key) for key in ("job", "state", "reason", "segmentId", "executedFrames")
+                    agent.policy_results[event["job"]] = {
+                        key: event.get(key) for key in ("job", "state", "reason", "segmentId", "executedFrames", "implementationId", "skillId", "version")
                     }
                 agent.revising = True
                 instruction = task.instruction
@@ -1160,8 +1200,8 @@ class HarnessChat:
                     fh.write(f"    intentRevision: {json.dumps(intent_revision)}\n")
                 if task is not None:
                     fh.write(f"    taskId: {json.dumps(task.id)}\n")
-                if agent.policy_session_id:
-                    fh.write(f"    policySessionId: {json.dumps(agent.policy_session_id)}\n")
+                if agent.skill_session_id:
+                    fh.write(f"    skillSessionId: {json.dumps(agent.skill_session_id)}\n")
                 if read_only:
                     fh.write("    readOnly: true\n")
         patch = Path(name)
@@ -1183,10 +1223,6 @@ class HarnessChat:
             if agent.before_turn is not None and not read_only:
                 agent.before_turn()
                 controlled = True
-                if agent.policy_id and task is not None:
-                    call("POST", f"{self.robot_endpoint}/ego/policy/bind",
-                         {"sessionId": agent.policy_session_id, "taskId": task.id, "policyId": agent.policy_id,
-                          "owner": ROBOT_OWNER, "instruction": task.policy_instruction})
             agent.cwd.mkdir(parents=True, exist_ok=True)
             with self._lock:
                 if agent.cancelled or self._closed.is_set() or (task is not None and task.ended.is_set()):
@@ -1195,7 +1231,12 @@ class HarnessChat:
                                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                                      encoding="utf-8", errors="replace", start_new_session=True)
             prefix = agent.brief if first else agent.follow_up
+            skills = available_items(agent.skill_config)
             if first and agent.key == "robot":
+                if agent.skill_config is not None:
+                    target = self._robot_target
+                    native = {i["native"] for i in skills if i["type"] == "CaP" and not read_only}
+                    prefix = robot_brief(target.identity if target else None, available_native=native)
                 # Reflection quotes the text after the last follow_up marker as the instruction.
                 prefix = prefix.removesuffix(agent.follow_up) + capabilities_digest(agent.home) + agent.follow_up
             if agent.key == "robot" and self.preferences is not None and self.preferences.path.is_file():
@@ -1203,25 +1244,14 @@ class HarnessChat:
                 prefix = (prefix.removesuffix(agent.follow_up) +
                           f"操作员当前保存的默认偏好（只采用这份记录，以本轮指令和现场观测为先）：{preferences}\n\n" +
                           agent.follow_up)
-            if agent.policy_id and not read_only:
-                prefix += ("混合模式：纯导航用 navigate；移动操作和纯操作优先用 policy_run。"
-                           "策略作业启动后让出回合，收到终态后用新观测核验。"
-                           "每个新的操作子任务都重新尝试策略，除非已确认该子任务超出策略能力。"
-                           "前一个子任务回退不代表后续子任务也应回退。策略未达标时按现场状态考虑回退技能。\n")
-                capabilities = self._robot_control_state(self.robot_endpoint).get("capabilities", {})
-                if capabilities.get("body") == "robocasa-panda-omron":
-                    prefix += (
-                        "PandaOmron：先用 ego_capabilities 发现本体支持的技能和 navigationStation。"
-                        "需要去该工位时，用返回坐标预测 navigate，执行收据并等待停稳。"
-                        "导航后及操作段返回后，根据最新状态核验。policy_run 异步返回，提交后结束本轮，等待作业事件。"
-                        "对下面语义相同的用户目标，沿用已标定的英文策略指令，保持完整操作目标：\n"
-                        "- Open the cabinet doors.\n"
-                        "- Pick up the cup and bowl from the counter, place them in the dishwasher, and close the dishwasher door.\n"
-                        "- Pick the mug from the cabinet, place it under the coffee machine dispenser, and press the start button.\n"
-                        "- Pick the chicken drumstick and sweet potato from their plates and place them in the bowl. Then put the bowl in the fridge.\n"
-                        "最后一项在提供 navigationStation 时先保持空爪导航到该处，持碗移动留在操作段。"
-                        "如果状态原因是 motion-review，表示世界请求停稳复核，仍需查看最新观测并向用户报告。\n"
-                    )
+            if agent.skill_config and agent.rule and not read_only:
+                details = [f"{i['name']} ({i['skillId']}, {i['type']}, {i['implementationId']}, {i['version']})"
+                           f"：{i['description']} {i.get('guidance', '')}" for i in skills]
+                preamble = ("先读取 ego_capabilities，按本轮目录和能力描述选择实现。\n"
+                            + "\n".join(details) + "\n编排规则：" + agent.rule["instruction"] + "\n")
+                if not skills:
+                    preamble += "当前配置没有可用任务技能，请说明缺少的能力。\n"
+                prefix = prefix.removesuffix(agent.follow_up) + preamble + "\n" + agent.follow_up
             err_reader = threading.Thread(target=lambda: stderr_tail.extend(proc.stderr), daemon=True)
             err_reader.start()
             timed_out = False
@@ -1347,7 +1377,8 @@ class HarnessChat:
                     agent.session_tools = _SessionTools(frozenset(names), None if skills is None else frozenset(skills),
                                                         event.get("readOnly") is True, "predictSkills" in event,
                                                         groups, invocation if invocation in ("ptc", "native") else None,
-                                                        turn_id)
+                                                        turn_id,
+                                                        tuple(i for i in (event.get("policyImplementations") or []) if isinstance(i, str)))
             elif kind == "text" and event.get("text", "").strip():
                 last_text = event["text"].strip()
                 self._add(agent.key, "assistant", last_text)

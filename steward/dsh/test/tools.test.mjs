@@ -356,24 +356,25 @@ test('a forgotten capability leaves the list and keeps its reason', async () => 
 
 test('policy tools are scoped to the current writable hybrid turn', async () => {
   const ego = fakeEgo()
-  ego.policyRun = async (segment, instruction) => {
-    ego.calls.push(['policyRun', segment, instruction])
+  ego.policyRun = async (segment, instruction, implementationId) => {
+    ego.calls.push(['policyRun', segment, instruction, implementationId])
     return { jobId: 'pj-1', state: 'running' }
   }
   ego.policyStatus = async jobId => ({ jobId, state: 'returned' })
 
   assert.ok(!egoTools(ego).some(t => t.name.startsWith('policy_')))
   ego.policyEnabled = true
-  const hybrid = egoTools(ego)
+  const caps = {skills:['pick'], s0Tools:{}, configuredSkills:[{type:'Policy', implementationId:'model', description:'pick and place'}]}
+  const hybrid = egoTools(ego, undefined, false, caps)
   for (const name of ['ego_observe', 'ego_predict', 'skill_run', 'policy_run', 'policy_status']) {
     assert.ok(hybrid.some(t => t.name === name), name)
   }
-  const args = { segmentId: 'pick-1', instruction: 'pick up the can' }
+  const args = { implementationId: 'model', segmentId: 'pick-1', instruction: 'pick up the can' }
   assert.deepEqual(await tool(hybrid, 'policy_run').execute(args, exec('policy_run', args)),
     { jobId: 'pj-1', state: 'running' })
-  const review = egoTools(ego, undefined, false, undefined, true)
+  const review = egoTools(ego, undefined, false, caps, true)
   assert.ok(!review.some(t => ['policy_run', 'skill_run'].includes(t.name)))
   assert.deepEqual(await tool(review, 'policy_status').execute({ jobId: 'pj-1' }, exec('policy_status', {})),
     { jobId: 'pj-1', state: 'returned' })
-  assert.deepEqual(ego.calls, [['policyRun', 'pick-1', 'pick up the can']])
+  assert.deepEqual(ego.calls, [['policyRun', 'pick-1', 'pick up the can', 'model']])
 })

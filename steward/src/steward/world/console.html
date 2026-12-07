@@ -335,7 +335,7 @@
   <section class="card chat">
     <h2>操作员对话 <span class="pill" id="chatStatus"></span>
       <span class="spacer"></span><button id="openPrompts" type="button" aria-controls="promptCard" aria-expanded="false">查看 Prompt</button>
-      <button id="egoAlertAck" class="alert-ack" hidden title="确认当前告警：Ego State 窗口停止闪烁，被监测暂停的仿真继续">解除告警</button><button id="chatStop" title="停止当前目标的本轮任务">停止</button><select id="robotPolicy" aria-label="新机器人会话的执行模式" hidden></select><button id="chatReset">新会话</button></h2>
+      <button id="egoAlertAck" class="alert-ack" hidden title="确认当前告警：Ego State 窗口停止闪烁，被监测暂停的仿真继续">解除告警</button><button id="chatStop" title="停止当前目标的本轮任务">停止</button><label id="skillConfigLabel" hidden>技能配置 <select id="skillConfig"></select></label><label id="ruleLabel" hidden>编排规则 <select id="orchestrationRule"></select></label><button id="chatReset">新会话</button></h2>
     <div class="targets">
       <button data-target="world" class="on world">世界 · World Harness</button>
       <button data-target="robot" class="robot">机器人</button>
@@ -392,6 +392,7 @@
       <details class="tool-group" id="skillGroup" open>
         <summary id="skillToolsTitle">S1 技能与工具 <span class="tool-count" id="skillCount"></span></summary>
         <div class="skill-note" id="sessionSkillNote" role="status">正在读取机器人工具…</div>
+        <details id="skillConfigDetails" hidden><summary>配置详情</summary><div class="skill-note" id="skillConfigItems"></div></details>
         <ul class="skill-list" id="skillOptions" aria-labelledby="skillToolsTitle"></ul>
         <div id="policyGroup" role="group" aria-labelledby="policyTitle" hidden>
           <h4 id="policyTitle">策略接口</h4>
@@ -1439,25 +1440,29 @@ function renderStatus() {
   if (!a) { setText($('chatStatus'), ''); return; }
   const robot = chatState.agents.robot;
   const control = robot && robot.control ? `　机器人由 ${robot.control} 接管` : '';
-  const policy = $('robotPolicy');
-  policy.hidden = chatTarget !== 'robot';
-  const selected = policy.value;
-  const options = robot?.policyConfigurations || [];
-  const changed = setHtml(policy, '<option value="">代码策略</option>' + options.map(row =>
-    `<option value="${esc(row.id)}">混合 · ${esc(row.id)}</option>`).join(''));
-  if (changed) policy.value = options.some(row => row.id === selected) ? selected : robot?.policyId || '';
-  setText($('chatStatus'), (!a.available ? '不可用' : a.busy ? '处理中' : a.sessionId ? '会话进行中' : '新会话') + control + (a.policyId ? `　混合 · ${a.policyId}` : ''));
-  const job = a.policyJob;
-  if (job) setText($('chatStatus'), `混合 · ${job.policyId} · ${job.state} · ${job.executedFrames} 帧`);
-  const result = a.lastPolicyResult;
-  if (!job && result && !a.busy) setText($('chatStatus'), `混合 · ${a.policyId} · ${result.state}`);
+  $('skillConfigLabel').hidden = $('ruleLabel').hidden = chatTarget !== 'robot';
+  const selectConfig = (id, rows, applied, defaultId) => {
+    const select = $(id), previous = select.value;
+    const identity = [robot?.plan?.body, robot?.skillConfigId, robot?.orchestrationRuleId].join('/');
+    const changedContext = select.dataset.context !== identity;
+    select.dataset.context = identity;
+    if (setHtml(select, rows.map(row => `<option value="${esc(row.id)}">${esc(row.name)}</option>`).join('')) || changedContext) {
+      select.value = !changedContext && rows.some(row => row.id === previous) ? previous : applied || defaultId;
+    }
+  };
+  selectConfig('skillConfig', robot?.skillConfigs || [], robot?.skillConfigId, robot?.defaultSkillConfigId);
+  selectConfig('orchestrationRule', robot?.orchestrationRules || [], robot?.orchestrationRuleId, 'verify-goal');
+  const choice = a.skillConfig ? [`已应用「${a.skillConfig.name}」`, a.orchestrationRules?.find(r => r.id === a.orchestrationRuleId)?.name] : [];
+  const label = !a.available ? '不可用' : a.busy ? '处理中' : a.sessionId ? '会话进行中' : '新会话';
+  const job = a.policyJob, result = a.lastPolicyResult;
+  setText($('chatStatus'), [label + control, ...choice, job && `${job.implementationId} · ${job.state} · ${job.executedFrames} 帧`,
+    !job && result && `${result.implementationId} · ${result.state}`].filter(Boolean).join('　'));
   $('chatStatus').title = a.reason || job?.reason || result?.reason || a.sessionId || '';
   const revisable = chatTarget === 'robot' && a.busy;
   setText($('chatSend'), revisable ? '修订任务' : '发送');
   $('chatSend').disabled = a.revising || (a.busy && !revisable) || !a.available;
   $('chatStop').disabled = !a.busy && !a.revising && !a.taskActive;
-  const switching = chatTarget === 'robot' && policy.value !== (a.policyId || '');
-  $('chatReset').disabled = !!(a.busy || a.revising || (switching && a.taskActive));
+  $('chatReset').disabled = !!(a.busy || a.revising || a.taskActive);
   $('chatReset').title = $('chatReset').disabled ? '请先停止当前任务，或等待任务结束' : `开始新的 ${a.label} 会话`;
 }
 let shownAlerts = [];
@@ -1547,10 +1552,10 @@ function renderPlan(chat) {
 const ACTIVITY_KINDS = { step: '步骤', skill: '技能', difficulty: '困难', state: '状态', alert: '告警', reflection: '反思', think: '思考' };
 let activityLast = 0, thinkLast = 0, activityBoot = null;
 const ACTIVITY_SKILL_LEVELS = { S0: 'S0 直控', S1: 'S1 技能', S2: 'S2 能力库' };
-const ACTIVITY_SKILL_ACTIONS = { control: '直控', predict: '预测', execute: '执行',
+const ACTIVITY_SKILL_ACTIONS = { control: '直控', predict: '预测', execute: '执行', status: '查询',
   list: '查目录', get: '读取', save: '保存', delete: '淘汰' };
 const ACTIVITY_SKILL_STATUS = { ...THINKING_CALL_STATUS, feasible: '可行', infeasible: '不可行',
-  queued: '已排队', running: '已启动', succeeded: '成功', cancelled: '已取消', interrupted: '已中断' };
+  queued: '已排队', running: '已启动', returned: '已交还', stopped: '已停止', succeeded: '成功', cancelled: '已取消', interrupted: '已中断' };
 const skillArgumentsExpanded = new Map();
 function renderRobotSkillArguments(call) {
   if (!call.arguments) return '';
@@ -1569,11 +1574,12 @@ function renderRobotSkillCalls(robot) {
   const rows = (calls || []).map(call => {
     const level = ACTIVITY_SKILL_LEVELS[call.level] || call.level;
     const name = call.name ? ` <code>${esc(call.name)}</code>` : '';
+    const implementation = call.implementationId ? ` · ${esc(call.implementationId)} · ${esc(call.version || '')}` : '';
     const lift = !call.arguments && typeof call.targetLiftM === 'number' ? ` · 目标 ${esc(call.targetLiftM)} m` : '';
     const status = ACTIVITY_SKILL_STATUS[call.status] || call.status;
     return `<div class="row skill-call"><span class="t">${esc(level)}</span>`
       + `<span class="k">${esc(ACTIVITY_SKILL_ACTIONS[call.action] || call.action)}</span>`
-      + `<span class="x">${name} <code>${esc(call.tool)}</code>`
+      + `<span class="x">${name} <code>${esc(call.tool)}</code>${implementation}`
       + ` <span class="outcome ${esc(call.status)}">· ${esc(status)}${lift}</span>`
       + `${renderRobotSkillArguments(call)}</span></div>`;
   }).join('');
@@ -1656,11 +1662,11 @@ let robotToolChat = null, robotToolRequest = 0, robotToolApplied = 0;
 async function refreshChat() {
   const toolRequest = ++robotToolRequest;
   try {
-    chatState = await api('GET', `/console/chat?activity=${activityLast}`);
-    if (toolRequest > robotToolApplied) {
-      robotToolApplied = toolRequest;
-      robotToolChat = chatState.agents.robot;
-    }
+    const incoming = await api('GET', `/console/chat?activity=${activityLast}`);
+    if (toolRequest <= robotToolApplied) return;
+    robotToolApplied = toolRequest;
+    chatState = incoming;
+    robotToolChat = incoming.agents.robot;
     robotAlerts = (chatState.agents.robot && chatState.agents.robot.alerts) || [];
     renderAlerts();
     renderRobotStatus(chatState);
@@ -1717,7 +1723,7 @@ function skillParameters(parameters) {
     `<dt><code>${esc(name)}</code></dt><dd>${esc(description)}</dd>`).join('')}</dl>`;
 }
 
-function robotSkillCard(name) {
+function robotSkillCard(name, contentsOnly = false) {
   const [label, purpose, scope] = Object.hasOwn(S1_SKILLS, name) ? S1_SKILLS[name] : [name];
   const heading = `<strong>${esc(label)}</strong><span class="skill-purpose">${esc(purpose ?? '')}</span>`;
   let steps = '';
@@ -1734,6 +1740,7 @@ function robotSkillCard(name) {
         ${skillParameters([['job', '执行返回的作业 ID']])}</li>
     </ol>`;
   }
+  if (contentsOnly === true) return steps;
   if (!steps) return `<li><code>${esc(name)}</code></li>`;
   return `<li><details data-disclosure="${esc(name)}"><summary>${heading}</summary>
     <p class="skill-scope">${esc(scope)}</p>${steps}</details></li>`;
@@ -1873,12 +1880,17 @@ function renderSessionSkills() {
   const robotState = rid && state.robots[rid];
   const body = robotState?.embodiment;
   const plan = robot?.plan;
-  const readOnly = Boolean(robot?.readOnly);
   const bodyMatches = plan?.body ? plan.body === body?.id : Array.isArray(plan?.availableSkills);
   const currentBody = Boolean(rid && bodyMatches
     && (Array.isArray(plan?.availableSkills) || Array.isArray(robot?.sessionTools)));
-  const reported = currentBody && robot?.available && Array.isArray(robot.sessionTools);
-  const supported = currentBody && Array.isArray(plan.availableSkills) ? plan.availableSkills : [];
+  const selected = currentBody ? robot.skillConfigs?.find(p => p.id === $('skillConfig').value) : null;
+  const applied = currentBody ? robot.skillConfig : null;
+  const pending = Boolean(selected && selected.id !== applied?.id);
+  const config = pending ? selected : applied;
+  const reported = currentBody && !pending && robot?.available && Array.isArray(robot.sessionTools);
+  const readOnly = !pending && Boolean(robot?.readOnly);
+  const bodySkills = currentBody && Array.isArray(plan.availableSkills) ? plan.availableSkills : [];
+  const supported = config ? config.items.filter(i => i.available && i.type === 'CaP').map(i => i.native) : bodySkills;
   const access = currentBody ? (plan.availableS0Tools ?? {}) : {};
   const sessionS0 = new Map((reported ? robot.sessionS0Tools ?? [] : []).map(({name, enabled}) => [name, enabled]));
   const predicted = reported
@@ -1887,6 +1899,8 @@ function renderSessionSkills() {
   const preview = currentBody && !reported;
   const names = new Set(reported ? robot.sessionTools : preview
     ? ['ego_state', 'ego_query', 'ego_observe', 'ego_capabilities', ...Object.keys(access),
+      ...(config && supported.some(name => name !== 'look_around') ? ['ego_predict', 'skill_run'] : []),
+      ...(config?.items.some(i => i.available && i.type === 'Policy') ? ['policy_run', 'policy_status'] : []),
       ...(supported.includes('place') ? ['ego_verify_placement'] : []),
       ...(supported.includes('look_around') ? ['ego_explore'] : [])] : []);
   const choices = new Set(preview ? supported
@@ -1898,9 +1912,12 @@ function renderSessionSkills() {
   let note;
   if (!rid) note = '等待加载机器人。';
   else if (!currentBody) note = '等待读取当前本体的工具清单。';
-  else if (preview) note = '本体技能预览 · 等待 Ego Harness 上报本轮目录。';
+  else if (pending) note = applied
+    ? `预览「${config.name}」 · 当前会话使用「${applied.name}」。点击「新会话」应用选择。`
+    : `预览「${config.name}」 · 首次发送时应用。`;
+  else if (preview) note = config ? `「${config.name}」 · 等待本轮上报，当前显示预览。` : '本体技能预览 · 等待 Ego Harness 上报本轮目录。';
   else if (!names.size) note = '当前会话已上报空目录。';
-  else note = '当前会话 · 已上报工具清单。';
+  else note = config ? `当前会话「${config.name}」 · 已上报工具清单。` : '当前会话 · 已上报工具清单。';
   if (reported && names.has('ego_predict') && !Array.isArray(predicted)) note += ' 会话未上报技能选项。';
   else if (reported && names.has('ego_predict') && !Object.hasOwn(robot, 'sessionPredictionSkills')) {
     note += ' 技能选项来自旧版会话清单。';
@@ -1917,15 +1934,15 @@ function renderSessionSkills() {
   setText($('toolInvocation'), invocationNote);
 
   const groups = { perception: [], direct: [], feedback: [], policy: [], capability: [], support: [] };
-  const policy = robot?.policyConfigurations?.find(item => item.id === robot.policyId);
+  const deployed = new Set((config?.items || []).filter(i => i.available && i.type === 'Policy').map(i => i.deploymentId));
+  const policies = (robot?.policyConfigurations || []).filter(item => deployed.has(item.id));
   const familyLabel = { vla: 'VLA', wam: 'WAM', test: '测试策略' };
-  const policyLabel = policy ? [`${familyLabel[policy.family] || '策略'}接口`, policy.model || policy.id].join(' · ') : '策略接口';
-  $('policyGroup').hidden = !policy && !names.has('policy_run') && !names.has('policy_status');
+  const policyLabel = policies.map(p => `${familyLabel[p.family] || '策略'}接口 · ${p.model || p.id}`).join(' / ') || '策略接口';
+  $('policyGroup').hidden = !policies.length && !names.has('policy_run') && !names.has('policy_status');
   setText($('policyTitle'), policyLabel);
-  const policyScope = !reported ? '等待本轮工具上报' : names.has('policy_run') ? '可运行'
+  const policyScope = pending ? '配置预览' : !reported ? '等待本轮工具上报' : names.has('policy_run') ? '可运行'
     : names.has('policy_status') ? '仅查询' : '本轮未开放';
-  setText($('policyNote'), policy ? [policy.interface, policy.protocol, policyScope].filter(Boolean).join(' · ')
-    : policyScope);
+  setText($('policyNote'), [...policies.map(p => [p.interface, p.protocol].filter(Boolean).join(' · ')), policyScope].join(' · '));
   const unavailable = new Map();
   const categories = reported ? robot.sessionToolGroups : null;
   const isDirect = name => (categories && Object.hasOwn(categories, name))
@@ -1982,8 +1999,34 @@ function renderSessionSkills() {
   setText($('perceptionCount'), currentBody ? `${groups.perception.length} 项` : '');
   setText($('directCount'), currentBody ? `${groups.direct.length + groups.feedback.length} 项` : '');
   setText($('supportCount'), `${groups.support.length} 项`);
-  const noSkills = reported ? '<li class="skill-scope">当前会话没有上报可展示的技能。</li>' : '';
-  renderToolList($('skillOptions'), [...choices].map(robotSkillCard).join('') || noSkills);
+  const emptyConfig = config?.items.length === 0;
+  const noSkills = emptyConfig ? '<li class="skill-scope">此配置未列入任何 S1 技能。</li>'
+    : reported ? '<li class="skill-scope">当前会话没有上报可展示的技能。</li>' : '';
+  const details = $('skillConfigDetails');
+  if (details) {
+    details.hidden = !config;
+    setHtml($('skillConfigItems'), emptyConfig ? '<p>配置项为 0 条。</p>'
+      : config?.items.map(i => `<p>${esc(i.name)} · ${esc(i.implementationId)} · ${esc(i.version)} · ${esc(i.reason || '预设开放')}</p>`).join('') || '');
+  }
+  if (config) {
+    const labels = {navigation:'导航', perception:'感知', manipulation:'操作'};
+    const cards = new Map();
+    for (const i of config.items.filter(i => i.available)) {
+      const callable = i.type === 'Policy' ? names.has('policy_run') && robot.sessionPolicyImplementations?.includes(i.implementationId) : i.native === 'look_around'
+        ? names.has('ego_explore') : choices.has(i.native) && names.has('skill_run');
+      const awaitingIds = i.type === 'Policy' && names.has('policy_run') && !Array.isArray(robot.sessionPolicyImplementations);
+      if (reported && !callable && !readOnly && !awaitingIds) continue;
+      const label = preview ? '预览' : callable ? '本轮可用' : readOnly ? '本轮只读' : '等待本轮上报实现';
+      let card = cards.get(i.skillId);
+      if (!card) { card = {item: i, rows: []}; cards.set(i.skillId, card); }
+      card.rows.push(`<p>${esc(i.implementationId)} · ${esc(i.type)} · ${esc(i.version)} · ${label}</p>`);
+    }
+    renderToolList($('skillOptions'), [...cards.values()].map(({item, rows}) =>
+      `<li><details data-disclosure="${esc(item.skillId)}"><summary>${esc(labels[item.category] || item.category)} · ${esc(item.name)} <code>${esc(item.skillId)}</code></summary><p>${esc(item.description)}</p>${rows.join('')}${item.native ? robotSkillCard(item.native, true) : ''}</details></li>`).join('') || noSkills);
+    setText($('skillCount'), `${cards.size} 项`);
+  } else {
+    renderToolList($('skillOptions'), [...choices].map(robotSkillCard).join('') || noSkills);
+  }
   $('unavailableGroup').hidden = !unavailable.size;
   setText($('unavailableCount'), `${unavailable.size} 项`);
   renderToolList($('unavailableTools'), Array.from(unavailable, ([name, status]) => skillCard(name, ROBOT_TOOLS, { status })).join(''));
@@ -2046,6 +2089,10 @@ async function sendChat() {
   const revising = chatTarget === 'robot' && a && a.busy;
   if (!text || (a && (a.revising || (a.busy && !revising)))) return;
   try {
+    if (chatTarget === 'robot' && a && !a.skillConfig && !a.sessionId && !revising && $('skillConfig').value) {
+      await api('POST', '/console/chat/reset', {agent: 'robot', skillConfigId: $('skillConfig').value,
+        orchestrationRuleId: $('orchestrationRule').value});
+    }
     await api('POST', revising ? '/console/chat/revise' : '/console/chat', { agent: chatTarget, message: text });
     $('chatInput').value = '';
     chatFollow = true;
@@ -2064,13 +2111,13 @@ $('egoAlertAck').onclick = async () => {
   try { await api('POST', '/console/alerts/ack'); refreshChat(); } catch (e) { showError(e); }
 };
 $('chatStop').onclick = async () => { try { await api('POST', '/console/chat/stop', { agent: chatTarget }); refreshChat(); } catch (e) { showError(e); } };
-$('robotPolicy').onchange = renderStatus;
+$('skillConfig').onchange = () => { renderStatus(); renderSessionSkills(); };
+$('orchestrationRule').onchange = renderStatus;
 $('chatReset').onclick = async () => {
-  const policyId = $('robotPolicy').value;
-  const mode = policyId ? 'hybrid' : 'code';
-  const selected = chatTarget === 'robot' && (chatState?.agents.robot?.policyId || '') !== policyId;
   try {
-    await api('POST', '/console/chat/reset', { agent: chatTarget, ...(selected ? { mode, policyId } : {}) });
+    const configuration = chatTarget === 'robot' ? {skillConfigId: $('skillConfig').value,
+      orchestrationRuleId: $('orchestrationRule').value} : {};
+    await api('POST', '/console/chat/reset', { agent: chatTarget, ...configuration });
     refreshChat();
   } catch (e) { showError(e); }
 };

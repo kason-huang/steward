@@ -843,7 +843,9 @@ test('slow updates coalesce to the latest position and failure stops movement vi
 
 test('the policy panel advertises the selected model, protocol and reported tools', () => {
   const { robot, controls, render } = robotToolPanel();
-  robot.policyId = 'selected';
+  robot.sessionPolicyImplementations = ['g1_model'];
+  robot.skillConfig = {id:'test', items:[{available:true, type:'Policy', deploymentId:'selected',
+    category:'manipulation', skillId:'g1_manipulation', name:'双臂操作', description:'抓取目标物体', implementationId:'g1_model', version:'v1'}]};
   robot.policyConfigurations = [{ id: 'selected', family: 'vla', model: 'InternVLA-A1.5-RAB',
     interface: 'HTTP POST /infer', protocol: 'robotagentbench.internvla.infer.v1' }];
   render();
@@ -865,4 +867,80 @@ test('the policy panel advertises the selected model, protocol and reported tool
   assert.match(controls.policyTitle.text, /WAM接口 · Future model/);
   assert.match(controls.policyNote.text, /仅查询/);
   assert.doesNotMatch(controls.policyTools.markup, /policy_run/);
+});
+
+test('S1 groups implementations by skill and keeps unavailable versions in configuration details', () => {
+  const { robot, controls, render } = robotToolPanel();
+  const base = { skillId: 'manipulate', name: '厨房操作', description: '根据相机操作物体', category: 'manipulation', type: 'Policy', available: true };
+  robot.skillConfig = { id: 'test', items: [
+    { ...base, implementationId: 'model_a', version: 'v1' },
+    { ...base, implementationId: 'model_b', version: 'v2' },
+    { ...base, implementationId: 'model_c', version: 'v3', available: false, reason: '版本不符' },
+  ] };
+  robot.sessionTools = ['policy_run', 'policy_status'];
+  robot.sessionPolicyImplementations = ['model_a', 'model_b'];
+  render();
+  assert.equal((controls.skillOptions.markup.match(/data-disclosure="manipulate"/g) || []).length, 1);
+  assert.match(controls.skillOptions.markup, /操作 · 厨房操作/);
+  assert.match(controls.skillOptions.markup, /model_a.*v1.*model_b.*v2/s);
+  assert.doesNotMatch(controls.skillOptions.markup, /model_c/);
+  assert.match(controls.skillConfigItems.markup, /model_c.*v3.*版本不符/);
+  robot.readOnly = true;
+  robot.sessionTools = ['policy_status'];
+  render();
+  assert.match(controls.skillOptions.markup, /本轮只读/);
+});
+
+test('changing the preset previews its skills and model interface until a new session applies it', () => {
+  const { robot, controls, render } = robotToolPanel();
+  const native = {available: true, type: 'CaP', native: 'navigate', skillId: 'navigate', category: 'navigation',
+    implementationId: 'native_navigate', name: '坐标导航', description: '导航到坐标', version: 'v1'};
+  const model = {available: true, type: 'Policy', skillId: 'kitchen_manipulation', category: 'manipulation',
+    implementationId: 'xiaomi', deploymentId: 'xiaomi', name: '厨房操作', description: '执行操作', version: 'v2'};
+  const nav = {id: 'native', name: '仅导航', items: [native]};
+  const kitchen = {id: 'kitchen', name: '厨房', items: [native, model]};
+  robot.skillConfigs = [nav, kitchen];
+  robot.skillConfig = kitchen;
+  robot.policyConfigurations = [{id: 'xiaomi', family: 'vla', model: 'Xiaomi'}];
+  robot.sessionTools = ['ego_predict', 'skill_run', 'policy_run', 'policy_status'];
+  robot.sessionPredictionSkills = ['navigate'];
+  robot.sessionPolicyImplementations = ['xiaomi'];
+  controls.skillConfig.value = 'native';
+  render();
+  assert.match(controls.sessionSkillNote.text, /预览「仅导航」.*当前会话使用「厨房」/);
+  assert.match(controls.skillOptions.markup, /native_navigate/);
+  assert.doesNotMatch(controls.skillOptions.markup + controls.skillConfigItems.markup, /xiaomi/);
+  assert.equal(controls.policyGroup.hidden, true);
+  assert.equal(controls.skillCount.text, '1 项');
+  controls.skillConfig.value = 'kitchen';
+  render();
+  assert.match(controls.sessionSkillNote.text, /当前会话「厨房」.*已上报/);
+  assert.match(controls.skillOptions.markup, /xiaomi.*本轮可用/);
+  assert.equal(controls.skillCount.text, '2 项');
+  robot.skillConfig = nav;
+  robot.sessionTools = ['ego_predict', 'skill_run'];
+  robot.sessionPolicyImplementations = [];
+  render();
+  assert.match(controls.sessionSkillNote.text, /预览「厨房」/);
+  assert.equal(controls.policyGroup.hidden, false);
+  assert.match(controls.policyNote.text, /配置预览/);
+  assert.match(controls.skillOptions.markup, /xiaomi.*预览/);
+});
+
+test('an empty preset shows zero S1 skills even when the active session has navigation', () => {
+  const { robot, controls, render } = robotToolPanel();
+  robot.skillConfig = {id: 'native', name: '原生技能', items: [
+    {available: true, type: 'CaP', native: 'navigate', skillId: 'navigate', implementationId: 'native_navigate', version: 'v1'},
+  ]};
+  const empty = {id: 'empty', name: '空配置', items: []};
+  robot.skillConfigs = [robot.skillConfig, empty];
+  robot.sessionTools = ['ego_predict', 'skill_run'];
+  robot.sessionPredictionSkills = ['navigate'];
+  controls.skillConfig.value = empty.id;
+  render();
+  assert.equal(controls.skillCount.text, '0 项');
+  assert.match(controls.skillOptions.markup, /未列入任何 S1 技能/);
+  assert.doesNotMatch(controls.skillOptions.markup, /data-disclosure/);
+  assert.match(controls.skillConfigItems.markup, /0 条/);
+  assert.equal(controls.policyGroup.hidden, true);
 });

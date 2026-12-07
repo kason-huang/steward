@@ -1,0 +1,226 @@
+[
+  {
+    "skillId": "navigate",
+    "name": "坐标导航",
+    "description": "坐标导航",
+    "category": "navigation",
+    "implementations": [
+      {
+        "id": "native_navigate",
+        "type": "CaP",
+        "native": "navigate",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "pick",
+    "name": "抓取物体",
+    "description": "抓取物体",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_pick",
+        "type": "CaP",
+        "native": "pick",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "place",
+    "name": "放置物体",
+    "description": "放置物体",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_place",
+        "type": "CaP",
+        "native": "place",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "open",
+    "name": "打开抽屉",
+    "description": "打开抽屉",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_open",
+        "type": "CaP",
+        "native": "open",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "close",
+    "name": "关闭抽屉",
+    "description": "关闭抽屉",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_close",
+        "type": "CaP",
+        "native": "close",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "pour",
+    "name": "倾倒",
+    "description": "倾倒",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_pour",
+        "type": "CaP",
+        "native": "pour",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "wipe",
+    "name": "擦拭",
+    "description": "擦拭",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_wipe",
+        "type": "CaP",
+        "native": "wipe",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "assemble_onto",
+    "name": "组装部件",
+    "description": "组装部件",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_assemble_onto",
+        "type": "CaP",
+        "native": "assemble_onto",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "insert_screw_into_hole",
+    "name": "将螺钉插入孔中",
+    "description": "将螺钉插入孔中",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_insert_screw_into_hole",
+        "type": "CaP",
+        "native": "insert_screw_into_hole",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "seat_screw",
+    "name": "定位螺钉",
+    "description": "定位螺钉",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_seat_screw",
+        "type": "CaP",
+        "native": "seat_screw",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "drive_screw",
+    "name": "拧紧螺钉",
+    "description": "拧紧螺钉",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_drive_screw",
+        "type": "CaP",
+        "native": "drive_screw",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "fasten_onto",
+    "name": "紧固部件",
+    "description": "紧固部件",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_fasten_onto",
+        "type": "CaP",
+        "native": "fasten_onto",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "flip_assembly",
+    "name": "翻转组件",
+    "description": "翻转组件",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_flip_assembly",
+        "type": "CaP",
+        "native": "flip_assembly",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "regrasp_upright",
+    "name": "调整抓姿",
+    "description": "调整抓姿",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_regrasp_upright",
+        "type": "CaP",
+        "native": "regrasp_upright",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "look_around",
+    "name": "环顾并更新观测",
+    "description": "环顾并更新观测",
+    "category": "perception",
+    "implementations": [
+      {
+        "id": "native_look_around",
+        "type": "CaP",
+        "native": "look_around",
+        "version": "v1"
+      }
+    ]
+  },
+  {
+    "skillId": "complete_assembly",
+    "name": "完成装配",
+    "description": "完成装配",
+    "category": "manipulation",
+    "implementations": [
+      {
+        "id": "native_complete_assembly",
+        "type": "CaP",
+        "native": "complete_assembly",
+        "version": "v1"
+      }
+    ]
+  }
+]

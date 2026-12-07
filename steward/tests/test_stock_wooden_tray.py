@@ -160,8 +160,7 @@ def test_stock_tray_report_keeps_initial_identity_and_owned_policy_trace(tmp_pat
     assert fixed["sceneSha256"] == model["sceneSha256"]
     assert fixed["seed"] == model["seed"] == 11
     assert model["simulationTimeS"] == 2.5 and model["wallSinceFirstPolicyS"] > 0
-    assert fixed["mode"] == model["mode"] == "hybrid"
-    assert fixed["policyId"] != model["policyId"]
+    assert fixed["skillConfigId"] != model["skillConfigId"]
     assert list(fixed["policyTraces"].values()) == [[records[0]]]
     assert list(model["policyTraces"].values()) == [records[1:]]
     assert not model["stockWoodenTray"]["success"]

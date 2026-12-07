@@ -82,8 +82,36 @@ function receiptView(r: PredictionReceipt): JsonObject {
 }
 
 function jobView(job: SkillJob): JsonObject {
-  return { job: job.id, skill: job.skill, state: job.state, message: job.message, timing: job.timing, log: job.log.slice(-8),
+  return { job: job.id, skill: job.skill, ...(job.implementationId ? { skillId: job.skillId, implementationId: job.implementationId, version: job.version } : {}),
+    state: job.state, message: job.message, timing: job.timing, log: job.log.slice(-8),
     ...(job.postcondition === undefined ? {} : { postcondition: job.postcondition }) }
+}
+
+function policyTools(ego: EgoService, capabilities: EgoCapabilities | undefined, readOnly: boolean): ToolDefinition[] {
+  const implementations = (capabilities?.configuredSkills ?? []).filter(i => i.type === 'Policy' && i.available !== false)
+  if (!implementations.length || !ego.policyEnabled || !ego.policyRun || !ego.policyStatus) return []
+  const tools: ToolDefinition[] = []
+  const runPolicy = ego.policyRun.bind(ego)
+  const policyStatus = ego.policyStatus.bind(ego)
+  if (!readOnly) tools.push(defineTool({
+    name: 'policy_run',
+    description: 'Start an asynchronous policy segment, then verify the result using fresh observations. ' + implementations.map(i => [i.implementationId, i.description, i.guidance].filter(Boolean).join(' · ')).join('\n'),
+    parameters: {
+      implementationId: { type: 'string', required: true, enum: implementations.map(i => String(i.implementationId)), description: 'Choose a visible implementation.' },
+      segmentId: { type: 'string', required: true, description: 'A unique id for this segment in the current task.' },
+      instruction: { type: 'string', required: true, description: 'A concrete goal in the selected implementation’s vocabulary. If its guidance gives a matching model instruction, copy that instruction verbatim. Verify the operator’s requested outcome afterwards.' },
+    },
+    output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
+    async execute(args, exec) { return json(await runPolicy(args.segmentId, args.instruction, args.implementationId, exec.signal)) },
+  }))
+  tools.push(defineTool({
+    name: 'policy_status',
+    description: 'Read a learned-policy job snapshot. A returned job still needs outcome verification.',
+    parameters: { jobId: { type: 'string', required: true, description: 'Job id returned by policy_run.' } },
+    output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
+    async execute(args, exec) { return json(await policyStatus(args.jobId, exec.signal)) },
+  }))
+  return tools
 }
 
 /**
@@ -100,7 +128,9 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
   const modeSkills: EgoSkill[] = profile === 'toy' ? ['complete_assembly', ...TASK_SKILLS]
     : TASK_SKILLS.flatMap(skill => skill === 'navigate' ? ['insert_screw_into_hole', skill] : [skill])
   const skills = modeSkills.filter(skill => !capabilities || capabilities.skills.includes(skill))
-  if (profile === 'toy') return describeTools(assemblyTools(ego, skills), skills, readOnly, capabilities)
+  if (profile === 'toy') {
+    return describeTools([...assemblyTools(ego, skills), ...policyTools(ego, capabilities, readOnly)], skills, readOnly, capabilities)
+  }
   const armSelector = { type: 'string', enum: ['left', 'right'], description: 'G1 arm to use. Defaults to left.' } as const
   const armParameter: { arm?: typeof armSelector } = capabilities?.body === 'agibot-g1' ? { arm: armSelector } : {}
   const tools: ToolDefinition[] = [
@@ -553,27 +583,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
       },
     }),
   ]
-  if (ego.policyEnabled && ego.policyRun && ego.policyStatus) {
-    const runPolicy = ego.policyRun.bind(ego)
-    const policyStatus = ego.policyStatus.bind(ego)
-    if (!readOnly) tools.push(defineTool({
-      name: 'policy_run',
-      description: 'Start one asynchronous learned-policy segment for mobile manipulation or manipulation. Use navigate for travel to an operation area. When this job returns, verify new observations before continuing or using a fallback skill.',
-      parameters: {
-        segmentId: { type: 'string', required: true, description: 'A unique id for this segment in the current task.' },
-        instruction: { type: 'string', required: true, description: 'A concrete robot manipulation goal that can be verified after execution.' },
-      },
-      output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
-      async execute(args, exec) { return json(await runPolicy(args.segmentId, args.instruction, exec.signal)) },
-    }))
-    tools.push(defineTool({
-      name: 'policy_status',
-      description: 'Read a learned-policy job snapshot. A returned job still needs outcome verification.',
-      parameters: { jobId: { type: 'string', required: true, description: 'Job id returned by policy_run.' } },
-      output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
-      async execute(args, exec) { return json(await policyStatus(args.jobId, exec.signal)) },
-    }))
-  }
+  tools.push(...policyTools(ego, capabilities, readOnly))
   const s0 = capabilities?.s0Tools
   if (s0?.body_execute_rab_actions === 'control' && capabilities?.rabTimingIssue === null) {
     tools.push(defineTool({
@@ -772,7 +782,8 @@ function assemblyJobView(job: SkillJob): JsonObject {
     const row = value as JsonObject
     return { hole: row.hole, screw: row.screw, released: row.released, status: row.status }
   })
-  return { job: job.id, skill: job.skill, state: job.state, decision,
+  return { job: job.id, skill: job.skill, ...(job.implementationId ? { skillId: job.skillId, implementationId: job.implementationId, version: job.version } : {}),
+    state: job.state, decision,
     ...(Object.keys(postcondition).length ? { postcondition } : {}) }
 
 }

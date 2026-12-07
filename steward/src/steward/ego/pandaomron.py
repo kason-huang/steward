@@ -171,7 +171,7 @@ def run_xiaomi(jobs, job):
 
     for _ in range(warmup):
         infer()
-    while (job.snapshot["executedFrames"] < config.segment_frames and binding.frames_used < config.task_frames):
+    while (job.snapshot["executedFrames"] < config.segment_frames and jobs.remaining_task_frames(binding) > 0):
         jobs.check(job)
         if not actions:
             actions.extend(infer())

@@ -225,6 +225,7 @@ class StewardHost:
 
         if notify:
             self._stop_robot_turn()
+            self.chat.end_robot_episode()
             if self.before_episode_load is not None:
                 self.before_episode_load(scenario)
         self.sensor_cameras.recordings.interrupt("Scene changed; start a new RGB recording")
@@ -354,13 +355,13 @@ class StewardHost:
             time.sleep(timeout)
 
     def _finish_stock_tray_if_ready(self) -> None:
-        task = self.chat.hybrid_task() if self._stock_tray else None
+        task = self.chat.configured_task() if self._stock_tray else None
         if task is None or self._stock_tray_done == task[0]:
             return
         report = self._stock_tray.report()
         if not report["success"]:
             return
-        task_id, policy_id = task
+        task_id, config_id = task
         self._stock_tray_done = task_id
         self._write_stock_tray_report(task, "physical-goal-met", report)
         threading.Thread(target=self.chat.cancel, args=("robot",),
@@ -370,7 +371,7 @@ class StewardHost:
     def _write_stock_tray_report(self, task: tuple[str, str], reason: str, report: dict) -> None:
         if self.run_dir is None:
             return
-        task_id, policy_id = task
+        task_id, config_id = task
         self.run_dir.mkdir(parents=True, exist_ok=True)
         report_path = self.run_dir / f"stock-tray-{task_id}.json"
         traces = {}
@@ -384,7 +385,7 @@ class StewardHost:
         scene_bytes = json.dumps(self.scenario["sceneState"], sort_keys=True).encode("utf-8")
         timestamps = [row["startedAt"] for rows in traces.values() for row in rows if "startedAt" in row]
         report_path.write_text(json.dumps({
-            "taskId": task_id, "policyId": policy_id, "mode": "hybrid", "scenario": STOCK_TRAY_SCENARIO,
+            "taskId": task_id, "skillConfigId": config_id, "scenario": STOCK_TRAY_SCENARIO,
             "seed": self.seed, "episode": self.sim.episode,
             "sceneSha256": hashlib.sha256(scene_bytes).hexdigest(),
             "simulationTimeS": self.sim.time, "wallSinceFirstPolicyS": max(0., time.time() - min(timestamps))
@@ -394,7 +395,7 @@ class StewardHost:
 
     def _cancel_chat(self, key: str) -> dict:
         assessment = self._stock_tray
-        task = self.chat.hybrid_task() if key == "robot" and assessment else None
+        task = self.chat.configured_task() if key == "robot" and assessment else None
         result = self.chat.cancel(key)
         if task and result["stopped"]:
             def record() -> None:
@@ -543,6 +544,18 @@ class StewardHost:
                 except KeyError as exc:
                     raise HttpError(404, str(exc)) from None
             return wrapped
+
+        def reset_chat(q, b):
+            if set(b) - {"agent", "skillConfigId", "orchestrationRuleId"}:
+                raise HttpError(400, "unknown chat session selection")
+            target = b.get("agent", "world")
+            if not isinstance(target, str):
+                raise HttpError(400, "agent must identify a chat target")
+            keys = ("skillConfigId", "orchestrationRuleId")
+            if any(key in b for key in keys) and (target != "robot" or
+                    not all(isinstance(b.get(key), str) and b[key].strip() for key in keys)):
+                raise HttpError(400, "select a skillConfigId and orchestrationRuleId for the robot")
+            return self.chat.reset(target, b.get("skillConfigId"), b.get("orchestrationRuleId"))
 
         def episode(q, b):
             action = b.get("action")
@@ -745,7 +758,7 @@ class StewardHost:
                 b["key"], b["value"])),
             ("POST", "/console/chat"): guard(lambda q, b: self.chat.send(b.get("agent", "world"), b.get("message", ""))),
             ("POST", "/console/chat/revise"): guard(lambda q, b: self.chat.revise_robot_intent(b.get("message", ""))),
-            ("POST", "/console/chat/reset"): guard(lambda q, b: self.chat.reset(b.get("agent", "world"), b.get("mode"), b.get("policyId"))),
+            ("POST", "/console/chat/reset"): guard(reset_chat),
             ("POST", "/console/chat/stop"): guard(lambda q, b: self._cancel_chat(b.get("agent", "world"))),
             ("POST", "/console/alerts/ack"): guard(lambda q, b: self.acknowledge_alerts()),
         }

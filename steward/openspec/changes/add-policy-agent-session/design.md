@@ -54,11 +54,11 @@ flowchart TB
     C --> P
 ```
 
-`HarnessChat` 按轮启动 Harness；父任务与 Policy Job 的寿命跨越模型回合。Session 绑定策略配置 ID 和版本。Runtime 解析服务地址、超时与动作预算，GPU 进程加载权重、VLM 和统计文件。世界侧评分保存在评估端。异机部署时，把 GPU 主机的回环服务转发到 Runtime 可访问的本地地址。 [Steward 进程与端口](../../../self/docs/steward-architecture.md) · [上游 HTTP 监听实现](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/internvla/http.py)
+`HarnessChat` 按轮启动 Harness；父任务与 Policy Job 的寿命跨越模型回合。Session 固定技能配置、实现版本和所选编排规则。Runtime 解析服务地址、超时与动作预算，GPU 进程加载权重、VLM 和统计文件。世界侧评分保存在评估端。异机部署时，把 GPU 主机的回环服务转发到 Runtime 可访问的本地地址。 [Steward 进程与端口](../../../self/docs/steward-architecture.md) · [上游 HTTP 监听实现](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/internvla/http.py)
 
 ### 2. S2 的执行选择与 Session 绑定
 
-Console 创建机器人会话时可选 `code` 或 `hybrid`。缺省和旧会话使用 `code`。续聊沿用该 Session 的模式与策略配置；切换时先停稳并创建新 Session。混合 profile 沿用既有 PTC `run_code` 和按会话注册的工具，新增下节的策略入口。`tools:sdk`、真实执行绑定和 Console 目录来自同一注册结果。保护复查沿用只读权限。
+Console 在机器人聊天中选择技能配置和编排规则。绑定、权限和配置格式见[会话技能配置设计](../configure-session-skills/design.md)。下表说明「操作优先使用模型」规则在 G1 上的行为。
 
 | 子任务的完成条件 | S2 的首选执行方式 | 木托盘补货示例 |
 | --- | --- | --- |
@@ -74,6 +74,7 @@ S2 在 PTC 程序内调用工具。以木托盘任务中的抓取段为例：
 
 ```typescript
 const job = await tools.policy_run({
+  implementationId: "g1_internvla",
   segmentId: "shelf-pick-1",
   instruction: "在货架前抓稳指定罐子，使罐子离开货架。"
 })
@@ -81,7 +82,7 @@ const job = await tools.policy_run({
 
 | 调用边界 | 输入 | 返回与责任 |
 | --- | --- | --- |
-| PTC → Ego Harness：`policy_run({segmentId, instruction})` | 父任务内唯一的分段标识、可核验的分段指令。 | 返回下述作业快照。配置、地址、权重、预算和运动身份由宿主绑定。 |
+| PTC → Ego Harness：`policy_run({implementationId, segmentId, instruction})` | 父任务内唯一的分段标识、可核验的分段指令。 | 返回下述作业快照。配置、地址、权重、预算和运动身份由宿主绑定。 |
 | Harness → Ego API：拟增 `POST /ego/policy/run` | 工具参数，以及宿主从当前回合注入的 `sessionId, taskId, owner, intentRevision`。Runtime 将其与已注册的 Session、Ego 实例、Episode、配置和活动权限核对。 | 接受后立即返回作业快照。同任务、同分段、同参数重试返回原作业。同键不同参数或已有其他运动持有者时返回冲突。 |
 | Harness / Console 后端 → Ego API：拟增 `GET /ego/policy/status?job=<jobId>` | 在当前 Session 和任务作用域内查询作业。PTC 对应只读工具 `policy_status({jobId})`。 | 返回最新快照；重复查询不推进动作。作业不存在或作用域不匹配时不给出作业内容。 |
 | Console → WCA：已有 `POST /console/chat/stop` | 选中的机器人任务。 | 停止整个父任务及活动分段。Runtime 新增分段收尾逻辑，普通分段交还控制时须保留父任务的后续执行资格。 |
@@ -211,8 +212,8 @@ Runtime 记录 Session、父任务、分段、意图版本、模型版本、推�
 
 ### 8. Console 启停与复查
 
-1. 启动 G1 时使用 `--freeze-idle --no-dispatch-task`，并在 Ego Runtime 的环境中设置 `STEWARD_POLICY_CONFIG`。选择机器人标签页，在「新会话」旁选代码策略或已配置的混合策略，点击「新会话」后提交任务。
-2. 工具目录在本轮 Harness 上报前显示待确认。混合会话上报后显示分段启动、状态查询与导航和操作工具。保护复查保留状态查询，移除运动工具。活动任务停止并确认停稳后方可切换模式。
+1. 启动 G1 时使用 `--freeze-idle --no-dispatch-task`，并在 Ego Runtime 的环境中设置 `STEWARD_POLICY_CONFIG`。选择机器人标签页，在「新会话」旁选技能配置和编排规则，点击「新会话」后提交任务。
+2. 工具目录在本轮 Harness 上报前显示待确认。混合会话上报后显示分段启动、状态查询与导航和操作工具。保护复查保留状态查询，移除运动工具。活动任务停止并确认停稳后方可新建会话。
 3. 执行中从对话状态区查看当前策略、作业状态和已执行帧数。即使 Harness 回合已经结束，仍可按「停止」取消父任务。随后查看停止原因与实际运动状态，确认停稳。
 4. 启动日志中的 `runDir` 指向证据目录。`ego-*/policy-jobs.jsonl` 记录分段参数与批次。`stock-tray-<taskId>.json` 记录任务物理评分、初态标识及关联的策略记录。Console 对话可复查导航、观测和回退技能调用。
 

@@ -17,6 +17,7 @@ from steward import rab_g1
 from steward.authoring.imported_kitchens import PANDAOMRON
 from steward.ego.pandaomron import run_xiaomi
 from steward.net import HttpError, call
+from steward.session_skills import available_items
 
 if TYPE_CHECKING:
     from steward.ego.runtime import EgoRuntime
@@ -139,7 +140,7 @@ class PolicyJobs:
             for name, row in json.loads(Path(path).read_text())["policies"].items():
                 if (row.get("adapter") == "xiaomi-http") == (runtime.body_id == PANDAOMRON):
                     self.configs[name] = PolicyConfig.load(name, row)
-        self.bindings: dict[str, Binding] = {}
+        self.bindings: dict[str, dict[str, Binding]] = {}
         self.jobs: dict[str, Segment] = {}
         self.keys: dict[tuple[str, str], str] = {}
         self.active: Segment | None = None
@@ -157,41 +158,33 @@ class PolicyJobs:
             return {"family": "vla", "model": "Xiaomi-Robotics-1-RoboCasa365", "interface": "HTTP POST /infer"}
         return {"family": "test", "model": "Fixed hold", "interface": "Runtime 内置固定输出"}
 
-    def bind(self, body):
+    def implementation(self, task, session, owner, implementation_id):
         rt = self.rt
-        session = _text(body.get("sessionId"), "sessionId")
-        task = _text(body.get("taskId"), "taskId")
-        owner = _text(body.get("owner"), "owner")
-        config = self.configs.get(body.get("policyId"))
-        context = body.get("context", "")
-        instruction = body.get("instruction", "")
-        if config is None or not isinstance(context, str) or not isinstance(instruction, str):
-            raise ValueError("unknown policy or invalid public task text")
-        with rt._dispatch_lock:
-            rt._check_task(task)
-            if rt.control_owner != owner:
-                raise PermissionError("binding requires current task control")
-            identity = rt.link.identity()
-            if rt.body_id == PANDAOMRON:
-                if identity.get("pandaomronTimingIssue", True):
-                    raise ValueError("PandaOmron policy needs --freeze-idle")
-            elif "rabTimingIssue" not in identity or identity["rabTimingIssue"] is not None:
-                raise ValueError("G1 policy needs --freeze-idle and a 20 Hz compatible timestep")
-            episode = self._episode()
-            existing = self.bindings.get(task)
-            if existing is not None:
-                if ((existing.session, existing.owner, existing.episode, existing.config, existing.context,
-                     existing.original_instruction) != (session, owner, episode, config, context, instruction)):
-                    raise PermissionError("policy binding conflicts with the existing task")
-            else:
-                adapter = (None if config.adapter == "xiaomi-http" else
-                           InternVLA(config) if config.adapter == "internvla-http" else FixedPolicy())
-                if adapter is not None:
-                    contract = rt.rab_contract()
+        scope = rt.skill_sessions.get(task)
+        if not scope or (scope["sessionId"], scope["owner"], scope["generation"]) != (session, owner, rt._generation):
+            raise PermissionError("no matching task skill configuration")
+        rows = available_items(scope["config"], "Policy")
+        row = next((item for item in rows if item["implementationId"] == implementation_id), None)
+        if row is None:
+            raise PermissionError("model implementation is unavailable in this task")
+        config = self.configs.get(row["deploymentId"])
+        if config is None or config.checkpoint != row["version"]:
+            raise ValueError("model implementation version is unavailable")
+        models = self.bindings.setdefault(task, {})
+        if config.id not in models:
+            adapter = (None if config.adapter == "xiaomi-http" else
+                       InternVLA(config) if config.adapter == "internvla-http" else FixedPolicy())
+            if adapter is not None:
+                contract = rt.rab_contract()
                 if isinstance(adapter, InternVLA):
                     adapter.codec.contract(contract)
-                self.bindings[task] = Binding(session, task, owner, instruction, context, episode, config, adapter)
-            return {"sessionId": session, "taskId": task, "policyId": config.id, "episodeId": episode}
+            models[config.id] = Binding(session, task, owner, scope["instruction"], scope["context"],
+                                        self._episode(), config, adapter)
+        return row, models[config.id]
+
+    def remaining_task_frames(self, binding):
+        models = self.bindings.get(binding.task)
+        return binding.config.task_frames - sum(model.frames_used for model in models.values()) if models else 0
 
     def _episode(self):
         if self.rt.body_id == PANDAOMRON:
@@ -211,29 +204,29 @@ class PolicyJobs:
             _text(body.get(k), k) for k in ("taskId", "sessionId", "segmentId", "instruction", "owner"))
         revision = body.get("intentRevision")
         with rt._dispatch_lock:
-            binding = self.bindings.get(task)
-            if binding is None or (binding.session, binding.owner) != (session, owner):
-                raise PermissionError("task has no matching hybrid session")
             rt._check_task(task)
-            if owner != rt.control_owner:
+            if owner != rt.control_owner or task != rt.control_task:
                 raise PermissionError("policy dispatch requires current task control")
             rt._check_intent_revision(owner, revision)
+            row, binding = self.implementation(task, session, owner, body.get("implementationId"))
             key = (task, segment)
             if key in self.keys:
                 previous = self.jobs[self.keys[key]]
-                if previous.instruction != instruction or previous.snapshot["intentRevision"] != revision:
+                if (previous.instruction != instruction or previous.snapshot["intentRevision"] != revision
+                        or previous.snapshot["implementationId"] != row["implementationId"]):
                     raise ValueError("segment id already used with different inputs")
                 return dict(previous.snapshot)
             current = rt.executor.current
             if self.active or rt._direct_motion or (current and current.state == "running"):
                 raise PermissionError("robot has an active motion owner")
-            if binding.frames_used >= binding.config.task_frames:
+            if self.remaining_task_frames(binding) <= 0:
                 raise ValueError("parent task policy frame budget exhausted")
             epoch = rt._ready_motion_epoch()
             if self._episode() != binding.episode:
                 raise PermissionError("policy binding belongs to an earlier episode")
             job_id = f"pj-{uuid.uuid4().hex}"
             snapshot = {"jobId": job_id, "sessionId": session, "taskId": task, "segmentId": segment,
+                        **{k: row[k] for k in ("skillId", "implementationId", "version")},
                         "instruction": instruction, "intentRevision": revision, "policyId": binding.config.id,
                         "adapter": binding.config.adapter, "checkpoint": binding.config.checkpoint,
                         "episodeId": binding.episode, "state": "running", "reason": None,
@@ -291,7 +284,7 @@ class PolicyJobs:
                 with rt._dispatch_lock:
                     self.check(job)
                     remaining = min(config.segment_frames - job.snapshot["executedFrames"],
-                                    config.task_frames - b.frames_used, config.frames_per_inference)
+                                    self.remaining_task_frames(b), config.frames_per_inference)
                     if remaining <= 0:
                         break
                 obs = rt.rab_observation(policy_job=job)

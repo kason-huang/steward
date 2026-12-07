@@ -324,6 +324,14 @@ def test_activity_skill_levels_use_named_session_and_distinguish_prediction_from
     with path.open("ab") as stream:
         stream.write(compressor.compress(_row("tool/ptc-dispatch", 8, result(execute, {"state": "failed"}))))
     assert session_skill_calls(str(tmp_path), "active")[2] == {**calls[2], "status": "failed"}
+    selected = {"skillId": "kitchen_manipulation", "implementationId": "kitchen_model", "version": "v1"}
+    policy = nested("model", "policy_run", {"implementationId": "kitchen_model"})
+    with path.open("ab") as stream:
+        stream.write(compressor.compress(_row("tool/ptc-dispatch", 9, result(policy, {
+            **selected, "jobId": "pj-1", "state": "running"}))))
+    record = session_skill_calls(str(tmp_path), "active", {"pj-1": {**selected, "state": "returned"}})[-1]
+    assert record["status"] == "returned" and record["name"] == "kitchen_manipulation"
+    assert record["implementationId"] == "kitchen_model" and record["version"] == "v1"
 
 def test_activity_long_arguments_are_bounded_and_recoverable_in_the_named_session(tmp_path):
     path = tmp_path / "sessions/workspace/active/session.v4.jsonl.zstd"

@@ -27,7 +27,7 @@ def wait_job(api, job, task, session, pump=lambda: None):
 @pytest.fixture
 def g1(tmp_path, monkeypatch):
     config = tmp_path / "policies.json"
-    config.write_text(json.dumps({"policies": {"fixed": {"adapter": "fixed", "checkpoint": "pose-hold-v1",
+    config.write_text(json.dumps({"policies": {"fixed-hold": {"adapter": "fixed", "checkpoint": "fixed-hold",
                                  "segmentFrames": 2, "taskFrames": 2, "framesPerInference": 1}}}))
     monkeypatch.setenv("STEWARD_POLICY_CONFIG", str(config))
     host = StewardHost(tmp_path, scenario="phase0-kitchen", body="agibot-g1", freeze_idle=True, speed=4).start()
@@ -36,11 +36,16 @@ def g1(tmp_path, monkeypatch):
                     arm=setup.arm, out_dir=tmp_path)
     api = ego_api(rt).start()
     scope = {"sessionId": "session", "taskId": "parent", "owner": "operator"}
-    binding = {**scope, "policyId": "fixed", "instruction": "Parent pick and place", "context": "wooden tray"}
+    caps = call("GET", f"{api.url}/ego/control")["capabilities"]
+    config = rt.skill_catalog.resolve("fixed-hold", caps)
+    binding = {**scope, "skillConfigId": config["id"], "revision": config["revision"],
+               "instruction": "Parent pick and place", "context": "wooden tray"}
+    request = {"action": "acquire", "owner": "operator", "skillSession": binding}
+    scope["implementationId"] = "g1_fixed"
     try:
-        rt.acquire_control("operator")
-        one = call("POST", f"{api.url}/ego/policy/bind", binding)
-        assert one == call("POST", f"{api.url}/ego/policy/bind", binding)
+        one = call("POST", f"{api.url}/ego/control", request)
+        assert one == call("POST", f"{api.url}/ego/control", request)
+        rt.policy.implementation("parent", "session", "operator", "g1_fixed")
         yield rt, api, scope
     finally:
         api.stop()
@@ -51,9 +56,9 @@ def g1(tmp_path, monkeypatch):
 def test_segment_outlives_turn_and_is_exclusive_idempotent_and_bounded(g1, tmp_path, monkeypatch):
     rt, api, scope = g1
     catalog = call("GET", f"{api.url}/ego/control")["capabilities"]["policyConfigurations"]
-    assert catalog == [{"id": "fixed", "adapter": "fixed", "checkpoint": "pose-hold-v1",
+    assert catalog == [{"id": "fixed-hold", "adapter": "fixed", "checkpoint": "fixed-hold",
                         "family": "test", "model": "Fixed hold", "interface": "Runtime 内置固定输出"}]
-    adapter = rt.policy.bindings["parent"].adapter
+    adapter = rt.policy.bindings["parent"]["fixed-hold"].adapter
     entered, resume = threading.Event(), threading.Event()
     observations = []
     predict = adapter.predict
@@ -99,7 +104,10 @@ def test_segment_outlives_turn_and_is_exclusive_idempotent_and_bounded(g1, tmp_p
     assert [r["event"] for r in report] == ["start", "batch", "batch", "finish"]
     assert report[0]["originalInstruction"] == "Parent pick and place"
     assert report[1]["appliedFrames"] == 1 and report[1]["predictedFrames"] == 50
-    rt.acquire_control("operator")
+    saved = rt.skill_sessions["parent"]
+    call("POST", f"{api.url}/ego/control", {"action": "acquire", "owner": "operator", "skillSession": {
+        **scope, "skillConfigId": saved["config"]["id"], "revision": saved["config"]["revision"],
+        "instruction": saved["instruction"], "context": saved["context"]}})
     with pytest.raises(HttpError, match="budget"):
         call("POST", f"{api.url}/ego/policy/run", {**request, "segmentId": "new"})
 
@@ -107,7 +115,7 @@ def test_segment_outlives_turn_and_is_exclusive_idempotent_and_bounded(g1, tmp_p
 def test_stop_fences_late_prediction_and_preserves_hold(g1, monkeypatch):
     rt, api, scope = g1
     pending, resume, returned = threading.Event(), threading.Event(), threading.Event()
-    adapter = rt.policy.bindings["parent"].adapter
+    adapter = rt.policy.bindings["parent"]["fixed-hold"].adapter
     predict = adapter.predict
 
     def blocked(*args):
@@ -138,7 +146,7 @@ def test_stop_fences_late_prediction_and_preserves_hold(g1, monkeypatch):
 @pytest.mark.parametrize("fault", ["malformed", "timeout", "stale-camera"])
 def test_failed_segment_returns_to_review_without_motion(g1, monkeypatch, fault):
     rt, api, scope = g1
-    binding = rt.policy.bindings["parent"]
+    binding = rt.policy.bindings["parent"]["fixed-hold"]
     entered, release, finished = threading.Event(), threading.Event(), threading.Event()
     if fault == "malformed":
         monkeypatch.setattr(binding.adapter, "predict", lambda *args: ([[float("nan")] * 22], 1, None))
@@ -223,7 +231,7 @@ def test_internvla_projects_joints_and_uses_acknowledged_base(g1, monkeypatch):
 def test_lifecycle_transitions_fence_a_pending_policy_reply(g1, monkeypatch, transition):
     rt, api, scope = g1
     entered, resume, replied = threading.Event(), threading.Event(), threading.Event()
-    adapter = rt.policy.bindings["parent"].adapter
+    adapter = rt.policy.bindings["parent"]["fixed-hold"].adapter
     predict = adapter.predict
 
     def blocked(*args):
@@ -279,7 +287,7 @@ def test_xiaomi_jobs_use_current_cameras_and_fence_a_late_reply(tmp_path, monkey
 
     bridge = JsonServer({("POST", "/infer"): infer}).start()
     cfg = tmp_path / "policies.json"
-    cfg.write_text(json.dumps({"policies": {"xiaomi": {"adapter": "xiaomi-http", "checkpoint": "fixture",
+    cfg.write_text(json.dumps({"policies": {"xiaomi-kitchens": {"adapter": "xiaomi-http", "checkpoint": "Xiaomi-Robotics-1-RoboCasa365 BF16",
                              "endpoint": bridge.url, "segmentFrames": 2, "framesPerInference": 2}}}))
     monkeypatch.setenv("STEWARD_POLICY_CONFIG", str(cfg))
     host = StewardHost(tmp_path, scenario="robocasa365-open-cabinet", freeze_idle=True).start()
@@ -301,8 +309,10 @@ def test_xiaomi_jobs_use_current_cameras_and_fence_a_late_reply(tmp_path, monkey
             renderer.close()
         endpoint = f"{api.url}/ego/policy"
         scope = {"sessionId": "session", "taskId": "parent", "owner": "operator"}
-        rt.acquire_control("operator")
-        call("POST", f"{endpoint}/bind", {**scope, "policyId": "xiaomi"})
+        config = rt.skill_catalog.resolve("kitchen-hybrid", capabilities)
+        call("POST", api.url + "/ego/control", {"action": "acquire", "owner": "operator", "skillSession":
+             {**scope, "skillConfigId": config["id"], "revision": config["revision"], "instruction": "hold pose"}})
+        scope["implementationId"] = "xiaomi_kitchen_policy"
         first = {**scope, "segmentId": "hold", "instruction": "hold pose"}
         job = call("POST", f"{endpoint}/run", first)["jobId"]
         assert call("POST", f"{endpoint}/run", first)["jobId"] == job
@@ -335,3 +345,26 @@ def test_xiaomi_jobs_use_current_cameras_and_fence_a_late_reply(tmp_path, monkey
         rt.stop()
         host.stop()
         bridge.stop()
+
+
+def test_configured_task_rejects_hidden_implementations_rebinding_and_unscoped_receipts(g1):
+    rt, api, scope = g1
+    capabilities = call("GET", f"{api.url}/ego/control?taskId=parent&sessionId=session")["capabilities"]
+    assert "g1_fixed" in {item["implementationId"] for item in capabilities["configuredSkills"]}
+    for override in ({"sessionId": "another"}, {"implementationId": "g1_internvla"}, {"taskId": "another"}):
+        with pytest.raises(HttpError):
+            call("POST", f"{api.url}/ego/policy/run", {**scope, "segmentId": "denied", "instruction": "hold", **override})
+    original = rt.skill_sessions["parent"]
+    base = {**scope, "skillConfigId": original["config"]["id"], "revision": original["config"]["revision"],
+            "instruction": original["instruction"], "context": original["context"]}
+    for override in ({"revision": "changed"}, {"sessionId": "another"}):
+        with pytest.raises(HttpError):
+            call("POST", f"{api.url}/ego/control", {"owner": "operator", "action": "acquire", "skillSession": base | override})
+    receipt = {"id": "external", "skill": "navigate", "expiresAt": 1000, "feasible": True}
+    rt.receipts["external"] = receipt
+    with pytest.raises(PermissionError, match="different task or session"):
+        rt.run("external", owner="operator", task_id="parent")
+    receipt["skill"] = "hidden_action"
+    with pytest.raises(PermissionError, match="未开放"):
+        rt.run("external", owner="operator", task_id="parent")
+    assert not rt.policy.jobs and not receipt.get("used")

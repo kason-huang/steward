@@ -44,6 +44,7 @@ function startFixture(t) {
     calls.push([path, body])
     let value
     if (path === '/ego/control') value = { capabilities: { body: 'agibot-g1', skills: bodySkills,
+      configuredSkills: query.has('sessionId') ? [{ skillId: 'move_can', implementationId: 'can_policy', type: 'Policy', available: true, description: 'Move the can', version: 'v1' }] : [],
       cameras: [], arms: [], s0Tools: s0, rabTimingIssue: null, skillStatus: true } }
     if (path === '/ego/summary') value = { objects: Object.entries(observed[scene])
       .filter(([label]) => scene !== 'guests' || approached || label !== 'tray')
@@ -129,13 +130,13 @@ test('Ego PTC advertises and enforces the task catalogue, and saved programs wor
   const launch = (args, extra) => launchProfile(args, root, { ...env, ...extra })
   await launch(['--profile', 'ego', '--from-default-profile', 'headless', '--dump-default-config'])
   await launch(['plugin', '--profile', 'ego', 'add', join(import.meta.dirname, '../packages/dsh-bundle-ego')])
-  async function run(id, prompt, replies, { readOnly = false, reportTools = true, policySessionId } = {}) {
+  async function run(id, prompt, replies, { readOnly = false, reportTools = true, skillSessionId } = {}) {
     const fixturePath = join(root, id + '.json')
     const sessions = join(root, id)
     await mkdir(sessions)
     await writeFile(fixturePath, JSON.stringify([...replies, stop]))
     const patch = [
-      { id: 'steward-ego-runtime', config: { endpoint, readOnly, ...(policySessionId ? { policySessionId, taskId: 'policy-parent', owner: 'operator' } : {}) } },
+      { id: 'steward-ego-runtime', config: { endpoint, readOnly, ...(skillSessionId ? { skillSessionId, taskId: 'policy-parent', owner: 'operator' } : {}) } },
       { id: 'session-title-llm', disabled: true },
       { id: 'session-persistence-jsonl', config: { root: sessions, compression: 'none' } },
       { id: 'session-log-deepseek', config: { enabled: false } },
@@ -177,23 +178,24 @@ test('Ego PTC advertises and enforces the task catalogue, and saved programs wor
   const segmentProgram = `
     const state = await tools.ego_state({});
     const p = await tools.ego_predict({skill:'navigate', x:1, y:0, yaw:0});
-    const job = await tools.policy_run({segmentId:'pick-can', instruction:'lift the can'});
+    const job = await tools.policy_run({implementationId:'can_policy', segmentId:'pick-can', instruction:'lift the can'});
     console.log(await tools.policy_status({jobId:job.jobId}));
   `
   fixture.reset('kitchen')
-  const mixed = await run('mixed-policy', '混合策略', [program(segmentProgram)], { policySessionId: 'hybrid' })
+  const mixed = await run('mixed-policy', '混合策略', [program(segmentProgram)], { skillSessionId: 'hybrid' })
+  assert.deepEqual(mixed.catalogue.policyImplementations, ['can_policy'])
   assert.match(mixed.system, /\bpolicy_run: \{/)
   assert.match(mixed.system, /\bpolicy_status: \{/)
   assert.deepEqual(fixture.calls.find(([path]) => path === '/ego/policy/run')[1], {
     sessionId: 'hybrid', taskId: 'policy-parent', owner: 'operator',
-    segmentId: 'pick-can', instruction: 'lift the can',
+    implementationId: 'can_policy', segmentId: 'pick-can', instruction: 'lift the can',
   })
   assert.ok(fixture.calls.some(([path]) => path === '/ego/policy/status'))
 
   for (const readOnly of [false, true]) {
     fixture.reset('kitchen', { review: readOnly })
     const blocked = await run('replay-policy-' + readOnly, '重放策略程序', [program(segmentProgram)],
-      { readOnly, policySessionId: readOnly ? 'hybrid' : undefined })
+      { readOnly, skillSessionId: readOnly ? 'hybrid' : undefined })
     assert.ok(!blocked.catalogue.tools.includes('policy_run'))
     assert.ok(blocked.catalogue.tools.includes('ego_state'))
     assert.ok(!fixture.calls.some(([path]) => path === '/ego/policy/run' || path === '/skill/run'))

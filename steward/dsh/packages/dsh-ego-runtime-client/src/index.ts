@@ -30,7 +30,7 @@ export interface Config {
   taskId?: string
   /** Deny motion calls from an automatic protection review. */
   readOnly?: boolean
-  policySessionId?: string
+  skillSessionId?: string
 }
 
 /** `ctx.ego` provider backed by HTTP calls to the Ego API. */
@@ -43,7 +43,7 @@ export class EgoRuntimeClient extends EgoService {
     owner: z.string(),
     intentRevision: z.string(),
     taskId: z.string(),
-    policySessionId: z.string(),
+    skillSessionId: z.string(),
     readOnly: z.boolean().default(false),
   })
 
@@ -71,7 +71,12 @@ export class EgoRuntimeClient extends EgoService {
   }
 
   private async readAssemblyProfile(): Promise<'off' | 'toy'> {
-    const response = await this.call<JsonObject>('GET', '/ego/control')
+    const { skillSessionId, taskId } = this.config
+    const query = skillSessionId && taskId ? '?' + new URLSearchParams({ sessionId: skillSessionId, taskId }) : ''
+    const response = await this.call<JsonObject>('GET', '/ego/control' + query)
+    if (skillSessionId && !Array.isArray(object(response.capabilities).configuredSkills)) {
+      throw new EgoError('Missing task-scoped skill configuration in the Ego response')
+    }
     if (response.capabilities !== undefined) {
       const value = object(response.capabilities)
       const { body, skills, cameras, arms, tcp, skillStatus, rabTimingIssue, navigationStation } = value
@@ -89,6 +94,7 @@ export class EgoRuntimeClient extends EgoService {
         if (access === 'read' || !this.config.readOnly) s0Tools[name] = access
       }
       this.bodyCapabilities = { body, skills, cameras, arms: arms.map(object), s0Tools, readOnly: this.config.readOnly,
+        ...(Array.isArray(value.configuredSkills) ? { configuredSkills: value.configuredSkills.map(object) } : {}),
         ...(tcp === undefined ? {} : { tcp: object(tcp) }),
         ...(navigationStation === undefined ? {} : { navigationStation: object(navigationStation) }),
         ...(skillStatus === undefined ? {} : { skillStatus }),
@@ -195,7 +201,8 @@ export class EgoRuntimeClient extends EgoService {
   }
 
   predict(skill: EgoSkill, params: JsonObject, signal?: AbortSignal): Promise<PredictionReceipt> {
-    return this.call('POST', '/ego/predict', { skill, params, intentRevision: this.config.intentRevision }, signal)
+    return this.call('POST', '/ego/predict', { skill, params, intentRevision: this.config.intentRevision,
+      ...(this.config.skillSessionId ? { sessionId: this.config.skillSessionId, taskId: this.config.taskId } : {}) }, signal)
   }
 
   receipt(id: string, signal?: AbortSignal): Promise<PredictionReceipt> {
@@ -251,21 +258,21 @@ export class EgoRuntimeClient extends EgoService {
   }
 
   get policyEnabled(): boolean {
-    return Boolean(this.config.policySessionId && this.config.taskId)
+    return Boolean(this.config.skillSessionId && this.config.taskId && this.bodyCapabilities?.configuredSkills?.some(i => i.type === 'Policy'))
   }
 
-  policyRun(segmentId: string, instruction: string, signal?: AbortSignal): Promise<JsonObject> {
+  policyRun(segmentId: string, instruction: string, implementationId: string, signal?: AbortSignal): Promise<JsonObject> {
     if (!this.policyEnabled || this.config.readOnly) throw new EgoError('Policy motion is unavailable in this turn')
     return this.call('POST', '/ego/policy/run', {
-      sessionId: this.config.policySessionId, taskId: this.config.taskId, owner: this.config.owner,
-      intentRevision: this.config.intentRevision, segmentId, instruction,
+      sessionId: this.config.skillSessionId, taskId: this.config.taskId, owner: this.config.owner,
+      intentRevision: this.config.intentRevision, segmentId, instruction, implementationId,
     }, signal)
   }
 
   policyStatus(jobId: string, signal?: AbortSignal): Promise<JsonObject> {
-    const { policySessionId, taskId } = this.config
-    if (!policySessionId || !taskId) throw new EgoError('No active policy task')
-    const query = new URLSearchParams({ job: jobId, sessionId: policySessionId, taskId })
+    const { skillSessionId, taskId } = this.config
+    if (!skillSessionId || !taskId) throw new EgoError('No active policy task')
+    const query = new URLSearchParams({ job: jobId, sessionId: skillSessionId, taskId })
     return this.call('GET', `/ego/policy/status?${query}`, undefined, signal)
   }
 

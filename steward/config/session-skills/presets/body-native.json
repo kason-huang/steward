@@ -1,0 +1,102 @@
+{
+  "id": "body-native",
+  "name": "本体原生技能",
+  "items": [
+    {
+      "skillId": "navigate",
+      "implementationId": "native_navigate",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "pick",
+      "implementationId": "native_pick",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "place",
+      "implementationId": "native_place",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "open",
+      "implementationId": "native_open",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "close",
+      "implementationId": "native_close",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "pour",
+      "implementationId": "native_pour",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "wipe",
+      "implementationId": "native_wipe",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "assemble_onto",
+      "implementationId": "native_assemble_onto",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "insert_screw_into_hole",
+      "implementationId": "native_insert_screw_into_hole",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "seat_screw",
+      "implementationId": "native_seat_screw",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "drive_screw",
+      "implementationId": "native_drive_screw",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "fasten_onto",
+      "implementationId": "native_fasten_onto",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "flip_assembly",
+      "implementationId": "native_flip_assembly",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "regrasp_upright",
+      "implementationId": "native_regrasp_upright",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "look_around",
+      "implementationId": "native_look_around",
+      "version": "v1",
+      "visible": true
+    },
+    {
+      "skillId": "complete_assembly",
+      "implementationId": "native_complete_assembly",
+      "version": "v1",
+      "visible": true
+    }
+  ]
+}
