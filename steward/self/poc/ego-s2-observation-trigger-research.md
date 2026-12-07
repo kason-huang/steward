@@ -25,6 +25,12 @@
 
 **玩具装配公开了观测接口和介入动作。** S2 通过工具读取相机、本体状态和执行反馈，发现掉件或卡住后可以停 WAM、调用代码技能修复、核验后交回控制。图 6 的 **30 Hz** 是环境到 WAM 的观测流。装配实验里什么条件发起下一次 S2 检查、间隔多久，报告没有披露。网线 **60 秒**、充电器 **90 秒**分别是各自实验的单次插入时限。 [技术报告图 6](https://research.nvidia.com/labs/gear/gr00t-2/assets/gr00t2_whitepaper.pdf#page=10) · [装配恢复 §G.1](https://research.nvidia.com/labs/gear/gr00t-2/assets/gr00t2_whitepaper.pdf#page=98) · [真机插入](https://research.nvidia.com/labs/gear/gr00t-2/assets/gr00t2_whitepaper.pdf#page=101)
 
+## RobotAgentBench 的动作后复查
+
+**公开的 Codex 示例在动作工具返回后复查。** 工具执行完一段动作后，把新相机画面、本体状态和执行反馈交回同一轮 Codex。对应 Steward 的 S2，Codex 可以据此继续、调整动作，或主动调用 `observe` 补看现场。例如，夹爪闭合后，先看物体是否随夹爪移动，再判断有没有抓稳。 [Codex 回合与工具处理](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/codex/session.py#L34-L60) · [动作回执](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/codex/bridge.py#L183-L206) · [抓取核验](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/codex/tools.py#L52-L66)
+
+**混合方案公开了谁核验，运行中的唤醒条件尚未核实。** 论文的 Codex + InternVLA 混合方案由 Codex 根据执行反馈核验结果，并决定是否调整。公开的 InternVLA 独立示例在动作块结束后把新观测交给下一次策略推理。从论文和公开示例中，还无法确认混合方案是否有独立监控器，以及它在什么情况下会中途叫 S2 介入。 [论文 §2.3](https://arxiv.org/pdf/2610.34649v1#page=7) · [InternVLA 执行循环](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/internvla/bridge.py#L22-L48)
+
 ## Roadmap 的实时监控器怎样触发 S2
 
 Grid Robotics 的 Roadmap 把实时事件监控器放在 S0、S1、S2 之外。**监控器持续观察，发现需要高层判断的事件才唤醒 S2。技能返回后，也可以触发 S2 复查。** 例如，抓取技能一返回，S2 就可以看新图确认物体有没有抓稳。 [项目页 Framework](https://grid-robotics-official.github.io/agentic-robotics-roadmap/#framework) · [论文 §2.1，图 3](https://arxiv.org/html/2611.18359v1#S2.SS1) · [论文 §2.2，图 5](https://arxiv.org/html/2611.18359v1#S2.SS2)
