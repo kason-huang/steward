@@ -135,3 +135,33 @@ def test_g1_stock_wooden_tray_end_to_end(tmp_path):
         api.stop()
         runtime.stop()
         host.stop()
+
+
+def test_stock_tray_report_keeps_initial_identity_and_owned_policy_trace(tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    from steward.world.server import StewardHost
+
+    run_dir = tmp_path / "run"
+    trace = run_dir / "ego-robot-1" / "policy-jobs.jsonl"
+    trace.parent.mkdir(parents=True)
+    records = [
+        {"taskId": "first", "event": "start", "checkpoint": "fixed-v1", "segmentFrames": 4, "startedAt": 1},
+        {"taskId": "second", "event": "start", "checkpoint": "model-v1", "segmentFrames": 6, "startedAt": 2},
+        {"taskId": "second", "event": "batch", "observationStep": 10, "appliedFrames": 6, "inferenceS": 0.2},
+    ]
+    trace.write_text("".join(json.dumps(record) + "\n" for record in records) + '{"unfinished":')
+    host = SimpleNamespace(run_dir=run_dir, scenario={"sceneState": {"name": "same-initial-scene"}},
+                           seed=11, sim=SimpleNamespace(episode=1, time=2.5))
+    for task, policy in (("first", "fixed"), ("second", "model")):
+        StewardHost._write_stock_tray_report(host, (task, policy), "operator-stop", {"success": False})
+    fixed, model = (json.loads((run_dir / f"stock-tray-{task}.json").read_text()) for task in ("first", "second"))
+    assert fixed["sceneSha256"] == model["sceneSha256"]
+    assert fixed["seed"] == model["seed"] == 11
+    assert model["simulationTimeS"] == 2.5 and model["wallSinceFirstPolicyS"] > 0
+    assert fixed["mode"] == model["mode"] == "hybrid"
+    assert fixed["policyId"] != model["policyId"]
+    assert list(fixed["policyTraces"].values()) == [[records[0]]]
+    assert list(model["policyTraces"].values()) == [records[1:]]
+    assert not model["stockWoodenTray"]["success"]

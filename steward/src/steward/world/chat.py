@@ -419,6 +419,7 @@ class ChatConfig:
 @dataclass
 class _RobotTask:
     instruction: str
+    policy_instruction: str | None = None
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     ended: threading.Event = field(default_factory=threading.Event)
 
@@ -463,6 +464,9 @@ class _Agent:
     on_failure: Callable[[str], None] | None = None
     extra_reason: Callable[[], str | None] | None = None
     session_id: str | None = None
+    policy_id: str | None = None
+    policy_session_id: str | None = None
+    last_policy_result: dict | None = None
     busy: bool = False
     turn_error: str | None = None
     cancellation: threading.Event | None = None
@@ -556,6 +560,8 @@ class HarnessChat:
             agent.brief = robot_brief(identity)
             agent.session_id = None
             agent.turn_error = None
+            agent.policy_id = agent.policy_session_id = None
+            agent.last_policy_result = None
             self._end_robot_task(agent)
             agent.turn_id = None
             agent.session_tools = None
@@ -612,7 +618,10 @@ class HarnessChat:
         robot_home = None
         target = self._robot_target
         if "robot" in self.agents and target is not None:
-            robot = {"control": self._robot_owner(target.task_url), "alerts": self._robot_alerts(target),
+            control = self._robot_control_state(target.task_url)
+            robot = {"control": control.get("owner"),
+                     "policyJob": control.get("policyJob"),
+                     "policyConfigurations": control.get("capabilities", {}).get("policyConfigurations", []), "alerts": self._robot_alerts(target),
                      "plan": self._robot_plan(target.task_url, activity_since),
                      "savedCapabilities": _capability_catalog(self.agents["robot"].home)}
         with self._lock:
@@ -631,7 +640,10 @@ class HarnessChat:
                                      and all(isinstance(skill, str) for skill in supported))
                 s0_tools = plan.get("availableS0Tools") if isinstance(plan, dict) else None
                 read_only = agent.read_only or (tools is not None and tools.read_only)
-                agents["robot"].update(robot, profile=agent.profile,
+                agents["robot"].update(robot, profile=agent.profile, policyId=agent.policy_id,
+                                       mode="hybrid" if agent.policy_id else "code",
+                                       taskActive=bool(agent.policy_id and agent.task),
+                                       lastPolicyResult=agent.last_policy_result,
                                        readOnly=read_only,
                                        sessionTools=sorted(tools.names) if tools is not None else None,
                                        sessionToolGroups=tools.groups if tools is not None else None,
@@ -716,7 +728,7 @@ class HarnessChat:
 
     def _remember_robot_task(self, agent: _Agent, text: str) -> _RobotTask:
         if agent.task is None:
-            agent.task = _RobotTask(text)
+            agent.task = _RobotTask(text, policy_instruction=text if agent.policy_id else None)
             threading.Thread(target=self._watch_job_events, args=(agent, agent.task, self.robot_endpoint),
                              name="chat-robot-events", daemon=True).start()
         else:
@@ -805,16 +817,35 @@ class HarnessChat:
             with self._lock:
                 agent.revising = False
 
-    def reset(self, key: str) -> dict:
+    def reset(self, key: str, mode: str | None = None, policy_id: str | None = None) -> dict:
         agent = self.agents.get(key)
         if agent is None:
             raise HttpError(400, f"unknown chat target {key!r}")
+        if mode not in (None, "code", "hybrid") or (mode == "hybrid" and key != "robot"):
+            raise HttpError(400, "invalid conversation mode")
+        endpoint = self.robot_endpoint
+        if key == "robot" and mode is not None and endpoint:
+            motion = call("GET", f"{endpoint}/ego/motion", timeout=0.5)
+            if motion.get("state") not in ("ready", "held"):
+                raise HttpError(409, "机器人尚未确认停稳")
+        if mode == "hybrid":
+            control = self._robot_control_state(endpoint) if endpoint else {}
+            configurations = control.get("capabilities", {}).get("policyConfigurations", [])
+            if not policy_id or not any(entry.get("id") == policy_id for entry in configurations):
+                raise HttpError(400, "select an available G1 policy configuration")
         with self._lock:
             if agent.busy or agent.revising:
                 raise HttpError(409, "cannot start a new conversation while a message is running")
-            endpoint = self.robot_endpoint
+            if mode is not None and endpoint != self.robot_endpoint:
+                raise HttpError(409, "机器人已切换，请刷新后再试")
+            if mode is not None and agent.task is not None:
+                raise HttpError(409, "先停止当前任务，再切换机器人模式")
             task = self._end_robot_task(agent)
             agent.session_id = None
+            if mode is not None:
+                agent.policy_id = policy_id if mode == "hybrid" else None
+            agent.policy_session_id = uuid.uuid4().hex if agent.policy_id else None
+            agent.last_policy_result = None
             agent.session_tools = None
             agent.termination_reason = None
             self._add(key, "system", f"已开始新的 {agent.label} 会话")
@@ -835,12 +866,21 @@ class HarnessChat:
                     agent.session_id = None
                     agent.termination_reason = None
 
-    def cancel(self, key: str) -> dict:
+    def hybrid_task(self) -> tuple[str, str] | None:
+        with self._lock:
+            robot = self.agents.get("robot")
+            if robot and robot.task and robot.policy_id:
+                return robot.task.id, robot.policy_id
+        return None
+
+    def cancel(self, key: str, *, expected_task: str | None = None, completion_note: str | None = None) -> dict:
         """Stop the running turn of one harness; robot control is released when the turn ends."""
         agent = self.agents.get(key)
         if agent is None:
             raise HttpError(400, f"unknown chat target {key!r}")
         with self._lock:
+            if expected_task is not None and (agent.task is None or agent.task.id != expected_task):
+                return {"stopped": False}
             proc = agent.proc
             active = agent.busy or agent.revising
             stopping_handoff = agent.revising
@@ -852,6 +892,7 @@ class HarnessChat:
                 agent.cancellation = cancellation
             endpoint = self.robot_endpoint
             task = self._end_robot_task(agent)
+            hybrid_cancelled = bool(task and agent.policy_id)
         try:
             if active and proc is not None and proc.poll() is None:
                 _terminate(proc)
@@ -860,10 +901,10 @@ class HarnessChat:
         finally:
             if cancellation is not None:
                 cancellation.set()
-        if active or job_stopped:
+        if active or job_stopped or hybrid_cancelled or completion_note:
             with self._lock:
-                self._add(key, "system", f"已停止 {agent.label} 的本轮任务")
-        return {"stopped": active or job_stopped}
+                self._add(key, "system", completion_note or f"已停止 {agent.label} 的本轮任务")
+        return {"stopped": active or job_stopped or hybrid_cancelled}
 
     def _stop_robot_job(self, endpoint: str | None, agent: _Agent, task: _RobotTask | None, *, hold_during_handoff: bool = False) -> bool:
         if not endpoint:
@@ -992,11 +1033,14 @@ class HarnessChat:
         except (HttpError, OSError):  # the alert stays visible in the transcript as an error entry
             pass
 
-    def _robot_owner(self, endpoint: str) -> str | None:
+    def _robot_control_state(self, endpoint: str) -> dict:
         try:
-            return call("GET", f"{endpoint}/ego/control", timeout=0.5)["owner"]
-        except (HttpError, OSError):  # the robot's Ego API is down; the console shows no owner
-            return None
+            return call("GET", f"{endpoint}/ego/control", timeout=0.5)
+        except (HttpError, OSError):
+            return {}
+
+    def _robot_owner(self, endpoint: str) -> str | None:
+        return self._robot_control_state(endpoint).get("owner")
 
     def _add(self, agent: str, role: str, text: str, **extra) -> _Entry:
         entry = _Entry(self._next_id, agent, role, text, **extra)
@@ -1028,6 +1072,8 @@ class HarnessChat:
             return
         source, cursor = None, 0
         pending: list[dict] = []
+        seen_policy_jobs: set[str] = set()
+        completion_events = {"skill-finished", "policy-finished"}
         while not task.ended.wait(0.25):
             if self._closed.is_set():
                 return
@@ -1055,13 +1101,22 @@ class HarnessChat:
                     continue
                 pending = [e for e in pending if e["kind"] != "skill-finished" or
                            e.get("intentRevision") == agent.intent_revision]
-                event = next((e for e in pending if e["kind"] != "skill-finished"), None)
+                pending = [e for e in pending if e["kind"] != "policy-finished" or (
+                    e.get("sessionId") == agent.policy_session_id and e.get("intentRevision") == agent.intent_revision
+                    and e.get("job") not in seen_policy_jobs and e.get("state") in ("returned", "failed"))]
+                event = next((e for e in pending if e["kind"] not in completion_events
+                              or e.get("reason") == "standstill-unconfirmed"), None)
                 protection = event is not None
                 if event is None and pending and not agent.busy:
                     event = pending[0]
                 if event is None:
                     continue
                 pending.remove(event)
+                if event["kind"] == "policy-finished":
+                    seen_policy_jobs.add(event["job"])
+                    agent.last_policy_result = {
+                        key: event.get(key) for key in ("job", "state", "reason", "segmentId", "executedFrames")
+                    }
                 agent.revising = True
                 instruction = task.instruction
                 self._add("robot", "system", f"Ego Runtime 事件 {event['kind']}，作业 {event['job']}")
@@ -1069,7 +1124,9 @@ class HarnessChat:
             guidance = (
                 "请先用 ego_motion_status 核对是否停稳，再用只读工具观察。保持暂停，报告现场、"
                 "作业状态和是否需要协助。只引用已观测的事实，场景变化的成因写未知。"
-                if protection else "后台技能已返回。查原作业和最新观测，核验任务结果，再决定下一步。"
+                if protection else
+                "策略分段已停稳。用 policy_status 和最新观测核验完成条件，再继续或选择适用的回退技能。"
+                if event["kind"] == "policy-finished" else "后台技能已返回。查原作业和最新观测，核验任务结果，再决定下一步。"
             )
             self._continue_turn(agent, task, f"当前任务：{instruction}\nEgo Runtime 事件：{details}\n{guidance}",
                                 None, read_only=protection)
@@ -1085,6 +1142,8 @@ class HarnessChat:
                     fh.write(f"    intentRevision: {json.dumps(intent_revision)}\n")
                 if task is not None:
                     fh.write(f"    taskId: {json.dumps(task.id)}\n")
+                if agent.policy_session_id:
+                    fh.write(f"    policySessionId: {json.dumps(agent.policy_session_id)}\n")
                 if read_only:
                     fh.write("    readOnly: true\n")
         patch = Path(name)
@@ -1106,6 +1165,10 @@ class HarnessChat:
             if agent.before_turn is not None and not read_only:
                 agent.before_turn()
                 controlled = True
+                if agent.policy_id and task is not None:
+                    call("POST", f"{self.robot_endpoint}/ego/policy/bind",
+                         {"sessionId": agent.policy_session_id, "taskId": task.id, "policyId": agent.policy_id,
+                          "owner": ROBOT_OWNER, "instruction": task.policy_instruction})
             agent.cwd.mkdir(parents=True, exist_ok=True)
             with self._lock:
                 if agent.cancelled or self._closed.is_set() or (task is not None and task.ended.is_set()):
@@ -1122,6 +1185,11 @@ class HarnessChat:
                 prefix = (prefix.removesuffix(agent.follow_up) +
                           f"操作员当前保存的默认偏好（只采用这份记录，以本轮指令和现场观测为先）：{preferences}\n\n" +
                           agent.follow_up)
+            if agent.policy_id and not read_only:
+                prefix += ("混合模式：纯导航用 navigate；移动操作和纯操作优先用 policy_run。"
+                           "策略作业启动后让出回合，收到终态后用新观测核验。"
+                           "每个新的操作子任务都重新尝试策略，除非已确认该子任务超出策略能力。"
+                           "前一个子任务回退不代表后续子任务也应回退。策略未达标时按现场状态考虑回退技能。\n")
             err_reader = threading.Thread(target=lambda: stderr_tail.extend(proc.stderr), daemon=True)
             err_reader.start()
             timed_out = False

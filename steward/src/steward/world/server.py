@@ -17,6 +17,8 @@ The optional Studio viewport receives read-only WorldSim snapshots from the host
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import queue
 from urllib.parse import urlencode
@@ -32,6 +34,7 @@ import mujoco
 from steward.authoring.service import AuthoringError, AuthoringService
 from steward.authoring.host_guests import ROBOT as HOST_GUESTS_ROBOT, SCENARIO as HOST_GUESTS_SCENARIO
 from steward.authoring.host_guests_original import SCENARIO as HOST_GUESTS_ORIGINAL_SCENARIO
+from steward.authoring.stock_wooden_tray import SCENARIO as STOCK_TRAY_SCENARIO
 from steward.ego.identity import EgoIdentity, EgoTarget
 from steward.embodiments import EMBODIMENTS, embodiment_catalog, scenario_embodiments, with_body
 from steward.glrender import IMAGE_FORMATS
@@ -49,6 +52,7 @@ from steward.world.goals import score_placement
 from steward.world.host_guests import assess_host_guests
 from steward.world.sim import EditError, PerceptionConfig, WorldSim, speed_json
 from steward.world.sensor_cameras import SensorCameras
+from steward.world.stock_wooden_tray import StockTrayAssessment
 from steward.world.studio_view import StudioWorldView
 from steward.world.thinking import session_files
 from steward.world.world_view import WorldViewRenderer
@@ -121,6 +125,8 @@ class StewardHost:
         self.seed = seed
         self.run_dir = run_dir
         self.sim: WorldSim | None = None
+        self._stock_tray: StockTrayAssessment | None = None
+        self._stock_tray_done: str | None = None
         self.sensor_cameras = SensorCameras(self._require_sim)
         self.scenario: dict | None = None
         self.embodiments: dict[str, dict] = {}
@@ -178,6 +184,8 @@ class StewardHost:
             phase_modules(scenario["phase"])  # a scenario declares the level it was built for; unknown ones fail here
         self.phase = self._pinned_phase or scenario.get("phase") or self._fallback_phase
         self.sensor_cameras.recordings.interrupt("Scene changed; start a new RGB recording")
+        if self._stock_tray is not None:
+            self._stock_tray.close()
         if self.sim is not None:
             self.sim.stop()
         perception = PerceptionConfig(mode=phase_modules(self.phase)["perception"],
@@ -188,6 +196,8 @@ class StewardHost:
                             goal=scenario.get("goal"))
         self.appearance = mode
         self.scenario = scenario
+        self._stock_tray = StockTrayAssessment(self.sim) if name == STOCK_TRAY_SCENARIO else None
+        self._stock_tray_done = None
         self.embodiments = scenario_embodiments(scenario)
         self.observer.reset()
         for rid, target in list(self._ego_targets.items()):
@@ -296,10 +306,61 @@ class StewardHost:
             task.done.set()
         if self.sim is not None:
             self.sim.pump(timeout)
+            self._finish_stock_tray_if_ready()
             self.studio_view.update(self.sim, self.view_settings.camera if self.view_settings else None)
             self.robot_camera_studio.update(self.sim, None)
         else:
             time.sleep(timeout)
+
+    def _finish_stock_tray_if_ready(self) -> None:
+        task = self.chat.hybrid_task() if self._stock_tray else None
+        if task is None or self._stock_tray_done == task[0]:
+            return
+        report = self._stock_tray.report()
+        if not report["success"]:
+            return
+        task_id, policy_id = task
+        self._stock_tray_done = task_id
+        self._write_stock_tray_report(task, "physical-goal-met", report)
+        threading.Thread(target=self.chat.cancel, args=("robot",),
+                         kwargs={"expected_task": task_id, "completion_note": "木托盘补货任务已结束，物理结果见运行报告。"},
+                         name="stock-tray-finish", daemon=True).start()
+
+    def _write_stock_tray_report(self, task: tuple[str, str], reason: str, report: dict) -> None:
+        if self.run_dir is None:
+            return
+        task_id, policy_id = task
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        report_path = self.run_dir / f"stock-tray-{task_id}.json"
+        traces = {}
+        for path in self.run_dir.glob("ego-*/policy-jobs.jsonl"):
+            # An Ego subprocess may still be flushing its final row after the world has scored.
+            rows = path.read_text(encoding="utf-8").splitlines(keepends=True)
+            matching = [row for line in rows if line.endswith("\n")
+                        if (row := json.loads(line)).get("taskId") == task_id]
+            if matching:
+                traces[str(path.relative_to(self.run_dir))] = matching
+        scene_bytes = json.dumps(self.scenario["sceneState"], sort_keys=True).encode("utf-8")
+        timestamps = [row["startedAt"] for rows in traces.values() for row in rows if "startedAt" in row]
+        report_path.write_text(json.dumps({
+            "taskId": task_id, "policyId": policy_id, "mode": "hybrid", "scenario": STOCK_TRAY_SCENARIO,
+            "seed": self.seed, "episode": self.sim.episode,
+            "sceneSha256": hashlib.sha256(scene_bytes).hexdigest(),
+            "simulationTimeS": self.sim.time, "wallSinceFirstPolicyS": max(0., time.time() - min(timestamps))
+            if timestamps else None,
+            "terminationReason": reason, "stockWoodenTray": report, "policyTraces": traces,
+        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def _cancel_chat(self, key: str) -> dict:
+        assessment = self._stock_tray
+        task = self.chat.hybrid_task() if key == "robot" and assessment else None
+        result = self.chat.cancel(key)
+        if task and result["stopped"]:
+            def record() -> None:
+                if self._stock_tray is assessment and self._stock_tray_done != task[0]:
+                    self._write_stock_tray_report(task, "operator-stop", assessment.report())
+            self.on_main(record)
+        return result
 
     @property
     def ego_apis(self) -> dict[str, str]:
@@ -478,7 +539,10 @@ class StewardHost:
             if self.before_episode_reset is not None:
                 self.before_episode_reset()
             self.sensor_cameras.recordings.interrupt("Scene reset; start a new RGB recording")
-            self.on_main(sim.reset)
+            def reset_world() -> None:
+                sim.reset()
+                self._stock_tray_done = None
+            self.on_main(reset_world)
             self.observer.reset()
             self._start_robot_runtimes()
             return {"reset": True}
@@ -629,8 +693,8 @@ class StewardHost:
                 b["key"], b["value"])),
             ("POST", "/console/chat"): guard(lambda q, b: self.chat.send(b.get("agent", "world"), b.get("message", ""))),
             ("POST", "/console/chat/revise"): guard(lambda q, b: self.chat.revise_robot_intent(b.get("message", ""))),
-            ("POST", "/console/chat/reset"): guard(lambda q, b: self.chat.reset(b.get("agent", "world"))),
-            ("POST", "/console/chat/stop"): guard(lambda q, b: self.chat.cancel(b.get("agent", "world"))),
+            ("POST", "/console/chat/reset"): guard(lambda q, b: self.chat.reset(b.get("agent", "world"), b.get("mode"), b.get("policyId"))),
+            ("POST", "/console/chat/stop"): guard(lambda q, b: self._cancel_chat(b.get("agent", "world"))),
             ("POST", "/console/alerts/ack"): guard(lambda q, b: self.acknowledge_alerts()),
         }
 

@@ -181,6 +181,8 @@ test('the robot tools panel orders S2, S1 and S0 and initially expands S1 only',
   }
   assert.ok(html.indexOf('id="skillOptions"') < html.indexOf('id="perceptionGroup"'));
   assert.ok(html.indexOf('id="savedCapabilities"') < html.indexOf('id="capabilityInterfaces"'));
+  assert.ok(html.indexOf('id="policyGroup"') > html.indexOf('id="skillGroup"'));
+  assert.ok(html.indexOf('id="policyGroup"') < html.indexOf('id="directGroup"'));
 });
 
 test('the body preview shows skill cards with ordered interface reference and distinct S0 groups', () => {
@@ -805,4 +807,30 @@ test('slow updates coalesce to the latest position and failure stops movement vi
   assert.deepEqual(h.camera(), before);
   assert.equal(h.posts.length, 2);
   assert.match(h.errors[0], /视角更新失败.*offline.*重新操作/);
+});
+
+test('the policy panel advertises the selected model, protocol and reported tools', () => {
+  const { robot, controls, render } = robotToolPanel();
+  robot.policyId = 'selected';
+  robot.policyConfigurations = [{ id: 'selected', family: 'vla', model: 'InternVLA-A1.5-RAB',
+    interface: 'HTTP POST /infer', protocol: 'robotagentbench.internvla.infer.v1' }];
+  render();
+  assert.match(controls.policyTitle.text, /VLA接口 · InternVLA-A1.5-RAB/);
+  assert.match(controls.policyNote.text, /HTTP POST \/infer.*等待本轮工具上报/);
+  robot.sessionTools = ['policy_run', 'policy_status', 'skill_run'];
+  robot.sessionToolGroups = { policy_run: 'skill', policy_status: 'skill' };
+  render();
+  assert.match(controls.policyTools.markup, /policy_run.*policy_status/);
+  assert.doesNotMatch(controls.perceptionTools.markup + controls.skillOptions.markup, /policy_run/);
+  assert.equal(controls.skillCount.text, '1 项');
+  assert.equal(controls.policyCalls.hidden, false);
+  assert.match(html, /<details id="policyCalls" hidden>\s*<summary>调用入口<\/summary>/);
+  assert.doesNotMatch(controls.policyTitle.text + controls.policyNote.text, /policy_run|policy_status/);
+  robot.sessionTools = ['policy_status'];
+  robot.policyConfigurations[0].family = 'wam';
+  robot.policyConfigurations[0].model = 'Future model';
+  render();
+  assert.match(controls.policyTitle.text, /WAM接口 · Future model/);
+  assert.match(controls.policyNote.text, /仅查询/);
+  assert.doesNotMatch(controls.policyTools.markup, /policy_run/);
 });

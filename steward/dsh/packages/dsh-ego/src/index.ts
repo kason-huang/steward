@@ -447,6 +447,10 @@ export abstract class EgoService extends Service {
    * @param notifyCompletion - request an event for a skill the caller will leave running.
    * @returns the started job.
    */
+  policyRun?(segmentId: string, instruction: string, signal?: AbortSignal): Promise<JsonObject>
+  policyStatus?(jobId: string, signal?: AbortSignal): Promise<JsonObject>
+  get policyEnabled(): boolean { return false }
+
   abstract run(receiptId: string, signal?: AbortSignal, notifyCompletion?: boolean): Promise<SkillJob>
 
   /**

@@ -857,3 +857,70 @@ def test_ego_runtime_control_blocks_other_clients_until_released(kitchen_root, t
     finally:
         runtime.executor.cancel()
         host.stop()
+
+
+def test_hybrid_chat_polls_frames_and_deduplicates_policy_return(tmp_path):
+    policy_config = {"id": "fixed", "adapter": "fixed", "checkpoint": "hold-v1"}
+    binding, events = {}, []
+    active = {"jobId": "pj-1", "state": "running", "executedFrames": 0}
+
+    def control(q, b):
+        return {"owner": None, "capabilities": {"policyConfigurations": [policy_config]},
+                "policyJob": dict(active) if active else None}
+
+    def bind(q, b):
+        binding.update(b)
+        return {}
+
+    def event_feed(q, b):
+        last = int(q.get("since", "0"))
+        return {"boot": "test", "last": max(last, len(events)), "events": events[last:]}
+
+    def stop(q, b):
+        assert b["taskId"] == binding["taskId"]
+        active.clear()
+        return {"stopped": "pj-2"}
+
+    api = JsonServer({
+        ("GET", "/ego/control"): control,
+        ("POST", "/ego/control"): control,
+        ("GET", "/ego/motion"): lambda q, b: {"state": "ready"},
+        ("POST", "/ego/policy/bind"): bind,
+        ("GET", "/ego/events"): event_feed,
+        ("POST", "/skill/stop"): stop,
+    }).start()
+    home = _home(tmp_path, "robot-1", "ego")
+    chat = HarnessChat(ChatConfig(dsh=_fake_dsh(tmp_path), cwd=tmp_path, env_file=tmp_path / ".env",
+                                  robot_home=home, ego_api=api.url), lambda: "unused")
+    try:
+        chat.reset("robot", "hybrid", "fixed")
+        chat.send("robot", "拿起罐子")
+        _wait_idle(chat, "robot")
+        agent = chat.state()["agents"]["robot"]
+        assert not agent["busy"] and agent["taskActive"] and agent["policyJob"]["executedFrames"] == 0
+        active["executedFrames"] = 4
+        assert chat.state()["agents"]["robot"]["policyJob"]["executedFrames"] == 4
+        active.clear()
+        terminal = {"kind": "policy-finished", "job": "pj-1", "taskId": binding["taskId"],
+                    "sessionId": binding["sessionId"], "intentRevision": None,
+                    "state": "returned", "reason": "review-boundary", "executedFrames": 4}
+        events.extend([{**terminal, "id": 1, "job": "stale", "sessionId": "earlier-session"},
+                       {**terminal, "id": 2}, {**terminal, "id": 3}])
+        deadline = time.monotonic() + 8
+        while not chat.agents["robot"].last_policy_result and time.monotonic() < deadline:
+            time.sleep(.02)
+        _wait_idle(chat, "robot")
+        state = chat.state()
+        info = state["agents"]["robot"]
+        assert info["lastPolicyResult"]["job"] == "pj-1"
+        assert info["lastPolicyResult"]["executedFrames"] == 4
+        assert info["sessionId"] == agent["sessionId"]
+        assert [(m["role"], m["text"]) for m in state["messages"]
+                if "policy-finished" in m["text"]] == [("system", "Ego Runtime 事件 policy-finished，作业 pj-1")]
+        active.update(jobId="pj-2", state="running", executedFrames=1)
+        assert chat.cancel("robot") == {"stopped": True}
+        info = chat.state()["agents"]["robot"]
+        assert not info["taskActive"] and info["policyJob"] is None
+    finally:
+        chat.stop()
+        api.stop()

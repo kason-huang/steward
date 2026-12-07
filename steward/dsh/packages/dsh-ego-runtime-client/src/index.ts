@@ -30,6 +30,7 @@ export interface Config {
   taskId?: string
   /** Deny motion calls from an automatic protection review. */
   readOnly?: boolean
+  policySessionId?: string
 }
 
 /** `ctx.ego` provider backed by HTTP calls to the Ego API. */
@@ -42,6 +43,7 @@ export class EgoRuntimeClient extends EgoService {
     owner: z.string(),
     intentRevision: z.string(),
     taskId: z.string(),
+    policySessionId: z.string(),
     readOnly: z.boolean().default(false),
   })
 
@@ -245,6 +247,25 @@ export class EgoRuntimeClient extends EgoService {
       const state = hold ? 'motion hold requested' : 'motion hold could not be confirmed'
       throw new EgoError(`dispatch result for ${receiptId} is unknown (${state}); inspect the robot before resuming`)
     }
+  }
+
+  get policyEnabled(): boolean {
+    return Boolean(this.config.policySessionId && this.config.taskId)
+  }
+
+  policyRun(segmentId: string, instruction: string, signal?: AbortSignal): Promise<JsonObject> {
+    if (!this.policyEnabled || this.config.readOnly) throw new EgoError('Policy motion is unavailable in this turn')
+    return this.call('POST', '/ego/policy/run', {
+      sessionId: this.config.policySessionId, taskId: this.config.taskId, owner: this.config.owner,
+      intentRevision: this.config.intentRevision, segmentId, instruction,
+    }, signal)
+  }
+
+  policyStatus(jobId: string, signal?: AbortSignal): Promise<JsonObject> {
+    const { policySessionId, taskId } = this.config
+    if (!policySessionId || !taskId) throw new EgoError('No active policy task')
+    const query = new URLSearchParams({ job: jobId, sessionId: policySessionId, taskId })
+    return this.call('GET', `/ego/policy/status?${query}`, undefined, signal)
   }
 
   job(jobId: string, signal?: AbortSignal): Promise<SkillJob> {

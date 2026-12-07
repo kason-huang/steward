@@ -34,7 +34,7 @@ const REVIEW_MOTION = new Set(['ego_explore', 'skill_run', 'body_stop'])
 const PERCEPTION_TOOLS = new Set(['ego_capabilities', 'ego_state', 'ego_query', 'ego_observe',
   'ego_capture_cameras', 'ego_camera_calibration', 'ego_explore', 'ego_inspect', 'ego_screw_holes',
   'ego_match_face', 'ego_candidates', 'ego_annotate', 'ego_forget', 'ego_verify_placement'])
-const SKILL_TOOLS = new Set(['ego_predict', 'skill_run', 'skill_status'])
+const SKILL_TOOLS = new Set(['ego_predict', 'skill_run', 'skill_status', 'policy_run', 'policy_status'])
 const DIRECT_READS = new Set(['ego_motion_status', 'ego_gripper_pose'])
 
 function describeTools(tools: ToolDefinition[], skills: EgoSkill[], readOnly: boolean,
@@ -553,6 +553,27 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
       },
     }),
   ]
+  if (ego.policyEnabled && ego.policyRun && ego.policyStatus) {
+    const runPolicy = ego.policyRun.bind(ego)
+    const policyStatus = ego.policyStatus.bind(ego)
+    if (!readOnly) tools.push(defineTool({
+      name: 'policy_run',
+      description: 'Start one asynchronous learned-policy segment for mobile manipulation or manipulation. Use navigate for travel to an operation area. When this job returns, verify new observations before continuing or using a fallback skill.',
+      parameters: {
+        segmentId: { type: 'string', required: true, description: 'A unique id for this segment in the current task.' },
+        instruction: { type: 'string', required: true, description: 'A concrete robot manipulation goal that can be verified after execution.' },
+      },
+      output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
+      async execute(args, exec) { return json(await runPolicy(args.segmentId, args.instruction, exec.signal)) },
+    }))
+    tools.push(defineTool({
+      name: 'policy_status',
+      description: 'Read a learned-policy job snapshot. A returned job still needs outcome verification.',
+      parameters: { jobId: { type: 'string', required: true, description: 'Job id returned by policy_run.' } },
+      output: { schema: JSON_OUTPUT, render: (_a, v) => text(v) },
+      async execute(args, exec) { return json(await policyStatus(args.jobId, exec.signal)) },
+    }))
+  }
   const s0 = capabilities?.s0Tools
   if (s0?.body_execute_rab_actions === 'control' && capabilities?.rabTimingIssue === null) {
     tools.push(defineTool({

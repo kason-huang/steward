@@ -58,6 +58,8 @@ def _capabilities(routes: dict, runtime: EgoRuntime) -> dict:
             result["rabTimingIssue"] = identity["rabTimingIssue"]
         if "rabTimingIssue" not in identity or identity["rabTimingIssue"] is not None:
             del tools["body_execute_rab_actions"]
+        elif runtime.policy.configs:
+            result["policyConfigurations"] = runtime.policy.catalog()
     if "body_set_pose" in tools:
         result["tcp"] = {"frame": "base", "baseAxes": "x_forward_y_left_z_up", "toolTipAxis": "+z",
                          "positionUnit": "m", "orientationOrder": "wxyz",
@@ -116,6 +118,14 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
         routes[("GET", "/ego/rab/contract")] = lambda q, b: runtime.rab_contract()
         routes[("GET", "/ego/rab/observation")] = lambda q, b: runtime.rab_observation()
     handlers = {k: guarded(k, recorded(k, v)) for k, v in routes.items()}
+    if ("GET", "/ego/rab/contract") in routes:
+        # Async jobs and scoped status must not pin/advance the World input clock.
+        policy_routes = {
+            ("POST", "/ego/policy/bind"): lambda q, b: runtime.policy.bind(b),
+            ("POST", "/ego/policy/run"): lambda q, b: runtime.policy.run(b),
+            ("GET", "/ego/policy/status"): lambda q, b: runtime.policy.status(q["job"], q["sessionId"], q["taskId"]),
+        }
+        handlers.update({route: guarded(route, fn) for route, fn in policy_routes.items()})
     match_route = ("POST", "/ego/match-face")
 
     def match(q, b, cancelled):

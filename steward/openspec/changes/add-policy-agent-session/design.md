@@ -2,82 +2,230 @@
 
 ## Context
 
-Console 的 `HarnessChat` 每轮按 profile 和临时 patch 启动 DSH，续聊传入同一 Session ID。当前 Ego profile 使用 PTC，已能按本体和只读权限注册工具，并通过 `steward_tool_catalog` 在 Console 核对实际作用域。Harness 回合结束时会释放控制权，RAB 动作批次则要求有活动任务、独占控制权和匹配的观测身份。 [会话启动](../../../src/steward/world/chat.py) · [目录上报](../../../dsh/packages/dsh-ego-runtime-client/src/session-tools.ts) · [RAB 执行约定](../add-rab-g1-action-stream/design.md)
+S2（Ego Agent 与 Ego Harness）负责选执行方和核验子目标。Ego Runtime 负责观测、控制权和执行。InternVLA 是独立的推理服务，输入当前分段指令和机器人观测，输出一批底盘及关节动作。World Host 在仿真侧独立评分。
 
-`run_rab_g1_policy.py` 已用原版 InternVLA codec 跑过固定输出服务、三相机和 MuJoCo 动作。原验证未运行真实模型权重。木托盘补货的物理判据已经实现在世界侧 `StockTrayAssessment`，目前由 CLI 演示挂载。 [验证记录](../add-rab-g1-action-stream/validation.md) · [现有策略脚本](../../../scripts/run_rab_g1_policy.py) · [补货评估](../../../src/steward/world/stock_wooden_tray.py)
+当前已实现 G1 RAB 观测、动作执行和独立客户端，固定输出服务已跑通 MuJoCo。本文拟新增混合 Session、`policy_run` 工具、Runtime 分段作业及其续轮事件。`/infer` 采用现有脚本使用的 RAB HTTP 契约。真实权重、分段交接和端到端任务结果均待验收。 [现有客户端](../../../scripts/run_rab_g1_policy.py) · [已有验证](../add-rab-g1-action-stream/validation.md)
 
 ## Goals / Non-Goals
 
-**Goals**
-
-- 操作者从现有 Console 创建并核对 Policy Session，正式评测使用原始任务指令与选定策略配置。
-- 学习策略独占执行完整任务，运行时继续使用 G1 观测、动作和保护机制。
-- 任意两个兼容的策略可复用启动流程、初态和评分。
-
-**Non-Goals**
-
-- 混合模式会另行设计由 Ego 分配的子任务、分段控制交接和代码验证。
-- 首次交付的适配范围是 MuJoCo 中的 G1。其他机器人、训练和真机验证分别按对应模型及控制契约接入。
+首期面向 MuJoCo 的 AgiBot G1，在同一任务中组合导航、学习策略和抓放技能，保存可复查的交接证据。原有代码模式继续作为默认入口。模型训练、真机和多机器人协同留待后续。
 
 ## Decisions
 
-### 1. 会话模式由 Steward 决定
+### 1. 部署拓扑和进程生命周期
 
-使用 `code` 和 `policy` 两个会话模式。Console 创建机器人会话时提交模式及已配置的策略标识，后端在首次启动前核对本体、部署时序和策略配置。绑定记录随当前 Session 保存，并用于之后每一轮的 profile 和调用许可。已有 Session 或省略字段的旧客户端使用 `code`。切换模式复用已有的新会话入口，在旧任务停稳后创建新 Session。
+下图采用单台仿真主机、一个 G1 实例的默认端口。模型服务可同机运行，也可部署到独立 GPU 主机。带“新增”的组件属于本变更。
 
-Policy 使用专用的 Ego profile 组合，在现有 DSH PTC 中只加载 Policy 工具提供方所需的服务。选择 profile 影响系统提示、`tools:sdk` 和程序的实际绑定，适合将这三处保持一致。Console 只信任与当前 Session 及回合相符的上报，等待上报时显示当前模式与待确认状态。世界侧 Console 停止按钮走既有任务控制入口。
-
-正式评测把操作员提交的原始任务文本与配置好的公开上下文绑定到任务。`policy_run` 从宿主取得任务和策略配置，无需模型重写指令或填入 checkpoint、URL 及动作。若同一 Policy Session 已有作业在运行，继续操作可以查阅 Console 状态或显式停止。新的运动任务在前一个作业终止并停稳后启动。
-
-### 2. Policy Job 按任务持有控制权
-
-```text
-Console --> Ego Harness --> policy_run --> Ego Runtime Policy Job
-                                                  |
-                                                  v
-                                         observe / infer / act
-                                                  |
-                                                  v
-                                            G1 / MuJoCo
-                                                  |
-                                                  v
-                                      World Host / StockTrayAssessment
-                                                  |
-                                             stop signal
-                                                  |
-                                                  v
-                                             Policy Job
+```mermaid
+flowchart TB
+    U["操作员浏览器 · Console"]
+    subgraph Sim["Steward 仿真主机（例如 4090-3）"]
+        subgraph Host["StewardHost · 常驻 Python 进程"]
+            W["WCA :7400 / HarnessChat"]
+            R["G1 机器人端口 :7410"]
+            M["WorldSim / MuJoCo"]
+            A["StockTrayAssessment · 世界侧评分"]
+        end
+        H["Ego Harness · Node.js / DSH，每轮启动"]
+        subgraph Ego["每个 G1 实例的 Ego Runtime · 常驻 Python 子进程"]
+            E["Ego API :7420"]
+            J["新增 · Policy Job 与 RAB 适配器"]
+            S["导航与抓放技能 / S0 / RobotLink"]
+        end
+    end
+    subgraph GPU["推理部署单元 · 独立 Python 环境与 GPU"]
+        P["InternVLA 服务 · 回环 :8765/infer"]
+        C["本地 checkpoint、VLM、归一化统计与控制 schema"]
+    end
+    L["S2 基础模型服务 · 按 Ego profile 配置"]
+    H <-->|"模型请求和工具决策"| L
+    U -->|"HTTP 任务、状态、停止"| W
+    W -->|"按轮启动并恢复 Session"| H
+    H -->|"HTTP 工具调用"| E
+    W -->|"轮询 Ego 事件 / 停止任务"| E
+    E --> J
+    E --> S
+    J -->|"读取同步观测、提交已验证动作"| S
+    S -->|"机器人端口 HTTP"| R
+    R <--> M
+    M -->|"世界侧物理证据"| A
+    A -->|"父任务达标"| W
+    J <-->|"HTTP JSON，同机回环或经隧道"| P
+    C --> P
 ```
 
-`policy_run` 在现有派发锁下验证 Session、任务、Ego 实例、Episode 与运动状态，并原子地将控制权从启动回合交给该任务的 Policy 作业，同步返回作业 ID。由这个作业持有独占控制，Harness 回合结束可以正常清理自己的控制权。这样模型工具、浏览器与推理请求各自的超时可以单独处理。
+`HarnessChat` 按轮启动 Harness；父任务与 Policy Job 的寿命跨越模型回合。Session 绑定策略配置 ID 和版本。Runtime 解析服务地址、超时与动作预算，GPU 进程加载权重、VLM 和统计文件。世界侧评分保存在评估端。异机部署时，把 GPU 主机的回环服务转发到 Runtime 可访问的本地地址。 [Steward 进程与端口](../../../self/docs/steward-architecture.md) · [上游 HTTP 监听实现](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/internvla/http.py)
 
-现有 `rab_observation()` 和 `_rab_actions()` 会拒绝正在运行的 S1 作业。首期将 Policy 作为 Ego Runtime 的任务级作业管理，在共享派发锁中与 S1 和外部 S0 直控互斥。每个 Policy 批次走既有 RAB 观测身份校验、边界检查和仿真节拍，控制方是已注册的 Policy 作业。控制交接与批次派发之间的所有权检查集中在 Runtime。
+### 2. S2 的执行选择与 Session 绑定
 
-同一任务的开始请求按任务 ID 幂等，重复请求返回同一作业的状态。作业记录 Episode、任务和运动世代。停止时先使作业和运动令牌失效，并在安全边界停止当前批次，直到运行时确认停稳才开放下一次运动。推理可能在远端继续计算，结果回到 Runtime 时按同一身份重新核对。重置、保护、切换 Ego 实例和宿主关闭使用同一停止链路。恢复操作以显式新运行开始，可复查先前的中断报告。
+Console 创建机器人会话时可选 `code` 或 `hybrid`。缺省和旧会话使用 `code`。续聊沿用该 Session 的模式与策略配置；切换时先停稳并创建新 Session。混合 profile 沿用既有 PTC `run_code` 和按会话注册的工具，新增下节的策略入口。`tools:sdk`、真实执行绑定和 Console 目录来自同一注册结果。保护复查沿用只读权限。
 
-### 3. 适配器拥有模型协议，Runtime 拥有执行协议
+| 子任务的完成条件 | S2 的首选执行方式 | 木托盘补货示例 |
+| --- | --- | --- |
+| 到达一个地点或操作停靠位 | 用现有 `ego_predict` 预测 `navigate`，持收据调用 `skill_run`。导航遇阻先观察并重规划。 | 从房间另一侧绕开家具，停到货架前。 |
+| 抓、运、放需要底盘与上身配合 | 优先调用 InternVLA。独立的跨区绕障路段可拆出交给导航。 | 一边调整站位一边从货架取罐。 |
+| 在工位完成纯操作 | 优先调用 InternVLA；确认能力不适用、可恢复失败或段预算内未达标后，才考虑已有操作技能。 | 放罐后重新观察；若仍持有且托盘可达，才考虑 `place`。 |
 
-适配器把一帧 Ego 观测与已绑定的指令、上下文编码成模型请求，将模型结果解码为 G1 的物理单位动作批次。首个适配器复用 RobotAgentBench 原版 InternVLA HTTP codec，配套配置显式记录 checkpoint、归一化统计、接口版本、相机和执行块设置。Runtime 验证观测身份及 22 维动作协议，按 20 Hz 执行。帧数按配置和剩余预算裁切，报告保留实际执行帧数。 `--freeze-idle` 让仿真在批次间等待推理。 [上游接口与模型说明](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/internvla/README.md)
+以上优先级是 Steward 的设计选择。RAB 公开了代码控制与学习策略动态组合的评测，InternVLA 的输出含底盘速度及关节目标。 [RAB 混合执行](https://arxiv.org/html/2610.34649#S3.SS2) · [Steward 导航规格](../../specs/ego-navigation/spec.md)
 
-策略配置由操作者选择，模型进程负责推理，Steward 继续负责动作接受和调度。更换兼容 checkpoint 走配置。更换兼容输出的策略实现时，新增适配器负责该模型的编码和解码。固定输出的测试适配器与真实 InternVLA 使用同一个运行入口。首期在启用 Policy 前核对观测通道、时序和动作格式。
+### 3. 接口一：S2 委派一个策略分段（拟新增）
 
-### 4. 评分与停止由可信任务端管理
+S2 在 PTC 程序内调用工具。以木托盘任务中的抓取段为例：
 
-World Host 在 Policy 启动前关联本 Episode 的 `StockTrayAssessment`，沿用其步骤监听或等价的物理采样机制。它用抓取、离架持有和最终托盘支撑判定完成，向 Runtime 发送终止信号；模型输入只包括公开指令、上下文和机器人观测。终止后在世界侧生成最终物理报告。执行成功、预算耗尽、人工取消、运动保护和模型或接口故障分别写入报告。
+```typescript
+const job = await tools.policy_run({
+  segmentId: "shelf-pick-1",
+  instruction: "在货架前抓稳指定罐子，使罐子离开货架。"
+})
+```
 
-运行身份和配置在首个批次前写入当前 run 目录。逐批记录观测身份、推理耗时、模型输出帧数、执行帧数与拒绝原因。终态同时记录世界物理进度和停止原因，便于区分策略表现和基础设施故障。报告的初态字段至少包含场景版本、本体、种子、Episode 与关键运行配置，便于之后做同初态对照。默认仅保存复查所需的元数据和结果证据。
+| 调用边界 | 输入 | 返回与责任 |
+| --- | --- | --- |
+| PTC → Ego Harness：`policy_run({segmentId, instruction})` | 父任务内唯一的分段标识、可核验的分段指令。 | 返回下述作业快照。配置、地址、权重、预算和运动身份由宿主绑定。 |
+| Harness → Ego API：拟增 `POST /ego/policy/run` | 工具参数，以及宿主从当前回合注入的 `sessionId, taskId, owner, intentRevision`。Runtime 将其与已注册的 Session、Ego 实例、Episode、配置和活动权限核对。 | 接受后立即返回作业快照。同任务、同分段、同参数重试返回原作业。同键不同参数或已有其他运动持有者时返回冲突。 |
+| Harness / Console 后端 → Ego API：拟增 `GET /ego/policy/status?job=<jobId>` | 在当前 Session 和任务作用域内查询作业。PTC 对应只读工具 `policy_status({jobId})`。 | 返回最新快照；重复查询不推进动作。作业不存在或作用域不匹配时不给出作业内容。 |
+| Console → WCA：已有 `POST /console/chat/stop` | 选中的机器人任务。 | 停止整个父任务及活动分段。Runtime 新增分段收尾逻辑，普通分段交还控制时须保留父任务的后续执行资格。 |
+
+拟定作业快照如下。最终快照还包含 `reason` 和最后一次获确认的观测／执行步；这些信息供 S2 决定下一步。
+
+```json
+{"jobId":"pj-17","taskId":"t-42","segmentId":"shelf-pick-1","state":"running","batches":0,"executedFrames":0}
+```
+
+作业从 `running` 经 `stopping` 收尾，确认停稳后进入 `returned`、`failed` 或 `cancelled`。正常达到分段复查边界时返回 `returned`，只表示可以由 S2 核验。若停稳超时或状态未知，控制保持锁定并通知 Console 复查。准入阶段返回配置不兼容、缺少权限或控制冲突。已接受的作业通过快照报告后续结果。
+
+| 典型作业结果（拟定） | S2 的下一步 |
+| --- | --- |
+| `returned / review-boundary` | 读新观测核验目标；有剩余预算时可继续一个新段。 |
+| `failed / inference-timeout` 或 `invalid-prediction` | 记录推理故障；确认停稳和当前物体状态，评估重试或技能回退。 |
+| `cancelled / operator-stop`、`protection` 或 `episode-changed` | 终止原任务的运动派发，复查终态与停止原因。 |
+
+[Ego 现有路由](../../../src/steward/ego/server.py) · [Harness 工具注册](../../../dsh/packages/dsh-tool-ego/src/index.ts)
+
+### 4. 接口二：Runtime 调用策略适配器与 GPU 服务
+
+Runtime 持有分段和运动所有权。每次请求绑定一个新观测；模型只负责从该观测生成动作。真实适配器和固定输出测试适配器共用下列内部调用契约。
+
+```text
+infer(contract, observation, instruction, public_context, timeout_s)
+    -> prediction bound to (episode_id, step), with physical actions[N][22]
+```
+
+Runtime 负责执行块裁切、派发前复核、预算和回执。InternVLA 适配器负责以 RAB codec 构造公开观测、调用模型和校验其响应身份与动作表示。下表是固定提交中的实际 HTTP 协议，独立于上节拟新增的 Steward API。
+
+| 方向 | 字段及语义 |
+| --- | --- |
+| 请求 | `POST /infer`，JSON 顶层为 `{schema, contract, observation}`。`schema = robotagentbench.internvla.infer.v1`。contract 来自本体，校验 G1 profile、20 Hz、动作与相机顺序、单位和关节限位。 |
+| 观测 | 通过上游 `public_observation` 白名单编码。包括 `episode_id, step, time_s, image_step`、`images.head/left/right`（同一时刻的 base64 PNG）、具名实测关节、底盘位姿与状态，以及 `instruction, context`。当前分段指令进入模型的 `task`，公开上下文进入 `language_memory`。导航地图不参与此模型的预测。 |
+| 张量 | 头部原图 1280×800、腕部各 848×480；模型侧缩放并补边到 224×224。由实测关节中选出 20 个控制关节，再拼接底盘世界 X、Y 与连续 yaw，得到 23 维状态。模型预测 `[1,50,32]`，服务端取前 22 列并按 G1 统计反归一化一次。 |
+| 成功响应 | HTTP 200，顶层为 `{schema, episode_id, step, action_order, control_hz, representation, normalized, navigation_consumed, actions}`。`schema = robotagentbench.internvla.actions.v1`，`control_hz = 20`，`representation = physical_absolute_joint20_base_velocity2`，两个布尔值均为 `false`。真实模型返回 50×22 个物理量；输出不含任务完成标志。 |
+| 动作列 | 每行依 `contract.action_order` 为 20 个绝对关节目标、底盘前进速度（m/s）和转向角速度（rad/s）。升降关节以米计，其余关节和外夹爪以弧度计。 |
+| 异常 | 服务拒绝推理返回 HTTP 422。连接失败、超时、非有限数、响应身份错配或动作顺序不符均结束该批并记录原因。失效批次丢弃；若已有动作且结果未知，先停稳、读新观测再决策。 |
+
+首期复用 `run_rab_g1_policy.py` 已使用的 strict HTTP codec。上游将 `serve/bridge` 归为实验参考接口，其发布时真实模型联通测试使用另一套 `configure/run` 流程。Steward 采用的 HTTP 路径需要用同一 checkpoint 单独验证。 [RAB codec](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/internvla/codec.py) · [模型侧处理](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/internvla/policy.py) · [上游接口状态](https://github.com/AetherLabsAI/RobotAgentBench/blob/fa207f52d8da139f591f9dc590eb002c58f72383/src/robotagentbench/model_examples/internvla/STRICT_CANDIDATE.md)
+
+### 5. 接口三：一个推理批次如何变成 G1 动作
+
+现有脚本通过 `GET /ego/rab/contract` 读取契约，`GET /ego/rab/observation` 获取空闲动作边界的观测，通过 `POST /ego/body/command` 派发。混合模式把这条路径移入 Runtime 作业，复用底层观测和动作校验，并在推理等待期和两批之间保留分段所有权。
+
+1. 从同一观测保留 `episode_id, step, time_s, previous_base`。请求模型后，先核对回复的身份、动作通道和单位。执行帧数取模型输出、配置执行块和分段剩余帧预算的最小值。
+2. 用同一观测的 `previous_base` 初始化固定版本 RAB 的 `model_action_projection.v1`，对待执行前缀应用上游完整投影。关节目标按当前本体提供的上下限截断，底盘沿用其死区、互斥、限速和加速度规则。报告记录被调整的通道、原值、应用值和原因。投影后的整个前缀仍通过 strict codec 和 Runtime 原有动作校验。沿用现有 RAB 命令结构 `rabActions: {episode_id, expected_step, time_s, actions}`。`expected_step` 取自原观测，`time_s` 取自同帧仿真时钟。派发前在锁内复核 Episode、步号、仿真时间、意图版本、作业所有权及运动世代。
+3. 以 20 Hz 执行，每帧占 50 ms 仿真时间。`--freeze-idle` 在批次间等待推理。确认回执中的 `frames, step, time_s` 后再累计进度并取新观测。一次回复的 50 帧是预测长度；首期执行块长度由配置和实测确定。 [执行脚本](../../../scripts/run_rab_g1_policy.py) · [Runtime 批次派发](../../../src/steward/ego/runtime.py) · [G1 动作限位](../../../src/steward/rab_g1.py)
+
+### 6. 木托盘补货的时序与控制交接
+
+```mermaid
+sequenceDiagram
+    actor U as 操作员
+    participant W as WCA / HarnessChat
+    participant H as S2 / Ego Harness
+    participant E as Ego Runtime
+    participant P as InternVLA
+    participant G as G1 / MuJoCo
+    U->>W: 提交混合任务
+    W->>H: 启动回合，绑定 Session 和父任务
+    H->>E: ego_predict(navigate)，skill_run(收据)
+    E->>G: 导航至货架并停稳
+    E-->>H: 导航回执和新观测
+    H->>E: policy_run(分段 ID，抓取指令)
+    E-->>H: 返回 jobId，Runtime 持有分段控制权
+    Note over H,E: 发起回合可退出，作业跨回合运行
+    loop 达到分段复查边界前
+        E->>G: 读同步三相机、关节与底盘
+        G-->>E: 观测及 Episode、步号、仿真时间
+        E->>P: POST /infer
+        P-->>E: 同 Episode、同一步的物理动作
+        E->>G: 复核运动世代，执行合法前缀
+        G-->>E: 确认实际帧数和结束步号
+    end
+    E->>G: 收尾并确认停稳
+    E-->>W: 作业终态事件（按游标读取）
+    W->>H: 同一 Session 续轮
+    H->>E: 查 jobId，读取停稳后的公开观测
+    alt 已抓稳并离架
+        H->>E: 规划到茶几的导航或下一操作段
+    else 策略未达标且允许恢复
+        H->>E: 核验当前状态，重新预测并调用适用技能
+    end
+```
+
+作业按宿主设置的执行帧／批次数在复查边界交还，墙钟、推理和父任务分别有上限。只有新观测能支持“抓稳”或“放入托盘”等结论。若需继续，S2 创建新分段。父任务在预算耗尽、人工取消、保护或世界侧达标等条件下可先行终止。
+
+```mermaid
+sequenceDiagram
+    participant W as Console / WCA
+    participant E as Ego Runtime
+    participant P as InternVLA
+    participant G as G1 / MuJoCo
+    E->>P: 为活动分段请求推理
+    W->>E: 人工停止父任务
+    E->>E: 撤销分段令牌，取消后续派发
+    E->>G: 停止活动批次并确认停稳
+    P-->>E: 返回旧分段动作
+    E->>E: 身份或世代已失效，丢弃结果
+    G-->>E: 确认已停稳
+    E-->>W: 更新终态与停止原因
+```
+
+Runtime 在共享派发锁内处理策略、S1 与外部 S0 的竞争，锁仅用于检查、取得和撤销控制；跨网络推理期间由作业身份保留独占权。撤销后，即使结果先于停稳回执到达也不能发动作。父任务取消、保护、重置、切换本体和宿主关闭走停止链路；软分段收尾独立于会结束父任务的停止操作。重启后依据记录将未确认作业标为中断，待核实控制状态后才能开始新运行。
+
+拟新增 `policy-finished` 事件和对应的 `HarnessChat` 分支。正常交还触发 S2 核验，保护事件按现有只读复查处理。按任务、Session、Episode、意图版本和作业 ID 关联事件，以终态作业 ID 去重；对重复轮询或暂时断连，先读作业快照再决定是否唤起同一 Session。 [现有任务事件与续轮](../../../src/steward/world/chat.py)
+
+### 7. 模型部署配置与运行证据
+
+| 配置归属 | 首期所需内容 |
+| --- | --- |
+| Steward Runtime | `policyId` 与版本、适配器类型、完整 `/infer` URL、推理超时、每批执行帧数、分段及父任务预算。启动前检查 `agibot-g1`、三相机、20 Hz、冻结空闲时钟以及实际可用的 RAB 控制能力。 |
+| 模型服务 | RobotAgentBench `fa207f52d8da139f591f9dc590eb002c58f72383`，InternVLA-A-series `e6fc904f9edbfb14532e97095fc2372202517f76`，InternVLA-A1.5-RAB 权重 `c158066761879f59224a9f939c237b6f9ac3e687`。模型配置含 checkpoint、配套 VLM、控制 schema、`stats.json` 的 `G1_omnipicker` 项、文件哈希和 GPU 设备。 |
+
+在独立模型环境中先用 `template` 生成配置，填入本地文件后用 `verify` 校验，最后由 `serve` 加载权重。以下是部署入口：
+
+```sh
+python -m robotagentbench.model_examples.internvla template > internvla.json
+# 填入本地模型文件、校验值及部署参数后执行
+python -m robotagentbench.model_examples.internvla verify --config internvla.json
+python -m robotagentbench.model_examples.internvla serve --config internvla.json --port 8765
+```
+
+Runtime 记录 Session、父任务、分段、意图版本、模型版本、推理耗时、观测身份、输出／执行帧数、执行方式及回退原因。Console 展示公开进度和终态。World Host 的 `StockTrayAssessment` 跟踪持有离架、释放和最终托盘支撑，记录部分进度与物理评分；世界真值和评分仅供评估与报告使用。 [木托盘评估](../../../src/steward/world/stock_wooden_tray.py) · [模型发行](https://huggingface.co/AetherLabs-AI/InternVLA-A1.5-RAB/tree/c158066761879f59224a9f939c237b6f9ac3e687)
+
+### 8. Console 启停与复查
+
+1. 启动 G1 时使用 `--freeze-idle --no-dispatch-task`，并在 Ego Runtime 的环境中设置 `STEWARD_POLICY_CONFIG`。选择机器人标签页，在「新会话」旁选代码策略或已配置的混合策略，点击「新会话」后提交任务。
+2. 工具目录在本轮 Harness 上报前显示待确认。混合会话上报后显示分段启动、状态查询与导航和操作工具。保护复查保留状态查询，移除运动工具。活动任务停止并确认停稳后方可切换模式。
+3. 执行中从对话状态区查看当前策略、作业状态和已执行帧数。即使 Harness 回合已经结束，仍可按「停止」取消父任务。随后查看停止原因与实际运动状态，确认停稳。
+4. 启动日志中的 `runDir` 指向证据目录。`ego-*/policy-jobs.jsonl` 记录分段参数与批次。`stock-tray-<taskId>.json` 记录任务物理评分、初态标识及关联的策略记录。Console 对话可复查导航、观测和回退技能调用。
 
 ## Risks / Trade-offs
 
-- RAB 动作批次基于即时观测。推理迟到、重置和取消通过 Episode、步号及运动世代校验处理。传输结果不确定时记录中断，避免重复下发动作。
-- 模型和 MuJoCo 的相机、接触及状态分布可能不同。先用固定输出确认接口，再以真实权重运行完整评估，分别报告接口通过、任务完成与部分进度。
-- 模型推理时长和仿真进度分别受限。运行配置同时设定单次推理超时、累计动作帧数和总墙钟预算，报告区分两种时间口径。
-- 仿真重置后可能迟到旧的目录上报或动作结果。Session、回合、任务与 Episode 身份分别用于目录、启动和执行校验。
+模型的相机、接触分布和动作可能与仿真有效范围有偏差。先验证一次真实回复和一个合法前缀，单独报告协议错误、物理失败和部分进度。推理时延用墙钟、运动执行用仿真时钟分别计量；真实部署记录峰值显存与端到端延迟。
 
 ## Migration Plan
 
-先在独立 G1 仿真实例启用 Policy 配置，运行固定输出和故障用例，再配置真实权重验证木托盘补货。现有入口省略模式时进入代码策略。若需要撤下 Policy，先终止并等待正在运行的作业停稳，再停用该模式的配置；保留运行报告供复查。
+1. **接口验收**。固定输出适配器覆盖有效批次、过期观测、错误单位、非法通道、超时和中途取消。验证零派发或实际已确认的帧数，检查分段重试和重复事件只产生一个作业／续轮。
+2. **混合编排验收**。独立 G1 实例验证导航到位、策略优先的移动操作与纯操作；构造一次策略未达标，确认停稳后才交给技能。人工停止与保护用例检查迟到回复被丢弃、父任务不会自行恢复。
+3. **GPU 与任务验收**。用上述 HTTP 服务和真实权重完成单批联通，再从 Console 运行 `phase0-stock-wooden-tray`，与同初态代码模式使用同一评分。分别记录首个合法动作、策略段进展、是否回退、预算终止和物理评分。撤回混合配置前先停稳作业，保留报告。
 
 ## Open Questions
 
-首轮实测确定合适的动作执行块长度、推理上限和总预算，并记录采用值。实际权重的镜头与动作兼容性以及任务是否成功，以 GPU 环境的验收结果为准。
+用真实权重测定执行块长度、分段复查预算和可接受的推理延迟，并记录导航交接到操作段时的距离及视角对成功率的影响。

@@ -71,6 +71,7 @@ if _assembly_enabled():
 from steward.ego.segmenter import DepthClusters, Segmenter, SegmenterError
 from steward.ego.segmentation_preview import SegmentationPreview
 from steward.ego.monitor import MonitorConfig, MotionMonitor
+from steward.ego.policy import PolicyJobs, Segment
 from steward.ego.skill_adapter import RobotSkillAdapter, SkillRobot
 from steward.ego.skills import Job, MotionConfig, SkillExecutor, SkillFailed, SkillStopped
 from steward.ego.verification import placement_verdict
@@ -602,6 +603,7 @@ class EgoRuntime:
             self.estimator.precision_probe_path = out_dir / 'precision_probe.jsonl' if out_dir is not None else None
         self._lock = threading.RLock()
         self._dispatch_lock = threading.RLock()
+        self.policy = PolicyJobs(self)
         self._running = False
         self._thread: threading.Thread | None = None
         self.receipts: dict[str, dict] = {}
@@ -729,6 +731,12 @@ class EgoRuntime:
 
     def stop(self) -> None:
         self._running = False
+        with self._dispatch_lock:
+            active_policy = self.policy.active
+            if active_policy is not None:
+                self._hold_motion("protection", policy_reason="runtime-stopped")
+        if active_policy is not None:
+            active_policy.finished.wait(12)
         self.monitor.stop()
         self.link.closed = True
         self.view.stop()
@@ -1567,6 +1575,10 @@ class EgoRuntime:
             from steward.ego.action_budget import Clock
             self.executor._action_clock = Clock()
         self._generation += 1
+        active_policy = self.policy.active
+        if active_policy is not None:
+            # The perception lock is held here; dispatch takes it in the opposite order.
+            threading.Thread(target=self.policy.episode_changed, args=(active_policy,), daemon=True).start()
         if _assembly_enabled():
             memory = getattr(self, "_memory_checkpoint", None)
             if memory is not None:
@@ -3271,7 +3283,9 @@ class EgoRuntime:
 
     # ----------------------------------------------------------------- control
     def control(self) -> dict:
-        return {"owner": self.control_owner}
+        with self._dispatch_lock:
+            job = self.policy.active
+            return {"owner": self.control_owner, **({"policyJob": dict(job.snapshot)} if job else {})}
 
     def acquire_control(self, owner: str) -> dict:
         """Give ``owner`` exclusive control until it releases control; previous motion stops.
@@ -3281,6 +3295,11 @@ class EgoRuntime:
         with self._dispatch_lock:
             if self.control_owner not in (None, owner):
                 raise PermissionError(f"the robot is already controlled by {self.control_owner}")
+            if self.policy.active:
+                if self.policy.active.binding.owner != owner:
+                    raise PermissionError("another owner has a running policy segment")
+                self.control_owner = owner
+                return self.control()
             handoff = None
             job = self.executor.current
             if self._direct_motion is not None or (job is not None and job.state == "running"):
@@ -3291,7 +3310,7 @@ class EgoRuntime:
     def release_control(self, owner: str) -> dict:
         with self._dispatch_lock:
             if self.control_owner == owner:
-                if self._direct_motion is not None:
+                if self._direct_motion is not None and self.policy.active is None:
                     self._hold_motion("control-handoff")
                 self.control_owner = None
         return self.control()
@@ -3614,6 +3633,7 @@ class EgoRuntime:
             self._check_control(owner)
             self._check_intent_revision(owner, intent_revision)
             self._check_task(task_id)
+            self._check_policy_idle()
             if self._direct_motion is not None:
                 raise PermissionError("wait for the active S0 command before starting a skill")
             receipt = self.receipt(receipt_id)
@@ -3668,6 +3688,7 @@ class EgoRuntime:
             self._check_control(owner)
             self._check_intent_revision(owner, intent_revision)
             self._check_task(task_id)
+            self._check_policy_idle()
             epoch = self._ready_motion_epoch()
             return self.executor.start("look_around", {"id": "look-around", "plan": plan,
                                                      "intentRevision": intent_revision},
@@ -3755,6 +3776,10 @@ class EgoRuntime:
         if task_id in self._ended_tasks:
             raise PermissionError("the Ego Harness task has ended")
 
+    def _check_policy_idle(self) -> None:
+        if self.policy.active is not None:
+            raise PermissionError("wait for the active policy segment to release motion control")
+
     def direct_body(self, body: dict, cancelled: Callable[[], bool]) -> dict:
         """Command native targets and wait for measured feedback while keeping stop available."""
         if "rabActions" in body:
@@ -3785,6 +3810,7 @@ class EgoRuntime:
                     raise PermissionError("direct S0 commands require an active, controlled Ego Harness task")
                 self._check_intent_revision(owner, revision)
                 self._check_task(task_id)
+                self._check_policy_idle()
                 job = self.executor.current
                 if self._direct_motion is not None or (job is not None and job.state == "running"):
                     raise PermissionError("wait for current motion to finish before issuing a direct S0 command")
@@ -3865,16 +3891,20 @@ class EgoRuntime:
         return rab_g1.specification({name: (entry["lo"], entry["hi"])
                                      for name, entry in self.body_control.limits.items()})
 
-    def rab_observation(self) -> dict:
+    def rab_observation(self, *, policy_job: Segment | None = None) -> dict:
         """Read robot-only state and synchronized RGB from an idle policy boundary."""
         self.rab_contract()
         with self._dispatch_lock:
             job = self.executor.current
             if self._direct_motion is not None or (job is not None and job.state == "running"):
                 raise PermissionError("wait for robot motion before reading a RAB observation")
-            return call("GET", f"{self.link.url}/rab/observation", timeout=15)
+            if policy_job is None:
+                return call("GET", f"{self.link.url}/rab/observation", timeout=15)
+            self.policy.check(policy_job)
+        # The segment reserves the body and rechecks identity after IO; stop stays responsive.
+        return call("GET", f"{self.link.url}/rab/observation", timeout=15)
 
-    def _rab_actions(self, body: dict, cancelled: Callable[[], bool]) -> dict:
+    def _rab_actions(self, body: dict, cancelled: Callable[[], bool], *, policy_job: Segment | None = None) -> dict:
         limits = self.rab_contract()["joint_limits"]
         request = body["rabActions"]
         if not isinstance(request, dict) or request.keys() != {"episode_id", "expected_step", "time_s", "actions"}:
@@ -3910,14 +3940,23 @@ class EgoRuntime:
 
         try:
             with self._dispatch_lock:
-                if not owner or owner != self.control_owner or not task_id:
-                    raise PermissionError("direct S0 commands require an active, controlled Ego Harness task")
-                self._check_intent_revision(owner, revision)
+                if policy_job is None:
+                    self._check_policy_idle()
+                    if not owner or owner != self.control_owner or not task_id:
+                        raise PermissionError("direct S0 commands require an active, controlled Ego Harness task")
+                    self._check_intent_revision(owner, revision)
+                else:
+                    self.policy.check(policy_job)
+                    if ((owner, task_id) != (policy_job.binding.owner, policy_job.binding.task)
+                            or revision != self._intent_revisions.get(owner)):
+                        raise PermissionError("policy segment has lost task authority")
                 self._check_task(task_id)
                 job = self.executor.current
                 if self._direct_motion is not None or (job is not None and job.state == "running"):
                     raise PermissionError("wait for current motion to finish before issuing RAB actions")
                 epoch = self._ready_motion_epoch()
+                if policy_job is not None and epoch != policy_job.epoch:
+                    raise PermissionError("policy segment has lost motion authority")
                 self._direct_motion = token
             start = wait_at(None)
             identity = call("GET", f"{self.link.url}/rab/state", timeout=2)
@@ -3951,8 +3990,11 @@ class EgoRuntime:
                 with self._dispatch_lock:
                     if self._direct_motion is token:
                         if attempted and not completed:
-                            self._hold_motion("protection")
-                        else:
+                            # A failed batch from the preceding episode must never brake its successor.
+                            if policy_job is None or (self.policy.active is policy_job
+                                    and self.link.motion_status()["epoch"] == policy_job.epoch):
+                                self._hold_motion("protection", policy_reason="incomplete-motion")
+                        if self._direct_motion is token:
                             self._direct_motion = None
             finally:
                 if clock_requested:
@@ -3966,31 +4008,42 @@ class EgoRuntime:
                 if not isinstance(task_id, str) or not task_id:
                     raise ValueError("taskId must identify an Ego Harness task")
                 self._ended_tasks.add(task_id)
+                self.policy.bindings.pop(task_id, None)
+                active_policy = self.policy.active
+                if active_policy is not None and active_policy.binding.task != task_id:
+                    return {"stopped": None}
                 job = self.executor.current
                 active_job = job is not None and job.state == "running" and job.task_id == task_id
                 active_direct = self._direct_motion is not None and self._direct_motion[1] == task_id
-                if not hold_during_handoff and not active_job and not active_direct:
+                if not hold_during_handoff and not active_job and not active_direct and active_policy is None:
                     return {"stopped": None}
-            return self._hold_motion("protection")
+            return self._hold_motion("protection", policy_reason="operator-stop")
 
-    def _hold_motion(self, reason: str) -> dict:
+    def _hold_motion(self, reason: str, *, policy_reason: str | None = None) -> dict:
         current = self.executor.current
         direct = self._direct_motion
         affected = direct[0] if direct is not None else (
             current.id if current is not None and current.state == "running" else None)
+        active_policy = self.policy.active
+        if active_policy:
+            affected = active_policy.snapshot["jobId"]
         self._direct_motion = None
         self.executor.cancel()
         try:
             motion = self.link.hold_motion(reason)
-        except (HttpError, OSError):
+        except (HttpError, OSError) as exc:
             self._hold_unconfirmed = True
+            if active_policy:
+                self.policy.hold_failed(active_policy, exc)
             raise
         else:
             self._hold_unconfirmed = False
+            if active_policy:
+                self.policy.stopping(active_policy, "cancelled", policy_reason or reason, motion)
         finally:
             self.executor.stop(hold_body=False)
         result = {"stopped": affected, "motion": motion}
-        if direct is not None:
+        if direct is not None or active_policy is not None:
             result["direct"] = True
         return result
 
@@ -4043,7 +4096,7 @@ class EgoRuntime:
             self._intent_revisions[owner] = revision
             self._log("intent", instruction)
             job = self.executor.current
-            active = self._direct_motion is not None or (job is not None and job.state == "running")
+            active = self.policy.active or self._direct_motion or (job is not None and job.state == "running")
             result = self._hold_motion("intent-revision") if active else None
             return {"intentRevision": revision, "interrupted": result}
 
@@ -4057,16 +4110,20 @@ class EgoRuntime:
     def resume_motion(self, epoch: str, owner: str | None = None) -> dict:
         with self._dispatch_lock:
             self._check_control(owner)
+            self._check_policy_idle()
             job = self.executor.current
             if self._direct_motion is not None or (job is not None and job.state == "running"):
                 raise PermissionError("wait for the previous motion to terminate before resuming")
-            resumed = (self.body_control.prepare_resume(lambda: self.link.proprioception(timeout=1.0)["joints"])
-                       if self.body_control is not None else None)
-            motion = self.link.resume_motion(epoch)
-            if resumed is not None:
-                resumed()
-            self._hold_unconfirmed = False
-            return motion
+            return self._resume_held_motion(epoch)
+
+    def _resume_held_motion(self, epoch: str) -> dict:
+        resumed = (self.body_control.prepare_resume(lambda: self.link.proprioception(timeout=1.0)["joints"])
+                   if self.body_control is not None else None)
+        motion = self.link.resume_motion(epoch)
+        if resumed is not None:
+            resumed()
+        self._hold_unconfirmed = False
+        return motion
 
     def _ready_motion_epoch(self) -> str:
         if self._hold_unconfirmed:

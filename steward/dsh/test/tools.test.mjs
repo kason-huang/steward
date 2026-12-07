@@ -353,3 +353,27 @@ test('a forgotten capability leaves the list and keeps its reason', async () => 
   const [file] = await readdir(join(root, 'forgotten'))
   assert.match(file, /^old_way-/)
 })
+
+test('policy tools are scoped to the current writable hybrid turn', async () => {
+  const ego = fakeEgo()
+  ego.policyRun = async (segment, instruction) => {
+    ego.calls.push(['policyRun', segment, instruction])
+    return { jobId: 'pj-1', state: 'running' }
+  }
+  ego.policyStatus = async jobId => ({ jobId, state: 'returned' })
+
+  assert.ok(!egoTools(ego).some(t => t.name.startsWith('policy_')))
+  ego.policyEnabled = true
+  const hybrid = egoTools(ego)
+  for (const name of ['ego_observe', 'ego_predict', 'skill_run', 'policy_run', 'policy_status']) {
+    assert.ok(hybrid.some(t => t.name === name), name)
+  }
+  const args = { segmentId: 'pick-1', instruction: 'pick up the can' }
+  assert.deepEqual(await tool(hybrid, 'policy_run').execute(args, exec('policy_run', args)),
+    { jobId: 'pj-1', state: 'running' })
+  const review = egoTools(ego, undefined, false, undefined, true)
+  assert.ok(!review.some(t => ['policy_run', 'skill_run'].includes(t.name)))
+  assert.deepEqual(await tool(review, 'policy_status').execute({ jobId: 'pj-1' }, exec('policy_status', {})),
+    { jobId: 'pj-1', state: 'returned' })
+  assert.deepEqual(ego.calls, [['policyRun', 'pick-1', 'pick up the can']])
+})

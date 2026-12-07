@@ -335,7 +335,7 @@
   <section class="card chat">
     <h2>操作员对话 <span class="pill" id="chatStatus"></span>
       <span class="spacer"></span><button id="openPrompts" type="button" aria-controls="promptCard" aria-expanded="false">查看 Prompt</button>
-      <button id="egoAlertAck" class="alert-ack" hidden title="确认当前告警：Ego State 窗口停止闪烁，被监测暂停的仿真继续">解除告警</button><button id="chatStop" title="停止当前目标的本轮任务">停止</button><button id="chatReset">新会话</button></h2>
+      <button id="egoAlertAck" class="alert-ack" hidden title="确认当前告警：Ego State 窗口停止闪烁，被监测暂停的仿真继续">解除告警</button><button id="chatStop" title="停止当前目标的本轮任务">停止</button><select id="robotPolicy" aria-label="新机器人会话的执行模式" hidden></select><button id="chatReset">新会话</button></h2>
     <div class="targets">
       <button data-target="world" class="on world">世界 · World Harness</button>
       <button data-target="robot" class="robot">机器人</button>
@@ -393,6 +393,14 @@
         <summary id="skillToolsTitle">S1 技能与工具 <span class="tool-count" id="skillCount"></span></summary>
         <div class="skill-note" id="sessionSkillNote" role="status">正在读取机器人工具…</div>
         <ul class="skill-list" id="skillOptions" aria-labelledby="skillToolsTitle"></ul>
+        <div id="policyGroup" role="group" aria-labelledby="policyTitle" hidden>
+          <h4 id="policyTitle">策略接口</h4>
+          <div class="skill-note" id="policyNote"></div>
+          <details id="policyCalls" hidden>
+            <summary>调用入口</summary>
+            <ul class="skill-list" id="policyTools" aria-label="策略调用入口"></ul>
+          </details>
+        </div>
         <details class="tool-disclosure" id="perceptionGroup">
           <summary id="perceptionToolsTitle">通用工具 <span class="tool-count" id="perceptionCount"></span></summary>
           <ul class="skill-list" id="perceptionTools" aria-labelledby="perceptionToolsTitle"></ul>
@@ -1427,12 +1435,23 @@ function renderStatus() {
   if (!a) { setText($('chatStatus'), ''); return; }
   const robot = chatState.agents.robot;
   const control = robot && robot.control ? `　机器人由 ${robot.control} 接管` : '';
-  setText($('chatStatus'), (!a.available ? '不可用' : a.busy ? '处理中' : a.sessionId ? '会话进行中' : '新会话') + control);
-  $('chatStatus').title = a.reason || a.sessionId || '';
+  const policy = $('robotPolicy');
+  policy.hidden = chatTarget !== 'robot';
+  const selected = policy.value;
+  const options = robot?.policyConfigurations || [];
+  const changed = setHtml(policy, '<option value="">代码策略</option>' + options.map(row =>
+    `<option value="${esc(row.id)}">混合 · ${esc(row.id)}</option>`).join(''));
+  if (changed) policy.value = options.some(row => row.id === selected) ? selected : robot?.policyId || '';
+  setText($('chatStatus'), (!a.available ? '不可用' : a.busy ? '处理中' : a.sessionId ? '会话进行中' : '新会话') + control + (a.policyId ? `　混合 · ${a.policyId}` : ''));
+  const job = a.policyJob;
+  if (job) setText($('chatStatus'), `混合 · ${job.policyId} · ${job.state} · ${job.executedFrames} 帧`);
+  const result = a.lastPolicyResult;
+  if (!job && result && !a.busy) setText($('chatStatus'), `混合 · ${a.policyId} · ${result.state}`);
+  $('chatStatus').title = a.reason || job?.reason || result?.reason || a.sessionId || '';
   const revisable = chatTarget === 'robot' && a.busy;
   setText($('chatSend'), revisable ? '修订任务' : '发送');
   $('chatSend').disabled = a.revising || (a.busy && !revisable) || !a.available;
-  $('chatStop').disabled = !a.busy && !a.revising;
+  $('chatStop').disabled = !a.busy && !a.revising && !a.taskActive;
   $('chatReset').title = `开始新的 ${a.label} 会话`;
 }
 let shownAlerts = [];
@@ -1765,6 +1784,8 @@ const ROBOT_TOOLS = {
   ego_verify_placement: ['验证落点', '用释放后的观测核对目标支撑面和落点。', '适用于已执行的放置，需要新鲜、清晰的释放后观测。'],
   ego_predict: ['预测动作', '为指定技能计算可达性和风险，并生成执行收据。', '导航、抓放等技能执行前使用。'],
   skill_run: ['执行技能', '使用规划收据启动一个 S1 技能。', '需要当前会话具有运动权限和仍有效的收据。'],
+  policy_run: ['执行策略分段', '用当前会话绑定的策略执行一个操作子任务。', '在 run_code 内调用 tools.policy_run，提交分段 ID 和指令。'],
+  policy_status: ['查询策略分段', '读取策略作业状态、执行帧数与终止原因。', '只读。在 run_code 内调用 tools.policy_status。'],
   skill_status: ['查询技能状态', '读取技能作业的状态和结果。', '只读。适合检查正在运行或已结束的作业。'],
   report_problem: ['报告执行问题', '向操作员报告当前遇到的问题。', '适用于执行异常或多次尝试后仍无法继续的任务。'],
   run_code: ['运行代码', '执行组合感知、规划和动作调用的程序。', '程序通过当前会话已开放的工具操作机器人。'],
@@ -1889,7 +1910,16 @@ function renderSessionSkills() {
   }
   setText($('toolInvocation'), invocationNote);
 
-  const groups = { perception: [], direct: [], feedback: [], capability: [], support: [] };
+  const groups = { perception: [], direct: [], feedback: [], policy: [], capability: [], support: [] };
+  const policy = robot?.policyConfigurations?.find(item => item.id === robot.policyId);
+  const familyLabel = { vla: 'VLA', wam: 'WAM', test: '测试策略' };
+  const policyLabel = policy ? [`${familyLabel[policy.family] || '策略'}接口`, policy.model || policy.id].join(' · ') : '策略接口';
+  $('policyGroup').hidden = !policy && !names.has('policy_run') && !names.has('policy_status');
+  setText($('policyTitle'), policyLabel);
+  const policyScope = !reported ? '等待本轮工具上报' : names.has('policy_run') ? '可运行'
+    : names.has('policy_status') ? '仅查询' : '本轮未开放';
+  setText($('policyNote'), policy ? [policy.interface, policy.protocol, policyScope].filter(Boolean).join(' · ')
+    : policyScope);
   const unavailable = new Map();
   const categories = reported ? robot.sessionToolGroups : null;
   const isDirect = name => (categories && Object.hasOwn(categories, name))
@@ -1927,7 +1957,8 @@ function renderSessionSkills() {
     if (SKILL_ORDER.includes(name) && hasReceiptSkills) continue;
     const declared = categories && Object.hasOwn(categories, name) ? categories[name] : null;
     let group = 'support';
-    if (isDirect(name)) group = isFeedback(name) ? 'feedback' : 'direct';
+    if (name === 'policy_run' || name === 'policy_status') group = 'policy';
+    else if (isDirect(name)) group = isFeedback(name) ? 'feedback' : 'direct';
     else if (declared === 'capability' || CAPABILITY_INTERFACES.includes(name)) group = 'capability';
     else if (declared === 'perception' || declared === 'skill' || PERCEPTION_ORDER.includes(name) || SKILL_ORDER.includes(name)) {
       group = 'perception';
@@ -1935,12 +1966,13 @@ function renderSessionSkills() {
     const badge = Object.hasOwn(TOOL_BADGES, name) ? `<span class="skill-tag">${TOOL_BADGES[name]}</span>` : '';
     groups[group].push(skillCard(name, ROBOT_TOOLS, { badge }));
   }
+  $('policyCalls').hidden = groups.policy.length === 0;
   for (const [group, cards] of Object.entries(groups)) {
     const empty = reported && (group === 'direct' || group === 'feedback' || group === 'perception')
       ? '<li class="skill-scope">当前会话未开放此类工具</li>' : '';
     renderToolList($(group + 'Tools'), cards.join('') || empty);
   }
-  setText($('skillCount'), currentBody ? `${choices.size} 项` : '');
+  setText($('skillCount'), currentBody ? `${choices.size + Number(groups.policy.length > 0)} 项` : '');
   setText($('perceptionCount'), currentBody ? `${groups.perception.length} 项` : '');
   setText($('directCount'), currentBody ? `${groups.direct.length + groups.feedback.length} 项` : '');
   setText($('supportCount'), `${groups.support.length} 项`);
@@ -2026,7 +2058,15 @@ $('egoAlertAck').onclick = async () => {
   try { await api('POST', '/console/alerts/ack'); refreshChat(); } catch (e) { showError(e); }
 };
 $('chatStop').onclick = async () => { try { await api('POST', '/console/chat/stop', { agent: chatTarget }); refreshChat(); } catch (e) { showError(e); } };
-$('chatReset').onclick = async () => { try { await api('POST', '/console/chat/reset', { agent: chatTarget }); refreshChat(); } catch (e) { showError(e); } };
+$('chatReset').onclick = async () => {
+  const policyId = $('robotPolicy').value;
+  const mode = policyId ? 'hybrid' : 'code';
+  const selected = chatTarget === 'robot' && (chatState?.agents.robot?.policyId || '') !== policyId;
+  try {
+    await api('POST', '/console/chat/reset', { agent: chatTarget, ...(selected ? { mode, policyId } : {}) });
+    refreshChat();
+  } catch (e) { showError(e); }
+};
 renderTarget();
 
 const ROBOT_CAMERA_ORDER = ['head_camera', 'wide_camera', 'L_wrist_camera', 'R_wrist_camera'];
