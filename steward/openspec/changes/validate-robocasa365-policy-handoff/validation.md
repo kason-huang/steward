@@ -24,25 +24,53 @@
 
 ### 部署与查看
 
-从 Steward 仓库运行以下命令。RoboCasa365 使用独立 Python 环境，保留原版 MuJoCo 版本与控制器。Xiaomi 原版服务使用 Python 3.12、PyTorch 2.8.0+cu128、Transformers 4.57.1 与 Flash Attention 2.8.3，在回环地址上提供 BF16 推理。
+以下命令从 Steward 应用目录（包含本项目的 `pyproject.toml`）运行，使用已准备的固定版本源码、资产、权重、`.sim-venv` 和 `.model-venv`。混合轮还需要已安装的 DSH CLI 和本地 `.env` 中配置的模型凭据。两个进程的关系见[部署图](design.md#部署图)。
 
-```sh
+#### 1. 启动 Xiaomi 推理服务
+
+在终端一运行并保持服务可用。下列 E 核编号来自验收主机，其他主机可按实际 CPU 拓扑调整。
+
+```bash
 robo_root=/home/huawei/hqk/workspace/robocasa365-validation
-"$robo_root/.model-venv/bin/python" "$robo_root/Xiaomi-Robotics-1/deploy/server.py" \
+taskset -c 16-19 env MIBOT_SERVER_SEED=7 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  "$robo_root/.model-venv/bin/python" "$robo_root/Xiaomi-Robotics-1/deploy/server.py" \
   --model "$robo_root/checkpoint" --host 127.0.0.1 --port 19186
-
-# 在另一个终端从 Steward 仓库执行。
-robo_root=/home/huawei/hqk/workspace/robocasa365-validation
-export PYTHONPATH="$PWD/src:$robo_root/robocasa:$robo_root/robosuite:$robo_root/Xiaomi-Robotics-1"
-export MUJOCO_GL=egl OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-taskset -c 20-23 "$robo_root/.sim-venv/bin/python" -m steward.robocasa_baseline \
-  --checkpoint "$robo_root/checkpoint" --task OpenCabinet --output var/steward/robocasa365/native
-taskset -c 20-23 timeout 300 "$robo_root/.sim-venv/bin/python" -m steward.robocasa_preview \
-  --checkpoint "$robo_root/checkpoint" --task OpenCabinet --native-run var/steward/robocasa365/native \
-  --output var/steward/robocasa365/preview
 ```
 
-用浏览器打开输出目录的 `index.html`。独立验证页显示原版三路相机、seed、重复 reset 比对、Xiaomi 动作块解码，以及原版录像和记录动作回放。控制台的实时操控和 S2 交接仍待验收。部分不限核试验在 PyYAML 和标准库中报随机异常或进程退出 139。当前主机的复跑命令使用 E 核 CPU affinity 和单线程 BLAS，模型仍在 RTX 4090 上执行。
+#### 2. 记录原版基线并运行混合对照
+
+在终端二运行。下面以开柜门为例，`mktemp` 创建新验收目录。每个模型服务同一时间运行一个客户端。如需比较指定的随机流起点，在切换回合前按终端一的命令重启服务。
+
+```bash
+robo_root=/home/huawei/hqk/workspace/robocasa365-validation
+set -a
+source .env
+set +a
+export PYTHONPATH="$PWD/src:$robo_root/robocasa:$robo_root/robosuite:$robo_root/Xiaomi-Robotics-1"
+export MUJOCO_GL=egl OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+mkdir -p var/steward/robocasa365
+run=$(mktemp -d "$PWD/var/steward/robocasa365/verification.XXXXXX")
+sim_python="$robo_root/.sim-venv/bin/python"
+taskset -c 24-27 timeout 480 "$sim_python" -m steward.robocasa_baseline \
+  --task OpenCabinet --checkpoint "$robo_root/checkpoint" --output "$run/native"
+taskset -c 24-27 timeout 480 "$sim_python" -m steward.robocasa_online \
+  --task OpenCabinet --reference "$run/native/OpenCabinet" --checkpoint "$robo_root/checkpoint" \
+  --s2-dsh "$PWD/dsh/node_modules/.bin/dsh" --output "$run/hybrid"
+```
+
+仅验证在线策略透传时省略 `--s2-dsh` 并使用新输出目录。要复现已通过的剩菜导航交接轮，使用 `--task StoreLeftoversInBowl`、已记录的同回合基线 `--reference "$robo_root/runs/steward-StoreLeftoversInBowl/StoreLeftoversInBowl"`，添加 `--navigation-map config/robocasa365-leftovers-aisle.json`，并在按步骤 1 新启动的服务上添加 `--rng-warmup-requests 102`。预热期间仿真不步进。咖啡恢复试验使用 `--task PrepareCoffee` 和对应原版基线，添加 `--restart-policy-at 580`。
+
+#### 3. 生成并打开独立验收页
+
+继续在终端二运行。第一条命令采集重置画面并回放原版动作，第二条命令附加在线录像、评分和交接事件。打开 `$run/site/index.html`，或在 7500 端口空闲时启动静态服务后访问 `http://127.0.0.1:7500/`。
+
+```bash
+taskset -c 24-27 timeout 300 "$sim_python" -m steward.robocasa_preview \
+  --task OpenCabinet --native-run "$run/native" --output "$run/preview"
+"$sim_python" -m steward.robocasa_preview --existing-preview "$run/preview" \
+  --include-run OpenCabinet "$run/hybrid" --output "$run/site"
+"$sim_python" -m http.server 7500 --bind 127.0.0.1 --directory "$run/site"
+```
 
 ### 本轮行为证据
 
@@ -67,22 +95,6 @@ taskset -c 20-23 timeout 300 "$robo_root/.sim-venv/bin/python" -m steward.roboca
 - `.venv/bin/python -m pytest -q tests/test_robocasa_control.py tests/test_robocasa_preview.py` 通过 8 项，覆盖控制竞争、重复提交、跨模拟器及旧观测动作拒绝、动作块校验与 Observer 字段隔离。
 - 洗碗机严格混合轮中，Xiaomi 执行 677 步，7 步制动后原版评分仍通过。把混合动作逐步回放给原版评分器，逐步判定一致。官方标注器在 `var/steward/robocasa365/hybrid-LoadDishwasher/phases-observer.json` 中识别出取杯、放杯、取碗、放碗、关门和完成，未报告阶段结构问题。严格轮未派发回退。
 
-在线混合轮从 Steward 仓库运行以下命令。导航轮另外传入 `--navigation-map config/robocasa365-leftovers-aisle.json`，地图绑定剩菜候选的布局与风格。模型服务按上一节命令启动，每次只运行一个客户端。
-
-```sh
-robo_root=/home/huawei/hqk/workspace/robocasa365-validation
-set -a
-source .env
-set +a
-export PYTHONPATH="$PWD/src:$robo_root/robocasa:$robo_root/robosuite:$robo_root/Xiaomi-Robotics-1"
-export MUJOCO_GL=egl OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-taskset -c 24-27 timeout 520 "$robo_root/.sim-venv/bin/python" -m steward.robocasa_online \
-  --task OpenCabinet --checkpoint "$robo_root/checkpoint" \
-  --reference "$robo_root/runs/steward-OpenCabinet/OpenCabinet" \
-  --s2-dsh "$PWD/dsh/node_modules/.bin/dsh" --output var/steward/robocasa365/example-hybrid
-```
-
-`steward.robocasa_preview --existing-preview <预览目录> --include-run <任务名> <在线产物目录> --output <新目录>` 把在线录像、评分和控制权记录加入验收页面。本机在线验收页面通过 7500 端口提供查看。
 - 剩菜首个严格混合轮实测 S2 空爪导航 75 步并制动 4 步，在第 79 步把控制权交给 Xiaomi。原版标注的后续搬碗阶段由 Xiaomi 执行，底盘移动 5.321 m，402 个标注帧均检测到抓持。冰箱层架最终承托碗，鸡腿入碗条件未满足，原版评分失败。成功的导航交接和失败的任务结果分别保留。
 - 剩菜随机流对照使用新启动的 BF16 服务和 `MIBOT_SERVER_SEED=7`。原版成功轨迹前的服务日志记录了 27、1、27 和 47 个请求，因此配对入口在同一服务连接中预热 102 个原版推理请求，预热期间不推进仿真。之后比较记录动作、机器人遥测和逐步评分，用于区分迁移偏差和原版策略随机性。
 - 固定随机流的剩菜在线透传以 1543 步通过，与原版所有逐步评分一致。前 1344 步记录完全一致，首次差异出现在第 1345 步的新预测动作，动作执行前的记录仍一致。两条轨迹的最大底盘位置差为 0.146 mm，最大相对末端位置差为 3.157 mm。另用同一个原版轨迹采集观测，逐块对比原版和 Steward 投影，97 个输入块的三相机及状态历史哈希全部一致。证据在 `var/steward/robocasa365/controlled-paired-StoreLeftoversInBowl/input-parity.json`。这些结果将首个可见差异定位在在线推理交界，未发现动作转换或输入历史整理的差异，原版物理评分一致。

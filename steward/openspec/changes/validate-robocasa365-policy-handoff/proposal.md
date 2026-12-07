@@ -21,4 +21,4 @@ Steward 的混合执行已经在 G1 场景验证过接口和技能回退。要�
 
 ## Impact
 
-依赖现有 `add-policy-agent-session` 的混合模式和会话接口。影响范围为独立的 RoboCasa365 仿真接入、PandaOmron 观测与动作适配、Xiaomi VLA 配置和评估记录。首验通过 RoboCasa365 原生 MuJoCo 实例执行，可先用独立验证入口。
+独立验证入口新增 RoboCasa365 回合与评分包装、PandaOmron 控制适配、Xiaomi VLA 透传、S2 → S1 编排和浏览器预览。RoboCasa365 原生 MuJoCo 实例运行厨房、机器人本体和评分器。验证入口沿用 `add-policy-agent-session` 的混合执行语义，控制权由独立验证 Runtime 管理。主 Console 的场景加载、实时相机和任务调度接入属于后续工作。[代码模块与职责](design.md#代码模块与职责)
