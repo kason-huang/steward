@@ -18,6 +18,35 @@ from steward.world.server import StewardHost
 CAMERA = {"lookat": [0.0, 0.0, 0.5], "distance": 8.0, "azimuth": 90.0, "elevation": -50.0}
 
 
+def test_console_pages_keep_separate_world_and_ego_cameras(kitchen_root, tmp_path):
+    host = StewardHost(kitchen_root, scenario="phase0-kitchen", run_dir=tmp_path).start()
+    robot = "w:robot-1"
+    runtime = EgoRuntime(RobotLink(host.robot_servers[robot].url), steward_bot().to_dict())
+    api = ego_api(runtime).start()
+    runtime.view.start()
+    views = {"": 60.0, "&session=" + "a" * 32: 90.0, "&session=" + "b" * 32: 155.0}
+    try:
+        for session, azimuth in views.items():
+            settings = {"camera": {**CAMERA, "azimuth": azimuth}, "fps": 5, "width": 160, "height": 120}
+            call("POST", f"{host.wca.url}/console/view?{session}", settings)
+        # The Ego API has just appeared and needs the matching configuration on first frame request.
+        host.attach_ego_api(robot, api.url, view_only=True)
+        pending = {(kind, session) for kind in ("world", "ego") for session in views}
+        deadline = time.monotonic() + 8
+        while pending and time.monotonic() < deadline:
+            for kind, session in list(pending):
+                status, _, headers = fetch(f"{host.wca.url}/console/frame?view={kind}{session}")
+                if status == 200:
+                    assert json.loads(headers["X-Frame-Camera"])["azimuth"] == views[session]
+                    pending.remove((kind, session))
+            time.sleep(0.05)
+        assert not pending
+    finally:
+        runtime.stop()
+        api.stop()
+        host.stop()
+
+
 def test_frame_ticks_lie_on_the_shared_wall_clock():
     clock = FrameClock(now=lambda: 100.04)
     assert clock.next_tick(10) == (1001, pytest.approx(100.1))

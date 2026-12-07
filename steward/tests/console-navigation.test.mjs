@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 
 const html = readFileSync(new URL('../src/steward/world/console.html', import.meta.url), 'utf8');
+const viewSessionQuery = 'session=' + 'a'.repeat(32);
 const cameraScript = html.slice(html.indexOf('function cameraFrame('), html.indexOf('function project('));
 const script = html.slice(html.indexOf('let viewPosting ='), html.indexOf('// ------------------------------------------------------------------ refresh'));
 assert.ok(script.includes('function postView()') && script.includes("vp.addEventListener('keydown'"));
@@ -83,6 +84,7 @@ function episodeLoadPanel() {
     state: { loaded: true, appearance: 'flat',
       embodiments: { robot: { id: 'steward-bot', label: 'Steward' } } },
     bodies: [{ id: 'agibot-g1', label: 'AgiBot G1' }, { id: 'steward-bot', label: 'Steward' }],
+    catalog: [],
     appearanceDraft: null, hostBody: 'steward-bot', viewKey: '',
     confirm: () => controls.confirmed,
     setText: (node, value) => { node.textContent = value; },
@@ -105,21 +107,33 @@ function episodeLoadPanel() {
 }
 
 test('imported kitchens select their PandaOmron and restore the previous body on exit', () => {
-  const nodes = { body: { value: 'steward-bot' }, scenario: { value: 'robocasa365-open-cabinet' } };
+  const nodes = { body: { value: 'agibot-g1', disabled: false, dataset: {} },
+    scenario: { value: 'phase0-kitchen' } };
+  const available = [{ id: 'steward-bot', label: 'Steward' }, { id: 'agibot-g1', label: 'AgiBot G1' }];
   const context = vm.createContext({
     $: id => nodes[id],
-    catalog: [{ name: 'robocasa365-open-cabinet', fixedBody: 'robocasa-panda-omron' },
+    catalog: [{ name: 'robocasa365-open-cabinet', fixedBody: 'robocasa-panda-omron',
+      robots: { robot: { id: 'robocasa-panda-omron', label: 'PandaOmron' } } },
       { name: 'phase0-kitchen', robots: { robot: { id: 'steward-bot' } } }],
-    bodies: [{ id: 'steward-bot' }, { id: 'robocasa-panda-omron' }],
+    bodies: available,
+    state: { loaded: true, embodiments: { robot: available[1] } },
+    hostBody: null,
+    esc: value => value,
+    updateLoadButton() {},
   });
-  const helpers = html.slice(html.indexOf('function scenarioBody('), html.indexOf('function fillScenarios('));
-  vm.runInContext(helpers + '\nsyncScenarioBody();', context);
+  const helpers = html.slice(html.indexOf('function bodyLabel('), html.indexOf('// Say it on the button'));
+  vm.runInContext(helpers + '\nrenderBodies();', context);
+  nodes.scenario.value = 'robocasa365-open-cabinet';
+  vm.runInContext('renderBodies(); renderBodies();', context);
   assert.equal(nodes.body.value, 'robocasa-panda-omron');
   assert.equal(nodes.body.disabled, true);
+  assert.equal(nodes.body.innerHTML, '<option value="robocasa-panda-omron">PandaOmron</option>');
   nodes.scenario.value = 'phase0-kitchen';
-  vm.runInContext('syncScenarioBody();', context);
-  assert.equal(nodes.body.value, 'steward-bot');
+  vm.runInContext('renderBodies();', context);
+  assert.equal(nodes.body.value, 'agibot-g1');
   assert.equal(nodes.body.disabled, false);
+  assert.match(nodes.body.innerHTML, /AgiBot G1/);
+  assert.doesNotMatch(nodes.body.innerHTML, /PandaOmron/);
 });
 
 test('body switching shows pending state and the loaded body from the refreshed episode', async () => {
@@ -614,7 +628,7 @@ function harness(t, { azimuth = 90, fps = 10, api } = {}) {
     cancelAnimationFrame: id => frames.delete(id),
     $: id => panels[id], rad: deg => deg * Math.PI / 180,
     view: { lookat: [0, 0, 0.5], distance: 8, azimuth, elevation: -50 },
-    state: { loaded: true }, fps, RENDER_W: 1024, RENDER_H: 768,
+    state: { loaded: true }, fps, RENDER_W: 1024, RENDER_H: 768, viewSessionQuery,
     panes: { world: {}, ego: {} }, drawOverlays() {},
     showError: message => errors.push(message),
     api: (...args) => { posts.push(structuredClone(args)); return api?.(...args); },
@@ -779,7 +793,7 @@ test('input descendants, composition, shortcuts and unloaded scenes do not consu
   assert.equal(h.posts.length, 0);
 });
 
-test('both panels acquire focus on click and drive the shared camera endpoint', async t => {
+test('both panels acquire focus on click and drive the page camera endpoint', async t => {
   const h = harness(t), recorded = [];
   for (const [panel, code] of [[h.panels.vpWorld, 'KeyW'], [h.panels.vpEgo, 'KeyD']]) {
     h.event(panel, 'pointerdown', { clientX: 0, clientY: 0, pointerId: 1 });
@@ -788,7 +802,7 @@ test('both panels acquire focus on click and drive the shared camera endpoint', 
     h.key(code, {}, panel); await h.advance(500); h.release(code);
     await h.step(0);
     const last = h.posts.at(-1);
-    assert.deepEqual(last.slice(0, 2), ['POST', '/console/view']);
+    assert.deepEqual(last.slice(0, 2), ['POST', '/console/view?' + viewSessionQuery]);
     recorded.push(JSON.parse(JSON.stringify(last[2], (_, value) => typeof value === 'number' ? +value.toFixed(6) : value)));
   }
   h.event(h.panels.vpEgo, 'pointerdown', { clientX: 0, clientY: 0 });

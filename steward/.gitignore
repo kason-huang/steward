@@ -8,3 +8,7 @@ dsh/packages/*/node_modules/
 dsh/packages/*/lib/
 dsh/packages/*/tsconfig.tsbuildinfo
 MUJOCO_LOG.TXT
+
+/assets/visual/gso/fitted/
+/assets/visual/polyhaven/fitted/
+/assets/visual/polyhaven/surfaces/box-*.obj

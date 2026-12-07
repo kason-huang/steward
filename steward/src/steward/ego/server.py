@@ -196,11 +196,26 @@ def _routes(runtime: EgoRuntime) -> dict:
                              goal=str(b.get("goal") or ""), step=str(b.get("step") or ""),
                              diagnosis=str(b.get("diagnosis") or ""))
 
+    def image_view(q, *, viewing=False):
+        session = q.get("session")
+        view = runtime.view if session is None else runtime.console_views.get(session, viewing=viewing)
+        if view is None:
+            raise HttpError(409, "the ego view is not configured; POST /ego/view first")
+        return view
+
+    def set_view(q, body):
+        settings = ViewSettings.parse(body)
+        session = q.get("session")
+        if session is None:
+            return runtime.view.configure(settings)
+        return runtime.console_views.configure(session, settings).status()
+
     def view_frame(q):
-        frame = runtime.view.latest(int(q["after"]) if q.get("after") else None)
+        view = image_view(q, viewing=True)
+        frame = view.latest(int(q["after"]) if q.get("after") else None)
         if frame is not None:
-            return frame_response(frame, runtime.view.status())
-        status = runtime.view.status()
+            return frame_response(frame, view.status())
+        status = view.status()
         if status["settings"] is None:
             raise HttpError(409, "the ego view is not configured; POST /ego/view first")
         if status["error"] and status["frame"] is None:
@@ -244,8 +259,8 @@ def _routes(runtime: EgoRuntime) -> dict:
             ("GET", "/ego/dropped"): lambda q, b: {"dropped": runtime.dropped()},
             ("POST", "/ego/alert"): lambda q, b: report(b),
             ("POST", "/ego/alerts/ack"): lambda q, b: runtime.acknowledge(b.get("id")),
-            ("GET", "/ego/view"): lambda q, b: runtime.view.status(),
-            ("POST", "/ego/view"): lambda q, b: runtime.view.configure(ViewSettings.parse(b)),
+            ("GET", "/ego/view"): lambda q, b: image_view(q).status(),
+            ("POST", "/ego/view"): set_view,
             ("GET", "/ego/view/frame"): lambda q, b: view_frame(q),
             ("GET", "/ego/plan"): lambda q, b: runtime.plan_view(int(q.get("since", 0))) | {
                 "availableS0Tools": _s0_tools(routes, runtime)},
@@ -309,8 +324,8 @@ def _routes(runtime: EgoRuntime) -> dict:
         ("GET", "/ego/dropped"): lambda q, b: {"dropped": runtime.dropped()},
         ("POST", "/ego/alert"): lambda q, b: report(b),
         ("POST", "/ego/alerts/ack"): lambda q, b: runtime.acknowledge(b.get("id")),
-        ("GET", "/ego/view"): lambda q, b: runtime.view.status(),
-        ("POST", "/ego/view"): lambda q, b: runtime.view.configure(ViewSettings.parse(b)),
+        ("GET", "/ego/view"): lambda q, b: image_view(q).status(),
+        ("POST", "/ego/view"): set_view,
         ("GET", "/ego/view/frame"): lambda q, b: view_frame(q),
         ("GET", "/ego/plan"): lambda q, b: runtime.plan_view(int(q.get("since", 0))) | {
             "availableS0Tools": _s0_tools(routes, runtime)},

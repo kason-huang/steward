@@ -80,7 +80,7 @@ from steward.ego.verification import placement_verdict
 from steward.math3d import matrix_from_quat, pose_compose, pose_inverse, quat_rotate, wrap_angle, yaw_from_quat
 from steward.net import HttpError, call
 from steward.scene.schema import SceneState
-from steward.viewloop import ViewLoop
+from steward.viewloop import ConsoleViews, ViewLoop
 
 if TYPE_CHECKING:
     from steward.ego.view import EgoViewRenderer
@@ -717,8 +717,13 @@ class EgoRuntime:
         self.face_error: str | None = None  # why the latest camera image for faces could not be fetched
         self._face_thread: threading.Thread | None = None
         from steward.ego.view import EgoViewRenderer
-        renderer = EgoViewRenderer()
-        self.view = ViewLoop("ego", lambda settings: self._render_view(renderer, settings), renderer.close)
+
+        def make_view(name):
+            renderer = EgoViewRenderer()
+            return ViewLoop(name, lambda settings: self._render_view(renderer, settings), renderer.close)
+
+        self.view = make_view("ego")
+        self.console_views = ConsoleViews(make_view)
 
     # --------------------------------------------------------------- lifecycle
     def start(self) -> None:
@@ -744,6 +749,7 @@ class EgoRuntime:
         self.monitor.stop()
         self.link.closed = True
         self.view.stop()
+        self.console_views.close()
         for thread in (self._thread, self._face_thread):
             if thread is not None:
                 thread.join(timeout=2.0)

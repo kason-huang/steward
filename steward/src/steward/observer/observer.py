@@ -65,9 +65,14 @@ class Observer:
             if ent.role == "robot":
                 continue
             for part, links, category in sim.perception_parts(ent):
-                obb = sim.entity_obb(ent.id, links)
-                gt.append({"id": part, "category": category, "center": obb.center, "size": obb.size,
-                           "env": category == "wall"})
+                obb = sim.perception_obb(ent.id, links)
+                if obb is None:
+                    continue
+                bounds = {"id": part, "category": category, "center": obb.center, "size": obb.size,
+                          "env": category == "wall"}
+                if surfaces := sim.perceived_counter_surfaces(ent.id):
+                    bounds["counterSurfaces"] = surfaces
+                gt.append(bounds)
         return gt, robot_pose
 
     def ingest(self, robot_id: str, ego: dict) -> dict:
@@ -256,17 +261,31 @@ def _anomalies(es_objs: list[dict], matched: set[str], gt: list[dict], robot_pos
         footprint = max(size[0], size[1])
         if robot_pose is not None and _within(centre, size, yaw, robot_pose["p"], -0.05):
             out.append({"key": f"inside:{ent['id']}", "kind": "robot-inside", "entity": ent["id"],
-                        "message": f"机器人真实位置 ({robot_pose['p'][0]:.2f}, {robot_pose['p'][1]:.2f}) 落在 ES 的{name}内部",
-                        "analysis": f"机器人以为自己站在{name}（{size[0]:.2f}×{size[1]:.2f}×{size[2]:.2f} 米）里面，"
-                                    "导航与停靠规划会全部失败；" + _contents_analysis(centre, size, gt)})
+                        "message": f"机器人当前位置 ({robot_pose['p'][0]:.2f}, {robot_pose['p'][1]:.2f}) "
+                                   f"与 ES 中{name}的水平投影重叠",
+                        "analysis": f"估计包围盒为 {size[0]:.2f}×{size[1]:.2f}×{size[2]:.2f} 米，"
+                                    "可能影响导航与停靠规划。" + _contents_analysis(centre, size, gt)})
         seen = ent["pose"].get("t")
         fresh = stamp is None or seen is None or stamp - seen <= STALE_S
-        if ent["id"] not in matched and footprint >= PHANTOM_FOOTPRINT_M and fresh:
+        if (ent["id"] not in matched and footprint >= PHANTOM_FOOTPRINT_M and fresh
+                and not (cat == "counter" and _has_counter_surface(centre, size, yaw, gt))):
             out.append({"key": f"phantom:{ent['id']}", "kind": "phantom", "entity": ent["id"],
                         "message": f"ES 的{name}（{size[0]:.2f}×{size[1]:.2f}×{size[2]:.2f} 米，在 ({centre[0]:.2f}, {centre[1]:.2f})）"
                                    "在世界中没有对应物体",
                         "analysis": _contents_analysis(centre, size, gt)})
     return out
+
+
+def _has_counter_surface(centre: list[float], size: list[float], yaw: float, gt: list[dict]) -> bool:
+    """Corroborate a partial counter estimate by its top and the visible slab under its centre."""
+    top = centre[2] + size[2] / 2
+    for entity in gt:
+        for surface in entity.get("counterSurfaces", []):
+            if (abs(top - (surface["center"][2] + surface["size"][2] / 2)) <= 0.10
+                    and _within(surface["center"], surface["size"], surface["yaw"], centre, 0.03)
+                    and _within(centre, size, yaw, surface["center"], 0.15)):
+                return True
+    return False
 
 
 def _contents_analysis(centre: list[float], size: list[float], gt: list[dict]) -> str:

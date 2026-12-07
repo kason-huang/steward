@@ -38,6 +38,12 @@ Firefox 通过原有机器人聊天框进入 Xiaomi 混合会话，S2 在同一�
 
 修正了 PandaOmron 自我态模型的固定连接、关节限位和惯量表达。最新 Console 的 Firefox 检查获取了活动 Episode 的 Ego-State JPEG 和三路相机目录，截图为 `var/steward/robocasa-chat/evidence/latest-console.png`。
 
+本体下拉框按场景列出选项。Firefox 实测厨房显示锁定的 PandaOmron。切换到普通场景会恢复可选构型，选择 G1 后切入厨房再切回，恢复原先的 G1 选择。Console 回归 `node --test tests/console-navigation.test.mjs` 共 31 项通过。
+
+洗碗机场景的操作台告警用实际资产和报出的中心、尺寸复现。部分台面观测用可见台面验证。透明占位几何不计入迁入场景的 Observer 可见范围，仍保留在物理模型中。回归另验证抬高 0.5 米且无台面佐证的同一观测仍会报告。PandaOmron 里程计改用当前机器人底盘姿态。对同一条洗碗机实跑轨迹进行配对抽样，旧里程计重建的相机位置偏差最高约 2.44 米，修正后抽样偏差低于 1 毫米。独立 Console/Ego API 实测移动后朝向更新，停稳后两次读取的仿真时间与 Ego-State 版本一致。Python 感知、Observer、Host 和机器人端口隔离回归共 37 项通过。
+
+后续洗碗机回合 `20261207-151814` 在 39.5–48.0 秒多次报告 e:198 的包围盒覆盖机器人。旧进程的 `/wca/scene` 仍发布 PandaOmron 初始底盘位置，而机器人端口的里程计已随运动更新。World State 改用迁入本体的实时 MuJoCo 位姿。迁入设备的活动部件独立生成匿名实例掩码，并供 Observer 分件计算包围盒。回归确认洗碗机机身、门和两层架分属四个实例，门与把手归于同一实例。用用户记录的前 1100 个动作回放，按 0.6 秒抽样，原告警时段未再出现 `robot-inside`，早期仍出现一个未知大物体的告警。原在线回合先后执行 2550 和 750 帧后停止，两件餐具未上架，评分为 1/3。回放只验收感知修正。[回放结果](../../../var/steward/robocasa-chat-preview/evidence/robot-inside-151814-replay.log)
+
 软件 EGL 下运行主机、Phase 0 隔离与杯子任务、G1 及 Xiaomi 作业回归，24 项通过、1 项跳过。补充的 Xiaomi 回归以可控 HTTP 推理检查三路相机历史、分段去重、非法输出和迟到响应，1 项通过。聊天回归覆盖失败或返回后在同会话续轮、事件去重、机器人切换和停止，5 项通过。Console Node 回归 31 项通过。DSH 全套 126 项通过、12 项跳过、2 项新视角快照失败。用更改前的 `dsh-ego-runtime-client` 在隔离目录重编后，独立复现同两项快照失败。
 
 ### 从聊天框实跑四个任务

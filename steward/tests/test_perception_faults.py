@@ -4,10 +4,13 @@ phantoms and a robot standing inside an object."""
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from steward.assets.generators import steward_bot
+from steward.authoring.imported_kitchens import pandaomron_robot
 from steward.ego.estimator import EgoEstimator, Track
 from steward.ego.perception import Segment
+from steward.math3d import matrix_from_quat, quat_from_yaw
 from steward.observer.observer import ANOMALY_REPEATS, Observer, _anomalies
 from steward.world.server import StewardHost
 
@@ -50,7 +53,8 @@ def test_a_phantom_corner_box_and_a_robot_inside_it_are_explained():
     found = {a["kind"]: a for a in _anomalies([corner], set(), GT, {"p": [-1.5, -1.24, 0.0]})}
     assert set(found) == {"phantom", "robot-inside"}
     assert "凹进去的墙角被当成了凸出的立方体" in found["phantom"]["analysis"]
-    assert "chair-1" in found["phantom"]["analysis"] and "导航与停靠规划会全部失败" in found["robot-inside"]["analysis"]
+    assert "chair-1" in found["phantom"]["analysis"]
+    assert "水平投影重叠" in found["robot-inside"]["message"]
     table = _ent("e:6", "table", [0.6, -0.9, 0.38], [1.2, 0.8, 0.76])
     assert _anomalies([table], {"e:6"}, GT, {"p": [-1.5, -1.24, 0.0]}) == [], "a matched object far from the robot is fine"
 
@@ -86,3 +90,55 @@ def test_a_large_object_the_robot_has_not_seen_since_it_was_moved_is_stale_memor
     assert _anomalies([old_table], set(), GT, {"p": [0.6, -2.0, 0.0]}, stamp=50.0) == []
     old_table["pose"]["t"] = 48.0
     assert [a["kind"] for a in _anomalies([old_table], set(), GT, {"p": [0.6, -2.0, 0.0]}, stamp=50.0)] == ["phantom"]
+
+
+def test_imported_dishwasher_uses_visible_countertop_and_live_odometry(tmp_path):
+    host = StewardHost(tmp_path, scenario="robocasa365-load-dishwasher", freeze_idle=True)
+    try:
+        sim = host.sim
+        robot = "w:robot-1"
+        dishwasher = sim.template.entity("w:dishwasher_1_left_group_1_main")
+        parts = {part: links for part, links, _ in sim.perception_parts(dishwasher)}
+        prefix = "dishwasher_1_left_group_1"
+        assert parts[dishwasher.id] == [f"{prefix}_main"]
+        assert parts[f"{dishwasher.id}/{prefix}_door"] == [f"{prefix}_door", f"{prefix}_Handle001"]
+        assert parts[f"{dishwasher.id}/{prefix}_rack0"] == [f"{prefix}_rack0"]
+        assert parts[f"{dishwasher.id}/{prefix}_rack1"] == [f"{prefix}_rack1"]
+        mask_part, _ = sim._geom_parts(robot)
+        def first_geom(suffix):
+            return sim.model.body_geomadr[sim.model.body(f"{prefix}_{suffix}").id]
+
+        assert len({mask_part[first_geom(suffix)] for suffix in ("main", "door", "rack0", "rack1")}) == 4
+        assert mask_part[first_geom("door")] == mask_part[first_geom("Handle001")]
+        gt, _ = host.observer._ground_truth(robot)
+        counter = next(entity for entity in gt if entity["id"] == "w:counter_1_left_group_1_main")
+        assert counter["center"][2] == pytest.approx(0.91, abs=0.08)
+        observed = _ent("e:1", "counter", [1.84, -3.43, 0.455], [1.56, 0.64, 0.91])
+        observed["pose"]["value"]["q"] = quat_from_yaw(np.pi / 2)
+        assert _anomalies([observed], set(), gt, None) == []
+        observed["pose"]["value"]["p"][2] += 0.5
+        assert [a["kind"] for a in _anomalies([observed], set(), gt, None)] == ["phantom"]
+
+        before = sim.odometry(robot)
+        owner = sim.pandaomron_control(robot, sim.episode, None, release=False)["owner"]
+        frame = [0.] * 12
+        frame[7], frame[9], frame[11] = 0.35, 0.25, 1.0
+        for _ in range(12):
+            sim.pandaomron_frame(robot, frame, sim.episode, sim.step_count, owner)
+        sensors = sim.sensors(robot)
+        after = sensors["odometry"]
+        assert abs(after["yaw"] - before["yaw"]) > 0.05
+        assert abs(after["x"] - before["x"]) > 0.02
+        _, world_pose = host.observer._ground_truth(robot)
+        np.testing.assert_allclose(world_pose["p"], [after["x"], after["y"], after["z"]])
+        np.testing.assert_allclose(matrix_from_quat(world_pose["q"]), matrix_from_quat(after["q"]))
+        estimator = EgoEstimator(pandaomron_robot())
+        estimator.update_body(sensors)
+        for camera in sim.robot_cameras(robot):
+            reconstructed = estimator.camera_pose(camera=camera["id"])
+            measured, _ = sim.camera_pose(robot, camera["id"])
+            np.testing.assert_allclose(reconstructed["p"], measured["p"], atol=0.001)
+            np.testing.assert_allclose(matrix_from_quat(reconstructed["q"]),
+                                       matrix_from_quat(measured["q"]), atol=0.001)
+    finally:
+        host.stop()

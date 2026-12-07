@@ -45,7 +45,7 @@ from steward.assets.agibot_g1 import (
 from steward.assets.xlerobot import BODY_ID as XLEROBOT_BODY, FINGERS as XLEROBOT_FINGERS, GRIPPER as XLEROBOT_GRIPPER
 from steward import rab_g1
 from steward.glrender import close_renderer, encode_image, free_camera
-from steward.math3d import matrix_from_quat, pose_compose, pose_inverse, quat_from_yaw, quat_mul, quat_normalize, yaw_from_quat
+from steward.math3d import matrix_from_quat, pose_compose, pose_inverse, quat_from_matrix, quat_from_yaw, quat_mul, quat_normalize, yaw_from_quat
 from steward.scene.extent import entity_body_ids, entity_obb
 from steward.scene.fasteners import FastenConfig
 from steward.world.episode_goal import KIND as EPISODE_CHECKS, EpisodeGoal
@@ -979,7 +979,9 @@ class WorldSim:
         with self.lock:
             names = self.build.names[robot_id]
             if not names.root_joints:
-                mount = self.template.entity(robot_id).pose.value
+                # Imported mobile bodies have native MJCF joints rather than generated planar
+                # root joints. Their robot frame moves even though the SceneState root is fixed.
+                mount = self._entity_pose(robot_id)
                 x, y, z = mount["p"]
                 return {"x": x, "y": y, "z": z, "yaw": yaw_from_quat(mount["q"]), "q": list(mount["q"]),
                         "sigma": {"pos": 0.0, "yaw": 0.0}}
@@ -1710,14 +1712,8 @@ class WorldSim:
             for ent in scene.entities:
                 names = self.build.names[ent.id]
                 tree: RigidTree = ent.rigid
-                root_type = tree.root.value
-                if root_type == "free":
-                    bid = self._root_body(ent.id)
-                    ent.pose = exact({"p": self.data.xpos[bid].tolist(), "q": quat_normalize(self.data.xquat[bid].tolist())})
-                elif root_type == "planar":
-                    x, y, yaw = (self._joint_q(j) for j in names.root_joints)
-                    z = ent.pose.value["p"][2]
-                    ent.pose = exact({"p": [x, y, z], "q": quat_from_yaw(yaw)})
+                if self._imported_model is not None or tree.root.value in ("free", "planar"):
+                    ent.pose = exact(self._entity_pose(ent.id))
                 for joint in tree.joints:
                     if joint.id in names.joints:
                         jid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, names.joints[joint.id])
@@ -1775,6 +1771,31 @@ class WorldSim:
     def entity_obb(self, entity_id: str, links: list[str] | None = None):
         with self.lock:
             return entity_obb(self.model, self.data, self.build.names[entity_id], links)
+
+    def perception_obb(self, entity_id: str, links: list[str] | None = None):
+        """Bounds of geometry that can produce an observation."""
+        with self.lock:
+            return entity_obb(self.model, self.data, self.build.names[entity_id], links,
+                              visible_only=self._imported_model is not None)
+
+    def perceived_counter_surfaces(self, entity_id: str) -> list[dict]:
+        """Visible horizontal slabs of a migrated countertop, which may have several sections."""
+        if self._imported_model is None or not self.template.entity(entity_id).category.value.startswith("counter_"):
+            return []
+        with self.lock:
+            surfaces = []
+            for bid in entity_body_ids(self.model, self.build.names[entity_id]):
+                start = self.model.body_geomadr[bid]
+                for gid in range(start, start + self.model.body_geomnum[bid]):
+                    if (self.model.geom_type[gid] != mujoco.mjtGeom.mjGEOM_BOX
+                            or self.model.geom_group[gid] > 2 or not self.model.geom_rgba[gid, 3]):
+                        continue
+                    half = self.model.geom_size[gid]
+                    rotation = self.data.geom_xmat[gid].reshape(3, 3)
+                    if half[2] <= 0.06 and min(half[:2]) >= 0.15 and abs(rotation[2, 2]) > 0.99:
+                        surfaces.append({"center": self.data.geom_xpos[gid].tolist(), "size": (2 * half).tolist(),
+                                         "yaw": yaw_from_quat(quat_from_matrix(rotation))})
+            return surfaces
 
     def entity_collision_boxes(self, entity_id: str) -> list[int]:
         """Return the model's collidable box geoms that belong to this world entity."""
@@ -1915,11 +1936,28 @@ class WorldSim:
         drawers are reported as separate parts; everything else as the whole entity."""
         if ent.role == "environment":
             return [(f"{ent.id}/{link.id}", [link.id], "wall") for link in ent.rigid.links if link.id != "floor"]
+        if self._imported_model is not None and ent.role == "fixture" and ent.rigid.joints:
+            return self._imported_fixture_parts(ent)
         drawers = [link.id for link, _ in self._handle_links(ent)]
         if not drawers:
             return [(ent.id, None, ent.category.value)]
         rest = [link.id for link in ent.rigid.links if link.id not in drawers]
         return [(ent.id, rest, ent.category.value)] + [(f"{ent.id}/{d}", [d], "drawer") for d in drawers]
+
+    def _imported_fixture_parts(self, ent) -> list[tuple[str, list[str], str]]:
+        """Separate each movable assembly from the housing in RGB-D masks and Observer bounds."""
+        names = self.build.names[ent.id]
+        links = dict(zip(entity_body_ids(self.model, names), names.bodies, strict=True))
+        movers = {self.model.body(names.bodies[joint.child]).id for joint in ent.rigid.joints}
+        base = self._root_body(ent.id)
+        groups = {base: []}
+        for body, link in links.items():
+            root = body
+            while root != base and root not in movers:
+                root = int(self.model.body_parentid[root])
+            groups.setdefault(root, []).append(link)
+        return [(ent.id if body == base else f"{ent.id}/{links[body]}", members, ent.category.value)
+                for body, members in groups.items()]
 
     def rgbd(self, robot_id: str, sensor_id: str | None = None, timeout: float = 10.0) -> bytes:
         """One RGB-D frame of a robot camera (``sensor_id`` None: the primary one). With

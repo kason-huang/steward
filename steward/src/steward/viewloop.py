@@ -13,12 +13,13 @@ from __future__ import annotations
 import collections
 import json
 import math
+import re
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from steward.net import Binary
+from steward.net import Binary, HttpError
 
 MAX_FPS = 30.0
 SIZE_RANGE = (64, 2048)
@@ -153,6 +154,10 @@ class ViewLoop:
         self._wake.set()
         return self.status()
 
+    def settings(self) -> ViewSettings | None:
+        with self._lock:
+            return self._settings
+
     def latest(self, after: int | None = None) -> Frame | None:
         """The newest frame unless it is the one the viewer already has; counts as viewing. Ticks are
         compared for identity, not order: a new rate (ticks are counted per frame period) or a
@@ -217,6 +222,54 @@ class ViewLoop:
         finally:
             if self._close is not None:
                 self._close()
+
+
+class ConsoleViews:
+    """Keep a bounded set of independent page views alongside the default view."""
+
+    def __init__(self, make_loop: Callable[[str], ViewLoop]):
+        self._make_loop = make_loop
+        self._lock = threading.Lock()
+        self._pages: dict[str, tuple[ViewLoop, float]] = {}
+        self._closed = False
+
+    def get(self, session: str, *, viewing: bool = False) -> ViewLoop | None:
+        with self._lock:
+            if session not in self._pages:
+                return None
+            loop, _ = self._pages[session]
+            if viewing:
+                self._pages[session] = loop, time.monotonic()
+            return loop
+
+    def configure(self, session: str, settings: ViewSettings) -> ViewLoop:
+        if re.fullmatch(r"[0-9a-f]{32}", session) is None:
+            raise HttpError(400, "invalid console view session")
+        with self._lock:
+            if self._closed:
+                raise HttpError(503, "console views are shutting down")
+            now = time.monotonic()
+            if session in self._pages:
+                loop, _ = self._pages[session]
+            else:
+                for old, (idle, seen) in list(self._pages.items()):
+                    if now - seen > IDLE_S:
+                        del self._pages[old]
+                        idle.stop()
+                if len(self._pages) >= 8:
+                    raise HttpError(429, "too many active console views")
+                loop = self._make_loop(session).start()
+            self._pages[session] = loop, now
+            loop.configure(settings)
+            return loop
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            loops = [loop for loop, _ in self._pages.values()]
+            self._pages.clear()
+        for loop in loops:
+            loop.stop()
 
 
 def frame_response(frame: Frame, status: dict) -> Binary:

@@ -49,7 +49,7 @@ from steward.scene.extent import entity_body_ids
 from steward.scene.mjcf import APPEARANCE_MODES, build_mjcf
 from steward.scene.schema import SceneState
 from steward.world.chat import ChatConfig, HarnessChat
-from steward.viewloop import ViewLoop, ViewSettings, frame_response
+from steward.viewloop import ConsoleViews, ViewLoop, ViewSettings, frame_response
 from steward.world.goals import evaluate as evaluate_goal
 from steward.world.goals import score_placement
 from steward.world.host_guests import assess_host_guests
@@ -156,9 +156,15 @@ class StewardHost:
         # planned or recorded left over.
         self.before_episode_reset: Callable[[], None] | None = None
         self.view_settings: ViewSettings | None = None
-        renderer = WorldViewRenderer(lambda: self.sim)
-        self.world_view = ViewLoop("world", renderer.render, renderer.close)
+
+        def make_view(name):
+            renderer = WorldViewRenderer(lambda: self.sim)
+            return ViewLoop(name, renderer.render, renderer.close)
+
+        self.world_view = make_view("world")
+        self.console_views = ConsoleViews(make_view)
         self.studio_view = StudioWorldView()
+        self._studio_view_settings: ViewSettings | None = None
         self.robot_camera_studio = StudioWorldView()
         if scenario is not None:
             self.load_episode(scenario)
@@ -341,7 +347,8 @@ class StewardHost:
         if self.sim is not None:
             self.sim.pump(timeout)
             self._finish_stock_tray_if_ready()
-            self.studio_view.update(self.sim, self.view_settings.camera if self.view_settings else None)
+            studio_settings = self._studio_view_settings or self.view_settings
+            self.studio_view.update(self.sim, studio_settings.camera if studio_settings else None)
             self.robot_camera_studio.update(self.sim, None)
         else:
             time.sleep(timeout)
@@ -450,7 +457,7 @@ class StewardHost:
                 self._ego_targets[robot] = previous
             raise
         if self.view_settings is not None:
-            self._configure_robot_view(target.url)
+            self._configure_robot_view(target.url, self.view_settings)
 
     def detach_ego_api(self, robot: str) -> None:
         """Remove a departing API from frame relay and console task selection."""
@@ -516,6 +523,7 @@ class StewardHost:
             server.stop()
         self.wca.stop()
         self.world_view.stop()
+        self.console_views.close()
         self.studio_view.close()
         self.robot_camera_studio.close()
         self.sensor_cameras.close()
@@ -627,8 +635,12 @@ class StewardHost:
 
         def studio(q, b):
             def start():
-                camera = self.view_settings.camera if self.view_settings else None
-                return {"url": self.studio_view.start(self._require_sim(), camera),
+                session = q.get("session")
+                view = self.console_views.get(session) if session is not None else self.world_view
+                settings = view.settings() if view is not None else None
+                url = self.studio_view.start(self._require_sim(), settings.camera if settings else None)
+                self._studio_view_settings = settings if session is not None else None
+                return {"url": url,
                         "collisionBoxEntity": self.studio_view.collision_box_entity}
             return self.on_main(start)
 
@@ -664,15 +676,17 @@ class StewardHost:
 
         def frame(q, b):
             after = q.get("after")
+            session = q.get("session")
+            view = self.image_view(session, viewing=True)
             if q.get("view", "world") == "world":
-                found = self.world_view.latest(int(after) if after else None)
+                found = view.latest(int(after) if after else None)
                 if found is not None and self.sim is not None and found.meta.get("episode") == self.sim.episode:
-                    return frame_response(found, self.world_view.status())
-                status = self.world_view.status()
+                    return frame_response(found, view.status())
+                status = view.status()
                 if status["error"] and status["frame"] is None:
                     raise HttpError(503, f"the world view cannot render: {status['error']}")
                 return NO_CONTENT
-            return self._relay_ego_frame(q.get("robot") or next(iter(self.ego_apis), None), after)
+            return self._relay_ego_frame(q.get("robot") or next(iter(self.ego_apis), None), after, session, view.settings())
 
         return {
             ("GET", "/"): console_page,
@@ -686,8 +700,8 @@ class StewardHost:
             ("GET", "/console/frame"): guard(frame),
             ("GET", "/console/segmentation"): guard(lambda q, b: self._relay_segmentation(q)),
             ("GET", "/console/localization"): guard(self._console_localization),
-            ("GET", "/console/view"): guard(lambda q, b: self.view_state()),
-            ("POST", "/console/view"): guard(lambda q, b: self.set_view(b)),
+            ("GET", "/console/view"): guard(lambda q, b: self.view_state(q.get("session"))),
+            ("POST", "/console/view"): guard(lambda q, b: self.set_view(b, q.get("session"))),
             ("GET", "/wca/status"): guard(lambda q, b: {"scenario": (self.scenario or {}).get("name"),
                                                         **(self.sim.status() if self.sim else {"loaded": False})}),
             ("GET", "/wca/scene"): guard(lambda q, b: self._require_sim().world_state()),
@@ -794,47 +808,62 @@ class StewardHost:
         return {"robot": robot, "perception": self.active_perception_alerts()}
 
     # ------------------------------------------------------------------ views
-    def set_view(self, body: dict) -> dict:
+    def image_view(self, session: str | None, *, viewing: bool = False) -> ViewLoop:
+        if session is None:
+            return self.world_view
+        view = self.console_views.get(session, viewing=viewing)
+        if view is None:
+            raise HttpError(409, "the console view is not configured; POST /console/view first")
+        return view
+
+    def set_view(self, body: dict, session: str | None = None) -> dict:
         """Apply console view settings to the World State view and every attached robot's Ego-State
         view, so both render the same camera at the same rate on the shared frame clock."""
         try:
-            self.view_settings = ViewSettings.parse(body)
+            settings = ViewSettings.parse(body)
         except ValueError as exc:
             raise HttpError(400, str(exc)) from None
-        self.world_view.configure(self.view_settings)
+        if session is None:
+            self.view_settings = settings
+            self.world_view.configure(settings)
+        else:
+            self.console_views.configure(session, settings)
         for url in self.ego_apis.values():
-            self._configure_robot_view(url)
-        return self.view_state()
+            self._configure_robot_view(url, settings, session)
+        return self.view_state(session)
 
-    def view_state(self) -> dict:
+    def view_state(self, session: str | None = None) -> dict:
         """Status of the World State view and of each robot's Ego-State view (``error`` when unreachable)."""
         robots = {}
+        query = "?" + urlencode({"session": session}) if session is not None else ""
         for robot, url in self.ego_apis.items():
             try:
-                robots[robot] = call("GET", f"{url}/ego/view", timeout=1.0)
+                robots[robot] = call("GET", f"{url}/ego/view{query}", timeout=1.0)
             except (HttpError, OSError) as exc:  # the robot's view is reported as unavailable
                 robots[robot] = {"error": f"Ego API unreachable: {exc}"}
-        return {"world": self.world_view.status(), "ego": robots}
+        return {"world": self.image_view(session).status(), "ego": robots}
 
-    def _configure_robot_view(self, url: str) -> None:
+    def _configure_robot_view(self, url: str, settings: ViewSettings, session: str | None = None) -> None:
+        query = "?" + urlencode({"session": session}) if session is not None else ""
         try:
-            call("POST", f"{url}/ego/view", self.view_settings.to_dict(), timeout=1.0)
+            call("POST", f"{url}/ego/view{query}", settings.to_dict(), timeout=1.0)
         except (HttpError, OSError):  # the next frame request retries; view_state reports the failure
             pass
 
-    def _relay_ego_frame(self, robot: str | None, after: str | None):
+    def _relay_ego_frame(self, robot: str | None, after: str | None, session: str | None, settings: ViewSettings | None):
         """The newest Ego-State frame from the robot's Ego API, passed through unchanged."""
         url = self.ego_apis.get(robot or "")
         if url is None:
             raise HttpError(404, f"no Ego API is attached for robot {robot!r}")
+        query = urlencode({k: v for k, v in {"after": after, "session": session}.items() if v is not None})
         try:
-            status, body, headers = fetch(f"{url}/ego/view/frame" + (f"?after={int(after)}" if after else ""), timeout=2.0)
+            status, body, headers = fetch(f"{url}/ego/view/frame?{query}", timeout=2.0)
         except HttpError as exc:
             if exc.status == 409:
                 # The robot's view has no settings yet (it just started, or the console has not sent
                 # its camera yet): pass ours on if we have them; either way a frame follows shortly.
-                if self.view_settings is not None:
-                    self._configure_robot_view(url)
+                if settings is not None:
+                    self._configure_robot_view(url, settings, session)
                 return NO_CONTENT
             raise
         except OSError as exc:

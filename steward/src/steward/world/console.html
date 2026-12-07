@@ -531,6 +531,9 @@ const NAMES = { table: '餐桌', counter: '操作台', cabinet: '柜子', sidebo
 const COLOR_NAMES = { red: '红', green: '绿', blue: '蓝', black: '黑', white: '白', gray: '灰', clear: '透明' };
 const TABLEWARE = new Set(['bowl', 'cup', 'mug', 'plate', 'wine_glass']);
 const RENDER_W = 1024, RENDER_H = 768;
+const viewSession = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+  value => value.toString(16).padStart(2, '0')).join('');
+const viewSessionQuery = 'session=' + viewSession;
 let state = null, robotId = null, view = null, viewKey = '';
 let appearanceDraft = null;
 const panes = {
@@ -557,7 +560,7 @@ async function setWorldViewMode() {
     if (!window.crossOriginIsolated || !('credentialless' in $('studioFrame'))) {
       throw new Error('请通过本机 Chrome 或 Edge 打开 Console');
     }
-    const { url, collisionBoxEntity } = await api('POST', '/console/studio', {});
+    const { url, collisionBoxEntity } = await api('POST', '/console/studio?' + viewSessionQuery, {});
     if (request !== studioRequest) return;
     stopNavigation();
     studioActive = true;
@@ -836,9 +839,9 @@ async function pullFrame(name) {
   try {
     const after = pane.index == null ? '' : `&after=${pane.index}`;
     const robot = name === 'ego' ? `&robot=${encodeURIComponent(robotId)}` : '';
-    const res = await fetch(`/console/frame?view=${name}${robot}${after}`, { cache: 'no-store' });
+    const res = await fetch(`/console/frame?${viewSessionQuery}&view=${name}${robot}${after}`, { cache: 'no-store' });
     if (name === 'world' && studioActive) return;
-    if (res.status === 204) return;
+    if (res.status === 204 || res.status === 409) return;
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       setText($(pane.label), `· ${data.error || `HTTP ${res.status}`}`);
@@ -865,7 +868,8 @@ async function postView() {
   viewPosting = true;
   try {
     const { lookat, distance, azimuth, elevation } = view;
-    await api('POST', '/console/view', { camera: { lookat, distance, azimuth, elevation }, fps, width: RENDER_W, height: RENDER_H });
+    await api('POST', '/console/view?' + viewSessionQuery,
+      { camera: { lookat, distance, azimuth, elevation }, fps, width: RENDER_W, height: RENDER_H });
   } catch (e) {
     stopNavigation(false);
     viewDirty = false;
@@ -2261,8 +2265,8 @@ async function refreshSegmentation() {
 
 // ------------------------------------------------------------------ scenarios & bodies
 // ---------------------------------------------------------------- body & scenario
-// The body (embodiment) and the scenario are chosen apart: any registered body takes any scenario
-// (its robot keeps the scenario's id and start pose). The body is compiled into the world model,
+// Ordinary scenarios allow a choice of body. Some scenarios provide a fixed body.
+// The body is compiled into the world model,
 // so a load is what changes it, with a confirmation, because it means a new episode and another
 // Ego Runtime. The host remembers the body for later loads.
 let catalog = [];
@@ -2283,20 +2287,12 @@ function loadedBody() {
 }
 function selectedBody() { return $('body').value; }
 let previousScenarioBody = null;
-function syncScenarioBody() {
-  const select = $('body');
+function scenarioBodyOptions() {
   const scene = catalog.find(s => s.name === $('scenario').value);
-  if (scene?.fixedBody) {
-    if (!select.disabled) previousScenarioBody = select.value;
-    select.value = scene.fixedBody;
-    select.disabled = true;
-  } else if (select.disabled) {
-    select.disabled = false;
-    const previous = previousScenarioBody && previousScenarioBody !== 'robocasa-panda-omron'
-      ? previousScenarioBody : scenarioBody(scene);
-    if (bodies.some(body => body.id === previous)) select.value = previous;
-    previousScenarioBody = null;
-  }
+  const fixed = scene?.fixedBody;
+  const body = fixed && (Object.values(scene.robots || {}).find(robot => robot.id === fixed)
+    || { id: fixed, label: fixed });
+  return { options: body ? [body] : bodies, fixed, scene };
 }
 function fillScenarios(preferred) {
   const sel = $('scenario');
@@ -2310,20 +2306,24 @@ function fillScenarios(preferred) {
   }).join('');
   const want = catalog.some(s => s.name === preferred) ? preferred : (catalog[0] ? catalog[0].name : '');
   if (want) sel.value = want;
-  syncScenarioBody();
-  updateLoadButton();
+  renderBodies();
 }
 function renderBodies() {
   const sel = $('body');
-  const key = bodies.map(b => `${b.id}:${b.label}`).join('|');
+  const { options, fixed, scene } = scenarioBodyOptions();
+  const wasFixed = sel.disabled;
+  if (fixed && !wasFixed) previousScenarioBody = sel.value || null;
+  const keep = wasFixed && !fixed ? previousScenarioBody || scenarioBody(scene) : sel.value;
+  const key = options.map(b => `${b.id}:${b.label}`).join('|');
   if (sel.dataset.key !== key) {
-    const keep = sel.value;
     sel.dataset.key = key;
-    sel.innerHTML = bodies.map(b => `<option value="${esc(b.id)}">${esc(b.label)}</option>`).join('');
-    const want = bodies.some(b => b.id === keep) ? keep : loadedBody();
-    if (want && bodies.some(b => b.id === want)) sel.value = want;
+    sel.innerHTML = options.map(b => `<option value="${esc(b.id)}">${esc(b.label)}</option>`).join('');
   }
-  const body = bodies.find(b => b.id === sel.value) || {};
+  const want = [fixed, keep, loadedBody(), options[0]?.id].find(id => options.some(b => b.id === id));
+  if (want) sel.value = want;
+  sel.disabled = Boolean(fixed);
+  if (!fixed) previousScenarioBody = null;
+  const body = options.find(b => b.id === sel.value) || {};
   const running = state && state.embodiments ? bodyLabel(state.embodiments) : null;
   sel.title = `${body.label || '本体'}${body.description ? '\n' + body.description : ''}`
     + (running ? `\n\n当前运行：${running}` : '');
@@ -2367,13 +2367,12 @@ async function loadScenarios() {
     catalog = res.catalog || res.scenarios.map(name => ({ name, robots: {}, built: true }));
     bodies = res.bodies || [];
     hostBody = res.body || null;
-    renderBodies();
     // Keep the operator's place: the scenario they are looking at, else the loaded one.
     fillScenarios($('scenario').value || (state && state.scenario) || '');
   } catch (e) { showError(e); }
 }
 $('body').onchange = () => renderBodies();
-$('scenario').onchange = () => { syncScenarioBody(); updateLoadButton(); };
+$('scenario').onchange = () => renderBodies();
 $('appearance').onchange = event => { appearanceDraft = event.target.value; };
 $('load').onclick = async () => {
   if (episodeLoadingMessage) return;
@@ -2381,7 +2380,7 @@ $('load').onclick = async () => {
   const body = selectedBody();
   const appearance = appearanceDraft ?? state?.appearance;
   const now = state?.loaded ? bodyLabel(state.embodiments) : null;
-  const next = bodies.find(b => b.id === body)?.label;
+  const next = scenarioBodyOptions().options.find(b => b.id === body)?.label;
   const switching = now && next && loadedBody() !== body;
   if (switching && !confirm(
     `切换本体：${now} → ${next}\n\n本体编译在世界模型里，这不是热切换：会重开 Episode，停掉当前机器人的运行时，再拉起新本体的运行时。继续？`)) return;
@@ -2465,7 +2464,9 @@ paced(refresh, () => Math.min(fps, 5));
 paced(refreshLocalization, () => 5);
 ticked(() => pullFrame('world'));
 ticked(() => pullFrame('ego'));
-setInterval(postView, 5000);
+function postVisibleView() { if (!document.hidden) postView(); }
+document.addEventListener('visibilitychange', postVisibleView);
+setInterval(postVisibleView, 5000);
 paced(refreshRobotCamera, () => fps);
 paced(refreshSegmentation, () => 1);
 refreshChat();

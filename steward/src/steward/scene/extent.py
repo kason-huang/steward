@@ -77,7 +77,7 @@ def entity_body_ids(model: mujoco.MjModel, names: EntityNames, links: list[str] 
 
 
 def entity_obb(model: mujoco.MjModel, data: mujoco.MjData, names: EntityNames,
-               links: list[str] | None = None) -> Obb:
+               links: list[str] | None = None, *, visible_only: bool = False) -> Obb | None:
     """Root-aligned bounds, using contact geometry for imported surfaces that have colliders."""
     body_ids = entity_body_ids(model, names, links)
     contact_bounds = {mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, name)
@@ -90,6 +90,8 @@ def entity_obb(model: mujoco.MjModel, data: mujoco.MjData, names: EntityNames,
     for bid in body_ids:
         first = model.body_geomadr[bid]
         for gid in range(first, first + model.body_geomnum[bid]):
+            if visible_only and (model.geom_group[gid] > 2 or model.geom_rgba[gid, 3] == 0):
+                continue
             if bid in contact_bounds and model.geom_group[gid] == 1:
                 continue
             r_g = data.geom_xmat[gid].reshape(3, 3)
@@ -117,6 +119,8 @@ def entity_obb(model: mujoco.MjModel, data: mujoco.MjData, names: EntityNames,
                         corner_r = r_root.T @ (corner_w - p_root)
                         lo = np.minimum(lo, corner_r)
                         hi = np.maximum(hi, corner_r)
+    if visible_only and not np.isfinite(lo).all():
+        return None
     center_r = (lo + hi) / 2.0
     center_w = p_root + r_root @ center_r
     return Obb(center=center_w.tolist(), quat=quat_from_matrix(r_root), size=(hi - lo).tolist())
