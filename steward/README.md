@@ -331,6 +331,10 @@ The live SAM check sends a synthetic image to the [configured SAM service](confi
 
 `Steward extensions` reports independent results for Python tests outside the required manifests, RSI, and the Steward Harness and Skill tests. Leave this check optional in branch protection. Live SAM localization experiments and live Skill tests remain opt-in. [Steward CI workflow](../.github/workflows/ci-steward.yml)
 
+## RoboCasa365 validation
+
+Run `python -m steward.robocasa_baseline` in the native simulation environment to capture a PandaOmron baseline. Use `python -m steward.robocasa_online` for live Xiaomi inference and DeepSeek Harness handoff trials, then `python -m steward.robocasa_preview` to view camera images, videos, control transitions, and native scores. [Deployment and validation commands](openspec/changes/validate-robocasa365-policy-handoff/validation.md#部署与查看)
+
 ## Windows
 
 Steward runs on Windows with the same commands: `uv sync` installs the `steward` executable under `.venv\Scripts`, and every `.sh` script has a PowerShell counterpart with the same name and arguments. If PowerShell refuses unsigned scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.

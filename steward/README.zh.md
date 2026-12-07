@@ -331,6 +331,10 @@ steward batch-ab --config steward/config/examples/batch-ab.toml --dry-run
 
 `Steward extensions` 独立报告必需清单之外的 Python 用例、RSI、Steward Harness 和 Skill 的测试结果。该检查在分支保护中设为可选。使用真实 SAM 的定位实验和真实 Skill 测试仍需手动启用。[Steward CI 工作流](../.github/workflows/ci-steward.yml)
 
+## RoboCasa365 验证
+
+在独立的原版仿真环境中用 `python -m steward.robocasa_baseline` 记录 PandaOmron 基线，用 `python -m steward.robocasa_online` 执行 Xiaomi 在线推理与 DeepSeek Harness 交接试验，再用 `python -m steward.robocasa_preview` 查看相机、录像、控制权事件和原版评分。[部署与验证命令](openspec/changes/validate-robocasa365-policy-handoff/validation.md#部署与查看)
+
 ## Windows
 
 Windows 上使用同样的命令：`uv sync` 把 `steward` 可执行文件装在 `.venv\Scripts` 下，每个 `.sh` 脚本都有同名、同参数的 PowerShell 版本。如果 PowerShell 拒绝运行未签名脚本，先执行一次 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`。
