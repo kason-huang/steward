@@ -41,7 +41,7 @@
   /* Give the Studio 4.0.1 footer its own space below the clipped camera viewport. */
   #vpRobotStudio iframe { height: calc(100% + 32px); pointer-events: none; }
   #worldViewMode { margin-left: auto; }
-  #studioCollisionBoxes { max-width: min(50%, 18rem); }
+  #worldObjectBounds, #studioCollisionBoxes { max-width: min(50%, 18rem); }
   #studioCollisionQuery { max-width: min(100%, 18rem); }
   .panes > div { min-width: 0; }
   .pane-title { flex-wrap: wrap; }
@@ -281,6 +281,9 @@
           <select id="worldViewMode" aria-label="World State 视图">
             <option value="image">图像</option>
             <option value="studio">Studio 3D</option>
+          </select>
+          <select id="worldObjectBounds" aria-label="包围盒物体" title="选择一个物体显示虚线包围盒" disabled>
+            <option value="">包围盒 · 不显示</option>
           </select>
           <select id="studioCollisionBoxes" aria-label="碰撞盒物体" title="选择一个物体显示碰撞盒" hidden>
             <option value="">碰撞盒 · 选择物体</option>
@@ -556,6 +559,7 @@ async function setWorldViewMode() {
   error.hidden = true;
   if (mode.value === 'image') {
     studioActive = false;
+    $('worldObjectBounds').hidden = false;
     $('studioCollisionBoxes').hidden = true;
     $('studioCollisionSearch').hidden = true;
     setStudioCollisionSearch(false);
@@ -573,6 +577,7 @@ async function setWorldViewMode() {
     if (request !== studioRequest) return;
     stopNavigation();
     studioActive = true;
+    $('worldObjectBounds').hidden = true;
     studioCollisionBoxEntity = collisionBoxEntity ?? null;
     $('studioCollisionBoxes').hidden = collisionBoxEntity === undefined;
     $('studioCollisionSearch').hidden = $('studioCollisionBoxes').hidden;
@@ -817,19 +822,44 @@ function groupLabels(items) {
 }
 
 // ----------------------------------------------------------------- overlays
+let worldObjectChoices = '';
+function updateWorldObjectPicker() {
+  const picker = $('worldObjectBounds');
+  const objects = (state?.groundTruth || []).filter(g => g.role === 'object');
+  const choices = objects.map(g => [g.id, label(g.category, g.id)]);
+  const key = JSON.stringify(choices);
+  if (key === worldObjectChoices) return;
+  worldObjectChoices = key;
+  const selected = picker.value;
+  picker.replaceChildren(new Option('包围盒 · 不显示', ''),
+    ...choices.map(([id, name]) => new Option(name, id)));
+  picker.value = objects.some(g => g.id === selected) ? selected : '';
+  picker.disabled = objects.length === 0;
+}
+
 function drawWorldOverlay() {
   const cv = $('ovWorld'), ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, cv.width, cv.height);
   const cam = panes.world.rendered;
-  if (!state || !state.loaded || !cam || !$('showGtLabels').checked) return;
+  if (!state?.loaded || !cam) return;
   const p = painter(ctx, cameraFrame(cam));
+  const target = $('worldObjectBounds').value;
+  const selected = target && state.groundTruth.find(object => object.id === target);
+  if (selected?.quat) {
+    ctx.save();
+    ctx.shadowColor = '#0b0e12';
+    ctx.shadowBlur = 4;
+    drawObjectBounds(p, ctx, selected, '#ffd36a', true);
+    ctx.restore();
+  }
+  if (!$('showGtLabels').checked) return;
   const items = state.groundTruth.filter(g => g.role !== 'environment').map(g => ({
     kind: g.category, top: [g.center[0], g.center[1], g.center[2] + g.size[2] / 2 + 0.1],
     text: label(g.category, g.id), color: '#cfe6ff' }));
   for (const it of groupLabels(items)) p.text(it.top, it.text, it.color);
   p.flush();
 }
-function drawEgoBounds(p, ctx, object, color, dashed = false) {
+function drawObjectBounds(p, ctx, object, color, dashed = false) {
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = color;
   ctx.setLineDash(dashed ? [5, 5] : []);
@@ -914,18 +944,18 @@ function drawEgoOverlay() {
   }
   for (const it of groupLabels(items)) p.text(it.top, it.text, it.color);
   for (const object of ego.objects) {
-    if (activeIds.has(object.id)) drawEgoBounds(p, ctx, object, ACTIVE_TARGET_COLOR);
+    if (activeIds.has(object.id)) drawObjectBounds(p, ctx, object, ACTIVE_TARGET_COLOR);
   }
   if (selected) {
     if (activeIds.has(selected.id)) {
-      drawEgoBounds(p, ctx, selected, '#73e0ff', true);
+      drawObjectBounds(p, ctx, selected, '#73e0ff', true);
     } else {
-      drawEgoBounds(p, ctx, selected, '#73e0ff');
+      drawObjectBounds(p, ctx, selected, '#73e0ff');
     }
     if ($('showError').checked) {
       const id = robot.matches?.[selected.id];
       const truth = state.groundTruthParts?.[id] || state.groundTruth.find(g => g.id === id);
-      if (truth) drawEgoBounds(p, ctx, truth, '#f4f6f8', true);
+      if (truth) drawObjectBounds(p, ctx, truth, '#f4f6f8', true);
     }
   }
   p.flush();
@@ -1157,11 +1187,12 @@ $('thinkBody').addEventListener('click', async (event) => {
 async function refresh() {
   try {
     state = await api('GET', '/console/state');
+    updateWorldObjectPicker();
     renderStudioCollisionBoxes();
     showError(null);
     if (appearanceDraft === state.appearance) appearanceDraft = null;
     $('appearance').value = appearanceDraft ?? state.appearance ?? 'flat';
-    if (!state.loaded) { egoActiveAction = null; renderEgoAction(); updateLoadButton(); stopNavigation(false); setText($('clock'), '未加载 Episode'); renderEgoInspector(); renderSessionSkills(); renderMotionResume(); return; }
+    if (!state.loaded) { drawWorldOverlay(); egoActiveAction = null; renderEgoAction(); updateLoadButton(); stopNavigation(false); setText($('clock'), '未加载 Episode'); renderEgoInspector(); renderSessionSkills(); renderMotionResume(); return; }
     robotId = robotId && state.robots[robotId] ? robotId : Object.keys(state.robots)[0];
     const key = `${state.scenario}|${state.episode}|${state.view.lookat}|${state.view.distance}`;
     if (key !== viewKey) { stopNavigation(false); viewKey = key; view = presetView('south'); panes.world.rendered = panes.ego.rendered = null;
@@ -2610,6 +2641,7 @@ for (const id of ['showGtLabels', 'showEgoLabels', 'showSigma', 'showError']) $(
 
 $('fps').value = String(fps);
 $('worldViewMode').onchange = setWorldViewMode;
+$('worldObjectBounds').onchange = drawWorldOverlay;
 $('studioCollisionBoxes').onchange = selectStudioCollisionBoxEntity;
 $('studioCollisionSearch').onclick = () => setStudioCollisionSearch($('studioCollisionQuery').hidden);
 $('studioCollisionQuery').oninput = renderStudioCollisionBoxes;
