@@ -704,7 +704,7 @@ class StewardHost:
         return {
             ("GET", "/"): console_page,
             ("GET", "/console"): console_page,
-            ("GET", "/console/state"): guard(lambda q, b: console_state(self)),
+            ("GET", "/console/state"): guard(lambda q, b: console_state(self, q.get("collision"))),
             ("POST", "/console/studio"): guard(studio),
             ("POST", "/console/studio/collision-boxes"): guard(studio_collision_boxes),
             ("POST", "/console/camera/studio"): guard(camera_studio),

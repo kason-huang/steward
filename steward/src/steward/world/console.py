@@ -15,6 +15,7 @@ from steward.assets.agibot_g1 import BODY_ID as G1_BODY
 from steward.ego.view import ego_display_style
 from steward.math3d import quat_rotate, yaw_from_quat
 from steward.net import HttpError
+from steward.world.collision_view import collision_wireframe
 from steward.world.thinking import thinking_state, thinking_text
 
 CONSOLE_HTML = Path(__file__).with_name("console.html")
@@ -32,8 +33,8 @@ def _box(entity_id: str, category: str, role: str, obb) -> dict:
             "upright": quat_rotate(obb.quat, [0.0, 0.0, 1.0])[2] > UPRIGHT_COS}
 
 
-def console_state(host) -> dict:
-    """Everything one console refresh needs, in a single response."""
+def console_state(host, collision_entity: str | None = None) -> dict:
+    """Collect one Console refresh, with optional collision geometry for the selected object."""
     sim = host.sim
     if sim is None:
         return {"loaded": False, "scenario": None, "appearance": host.appearance}
@@ -87,8 +88,16 @@ def console_state(host) -> dict:
             "elevation": -50.0, "fovy": sim.free_camera_fovy}
     if (host.scenario or {}).get("view"):
         view.update({key: value for key, value in host.scenario["view"].items() if key in view})
+    collision = {}
+    if collision_entity and any(g["id"] == collision_entity and g["role"] == "object" for g in ground_truth):
+        collision["collisionWireframe"] = {
+            "entity": collision_entity,
+            "geoms": collision_wireframe(sim, collision_entity),
+        }
     return {
+        **collision,
         "loaded": True,
+
         "episode": sim.episode,
         "view": view,
         "scenario": (host.scenario or {}).get("name"),

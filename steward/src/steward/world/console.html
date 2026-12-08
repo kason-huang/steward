@@ -41,7 +41,7 @@
   /* Give the Studio 4.0.1 footer its own space below the clipped camera viewport. */
   #vpRobotStudio iframe { height: calc(100% + 32px); pointer-events: none; }
   #worldViewMode { margin-left: auto; }
-  #worldObjectBounds, #studioCollisionBoxes { max-width: min(50%, 18rem); }
+  #worldObjectBounds, #worldObjectCollision, #studioCollisionBoxes { max-width: min(50%, 18rem); }
   #studioCollisionQuery { max-width: min(100%, 18rem); }
   .panes > div { min-width: 0; }
   .pane-title { flex-wrap: wrap; }
@@ -284,6 +284,9 @@
           </select>
           <select id="worldObjectBounds" aria-label="包围盒物体" title="选择一个物体显示虚线包围盒" disabled>
             <option value="">包围盒 · 不显示</option>
+          </select>
+          <select id="worldObjectCollision" aria-label="碰撞体物体" title="选择一个物体显示当前生效的 MuJoCo 碰撞体" disabled>
+            <option value="">碰撞体 · 不显示</option>
           </select>
           <select id="studioCollisionBoxes" aria-label="碰撞盒物体" title="选择一个物体显示碰撞盒" hidden>
             <option value="">碰撞盒 · 选择物体</option>
@@ -560,6 +563,7 @@ async function setWorldViewMode() {
   if (mode.value === 'image') {
     studioActive = false;
     $('worldObjectBounds').hidden = false;
+    $('worldObjectCollision').hidden = false;
     $('studioCollisionBoxes').hidden = true;
     $('studioCollisionSearch').hidden = true;
     setStudioCollisionSearch(false);
@@ -578,6 +582,7 @@ async function setWorldViewMode() {
     stopNavigation();
     studioActive = true;
     $('worldObjectBounds').hidden = true;
+    $('worldObjectCollision').hidden = true;
     studioCollisionBoxEntity = collisionBoxEntity ?? null;
     $('studioCollisionBoxes').hidden = collisionBoxEntity === undefined;
     $('studioCollisionSearch').hidden = $('studioCollisionBoxes').hidden;
@@ -823,18 +828,61 @@ function groupLabels(items) {
 
 // ----------------------------------------------------------------- overlays
 let worldObjectChoices = '';
-function updateWorldObjectPicker() {
-  const picker = $('worldObjectBounds');
+function updateWorldObjectPickers() {
   const objects = (state?.groundTruth || []).filter(g => g.role === 'object');
   const choices = objects.map(g => [g.id, label(g.category, g.id)]);
   const key = JSON.stringify(choices);
   if (key === worldObjectChoices) return;
   worldObjectChoices = key;
-  const selected = picker.value;
-  picker.replaceChildren(new Option('包围盒 · 不显示', ''),
-    ...choices.map(([id, name]) => new Option(name, id)));
-  picker.value = objects.some(g => g.id === selected) ? selected : '';
-  picker.disabled = objects.length === 0;
+  for (const [pickerId, emptyLabel] of [
+    ['worldObjectBounds', '包围盒 · 不显示'],
+    ['worldObjectCollision', '碰撞体 · 不显示'],
+  ]) {
+    const picker = $(pickerId);
+    const selected = picker.value;
+    picker.replaceChildren(new Option(emptyLabel, ''),
+      ...choices.map(([id, name]) => new Option(name, id)));
+    picker.value = objects.some(g => g.id === selected) ? selected : '';
+    picker.disabled = objects.length === 0;
+  }
+}
+
+function drawObjectBounds(ctx, painter, { center, size, quat }) {
+  const [w, x, y, z] = quat;
+  // Columns of the rotation matrix for the box's local axes.
+  const axes = [
+    [1 - 2 * (y*y + z*z), 2 * (x*y + w*z), 2 * (x*z - w*y)],
+    [2 * (x*y - w*z), 1 - 2 * (x*x + z*z), 2 * (y*z + w*x)],
+    [2 * (x*z + w*y), 2 * (y*z - w*x), 1 - 2 * (x*x + y*y)],
+  ];
+  const corners = Array.from({ length: 8 }, (_, corner) => center.map((coordinate, i) =>
+    axes.reduce((value, axis, j) =>
+      value + axis[i] * size[j] * (corner & (1 << j) ? 0.5 : -0.5), coordinate)));
+  ctx.save();
+  ctx.strokeStyle = '#ffd36a';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([6, 4]);
+  ctx.shadowColor = '#0b0e12';
+  ctx.shadowBlur = 4;
+  for (let corner = 0; corner < corners.length; corner++) {
+    for (const axis of [1, 2, 4]) {
+      if (!(corner & axis)) painter.line(corners[corner], corners[corner | axis]);
+    }
+  }
+  ctx.restore();
+}
+
+function drawCollisionWireframe(ctx, painter, geoms) {
+  ctx.save();
+  ctx.strokeStyle = '#58e0ff';
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = '#0b0e12';
+  ctx.shadowBlur = 3;
+  ctx.setLineDash([]);
+  for (const { points, edges } of geoms) {
+    for (const [a, b] of edges) painter.line(points[a], points[b]);
+  }
+  ctx.restore();
 }
 
 function drawWorldOverlay() {
@@ -851,6 +899,10 @@ function drawWorldOverlay() {
     ctx.shadowBlur = 4;
     drawObjectBounds(p, ctx, selected, '#ffd36a', true);
     ctx.restore();
+  }
+  const collision = state.collisionWireframe;
+  if (collision?.entity === $('worldObjectCollision').value) {
+    drawCollisionWireframe(ctx, p, collision.geoms);
   }
   if (!$('showGtLabels').checked) return;
   const items = state.groundTruth.filter(g => g.role !== 'environment').map(g => ({
@@ -1186,8 +1238,10 @@ $('thinkBody').addEventListener('click', async (event) => {
 
 async function refresh() {
   try {
-    state = await api('GET', '/console/state');
-    updateWorldObjectPicker();
+    const collision = studioActive ? '' : $('worldObjectCollision').value;
+    const query = collision ? `?collision=${encodeURIComponent(collision)}` : '';
+    state = await api('GET', '/console/state' + query);
+    updateWorldObjectPickers();
     renderStudioCollisionBoxes();
     showError(null);
     if (appearanceDraft === state.appearance) appearanceDraft = null;
@@ -2642,6 +2696,7 @@ for (const id of ['showGtLabels', 'showEgoLabels', 'showSigma', 'showError']) $(
 $('fps').value = String(fps);
 $('worldViewMode').onchange = setWorldViewMode;
 $('worldObjectBounds').onchange = drawWorldOverlay;
+$('worldObjectCollision').onchange = () => { drawWorldOverlay(); refresh(); };
 $('studioCollisionBoxes').onchange = selectStudioCollisionBoxEntity;
 $('studioCollisionSearch').onclick = () => setStudioCollisionSearch($('studioCollisionQuery').hidden);
 $('studioCollisionQuery').oninput = renderStudioCollisionBoxes;
