@@ -647,7 +647,8 @@ class HarnessChat:
         if "robot" in self.agents and target is not None:
             control = self._robot_control_state(target.task_url)
             caps = control.get("capabilities", {})
-            robot = {"skillConfigs": self.skill_catalog.choices(caps),
+            robot = {"robotId": target.identity.robot_id if target.identity else None,
+                     "skillConfigs": self.skill_catalog.choices(caps),
                      "orchestrationRules": list(self.skill_catalog.rules.values()),
                      "defaultSkillConfigId": self.skill_catalog.default(caps.get("body")),
                      "control": control.get("owner"),

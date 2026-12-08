@@ -12,6 +12,7 @@ import math
 from pathlib import Path
 
 from steward.assets.agibot_g1 import BODY_ID as G1_BODY
+from steward.ego.view import ego_display_style
 from steward.math3d import quat_rotate, yaw_from_quat
 from steward.net import HttpError
 from steward.world.thinking import thinking_state, thinking_text
@@ -27,7 +28,7 @@ def _box(entity_id: str, category: str, role: str, obb) -> dict:
     one, so ``upright`` says whether the entity's +z axis still points up and the yaw can be read
     as a heading at all."""
     return {"id": entity_id, "category": category, "role": role, "center": [round(v, 4) for v in obb.center],
-            "size": [round(v, 4) for v in obb.size], "yaw": round(yaw_from_quat(obb.quat), 4),
+            "size": [round(v, 4) for v in obb.size], "quat": obb.quat, "yaw": round(yaw_from_quat(obb.quat), 4),
             "upright": quat_rotate(obb.quat, [0.0, 0.0, 1.0])[2] > UPRIGHT_COS}
 
 
@@ -159,7 +160,8 @@ def _ego_view(ego: dict) -> dict:
         size = ent["body"]["links"][0]["geometry"]["collision"][0]["size"]
         seen = ent["pose"].get("t")
         objects.append({"id": ent["id"], "category": ent["category"]["value"], "center": p["p"], "size": size,
-                        "yaw": yaw_from_quat(p["q"]), "sigma": sigma, "existence": ent.get("existence", 1.0),
+                        "quat": p["q"], "yaw": yaw_from_quat(p["q"]), "sigma": sigma,
+                        "existence": ent.get("existence", 1.0), "displayStyle": ego_display_style(ent),
                         "support": supports.get(ent["id"]),
                         "lastSeenAgoS": round(max(0, stamp - seen), 2) if stamp is not None and seen is not None else None,
                         "color": (ent.get("stateVars", {}).get("color") or {}).get("value"),

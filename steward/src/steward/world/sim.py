@@ -1803,8 +1803,12 @@ class WorldSim:
             model = self.model
             candidates = np.flatnonzero((model.geom_type == int(mujoco.mjtGeom.mjGEOM_BOX))
                                         & ((model.geom_contype != 0) | (model.geom_conaffinity != 0)))
+            names = self.build.names.get(entity_id)
+            if names is None:
+                return []
+            ignored = {model.geom(name).id for name in names.ignored_extent_geoms}
             return [int(g) for g in candidates
-                    if self._body_entity.get(int(model.geom_bodyid[g])) == entity_id]
+                    if g not in ignored and self._body_entity.get(int(model.geom_bodyid[g])) == entity_id]
 
     # ---------------------------------------------------------------- sensors
     def robot_cameras(self, robot_id: str) -> list[dict]:

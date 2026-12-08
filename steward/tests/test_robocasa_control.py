@@ -1,13 +1,36 @@
 from types import SimpleNamespace
 
+import mujoco
 import numpy as np
 import pytest
 
-from steward.authoring.imported_kitchens import kitchen_navigation
+from steward.authoring.imported_kitchens import kitchen_directory, kitchen_navigation, kitchen_scenario
 from steward.ego.pandaomron import plan_navigation
 from steward.robocasa_control import EpisodeControl
 from steward.robocasa_handoff import plan_approach
 from steward.robocasa_online import policy_observation, validated_chunk, verify_initial
+
+from steward.scene.extent import entity_obb
+from steward.scene.imported_mjcf import ImportedMjcf
+from steward.scene.schema import SceneState
+
+
+def test_dishwasher_fixture_bounds_exclude_retired_geometry():
+    scenario = "robocasa365-load-dishwasher"
+    scene = SceneState.from_dict(kitchen_scenario(scenario)["sceneState"])
+    build = ImportedMjcf.load(kitchen_directory(scenario)).build(scene, [], "textured")
+    model = build.compile()
+    data = mujoco.MjData(model)
+    build.apply_initial(model, data)
+    mujoco.mj_forward(model, data)
+
+    for name, placeholder, height in (
+        ("counter_1_left_group_1_main", "counter_1_left_group_1_base_right", 0.920),
+        ("stack_2_left_group_1_1_main", "stack_2_left_group_1_1_top", 0.588),
+    ):
+        bounds = entity_obb(model, data, build.names[f"w:{name}"])
+        assert bounds.size[2] == pytest.approx(height)
+        assert model.geom(placeholder).pos[2] == 10
 
 
 class Simulator:

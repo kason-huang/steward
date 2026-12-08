@@ -666,8 +666,8 @@ class StewardHost:
                 sim = self._require_sim()
                 if entity is not None and sim.template.find(entity) is None:
                     raise HttpError(404, "找不到所选物体")
-                self.studio_view.collision_box_entity = entity
-                count = len(sim.entity_collision_boxes(entity)) if entity is not None else 0
+                settings = self._studio_view_settings or self.view_settings
+                count = self.studio_view.show_collision_boxes(sim, settings.camera if settings else None, entity)
                 return {"collisionBoxEntity": entity, "count": count}
             return self.on_main(set_display)
 

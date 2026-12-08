@@ -3325,7 +3325,8 @@ class EgoRuntime:
             plan = dict(self.plan) if self.plan else None
         with self._lock:
             newest = self.activity[-1]["id"] if self.activity else 0
-        return {"plan": plan, "skill": running.to_dict() if running else None,
+        skill = {**running.to_dict(), "targetIds": list(running.target_ids)} if running else None
+        return {"plan": plan, "skill": skill,
                 "body": self.body_id, "availableSkills": self.available_skills(),
                 "activity": self.activity_since(since),
                 "activityLast": newest, "boot": self.boot, "t": round(self.estimator.stamp, 2)}

@@ -69,6 +69,8 @@ class EntityNames:
     collision_geoms: list[str] = field(default_factory=list)
     collision_extent_bodies: set[str] = field(default_factory=set)
     """Bodies whose imported render meshes have separate contact geometry for spatial bounds."""
+    ignored_extent_geoms: set[str] = field(default_factory=set)
+    """Named geometries omitted from spatial bounds."""
 
 
 @dataclass

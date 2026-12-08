@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import mujoco
+
 import json
 import threading
 import time
@@ -176,7 +178,28 @@ def test_the_ego_view_draws_tracks_in_box_slots_and_recompiles_only_to_grow(kitc
         view.render(fewer, settings)
         view.render(ego, settings)
         assert view._compiled is compiled, "tracks coming and going reuse the compiled model"
-        track = next(e for e in ego["entities"] if e["role"] != "robot")
+        track = next(e for e in ego["entities"] if e["role"] != "robot" and e["role"] != "environment")
+        styled = copy.deepcopy(fewer)
+        for category, size in (
+            ("floor_1_backing_room", [6, 5, 0.1]),
+            ("counter_1_left_group", [3, 0.7, 0.9]),
+            ("cab_1_main_group", [0.6, 0.5, 0.5]),
+            ("box_right_group", [1, 1, 2.2]),
+            ("coffee_machine_left_group", [0.32, 0.53, 0.34]),
+            ("toaster_main_group", [0.34, 0.46, 0.18]),
+            ("box", [0.2, 0.2, 0.2]),
+            ("cup", [0.08, 0.08, 0.1]),
+        ):
+            entity = copy.deepcopy(track)
+            entity["id"] = "e:" + category
+            entity["category"]["value"] = category
+            entity["existence"] = 1
+            entity["body"]["links"][0]["geometry"]["collision"][0]["size"] = size
+            styled["entities"].append(entity)
+        view.render(styled, settings)
+        scene = compiled.renderers[(160, 120)].scene
+        assert sum(g.type == mujoco.mjtGeom.mjGEOM_LINEBOX for g in scene.geoms[:scene.ngeom]) == 5
+        assert sum(compiled.model.geom_group[gid] == 0 for _, gid in compiled.slots) == 2
         many = copy.deepcopy(ego)
         many["entities"] += [{**copy.deepcopy(track), "id": f"e:copy-{k}"} for k in range(SLOT_MIN)]
         view.render(many, settings)
@@ -184,6 +207,42 @@ def test_the_ego_view_draws_tracks_in_box_slots_and_recompiles_only_to_grow(kitc
     finally:
         view.close()
         sim.stop()
+
+
+def test_ego_plan_reports_only_running_skill_targets(kitchen_root, tmp_path, monkeypatch):
+    host = StewardHost(kitchen_root, scenario="phase0-kitchen", run_dir=tmp_path).start()
+    runtime = EgoRuntime(RobotLink(host.robot_servers["w:robot-1"].url), steward_bot().to_dict())
+    api = ego_api(runtime).start()
+    release = threading.Event()
+    finished = threading.Event()
+
+    def run_without_motion(job, skill, _receipt):
+        release.wait(timeout=4)
+        job.state = "succeeded" if skill == "pick" else "stopped"
+        finished.set()
+
+    monkeypatch.setattr(runtime.executor, "_run", run_without_motion)
+    try:
+        plan = lambda: call("GET", f"{api.url}/ego/plan")
+        assert plan()["skill"] is None
+        for name, receipt, targets in (
+            ("pick", {"id": "pick-receipt", "params": {"target": "e:cup"},
+                      "plan": {"support": "e:table"}}, ["e:cup"]),
+            ("place", {"id": "place-receipt", "params": {"on": "e:counter"},
+                       "plan": {"object": "e:cup", "support": "e:counter"}},
+             ["e:cup", "e:counter"]),
+        ):
+            release.clear()
+            finished.clear()
+            runtime.executor.start(name, receipt)
+            assert plan()["skill"]["targetIds"] == targets
+            release.set()
+            assert finished.wait(timeout=2)
+            assert plan()["skill"] is None
+    finally:
+        release.set()
+        api.stop()
+        host.stop()
 
 
 def test_an_unconfigured_robot_view_is_waited_for_not_reported(kitchen_root, tmp_path):

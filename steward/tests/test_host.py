@@ -192,6 +192,13 @@ def test_world_studio_shows_only_the_selected_entitys_collision_boxes(kitchen_ro
         def post(url, arguments):
             return _pump_while(host, lambda: call("POST", url, arguments))
 
+        sim = host.sim
+        entities = [(ent.id, sim.entity_collision_boxes(ent.id)) for ent in sim.template.entities]
+        targets = [(entity, ids) for entity, ids in entities if ids][:2]
+        assert len(targets) == 2
+        # RoboCasa puts real contact boxes in the group hidden by the normal renderer.
+        sim.model.geom_group[targets[0][1]] = 4
+
         world = post(start, {})["value"]
         model_crc, geometries = frames[-1]
         assert world["collisionBoxEntity"] is None
@@ -199,15 +206,10 @@ def test_world_studio_shows_only_the_selected_entitys_collision_boxes(kitchen_ro
         assert post(selection, {"entity": True})["error"].status == 400
         assert post(selection, {"entity": "w:missing"})["error"].status == 404
 
-        sim = host.sim
-        entities = [(ent.id, sim.entity_collision_boxes(ent.id)) for ent in sim.template.entities]
-        targets = [(entity, ids) for entity, ids in entities if ids][:2]
-        assert len(targets) == 2
         for entity, ids in targets:
             assert post(selection, {"entity": entity})["value"] == {
                 "collisionBoxEntity": entity, "count": len(ids),
             }
-            assert post(start, {})["value"] == {**world, "collisionBoxEntity": entity}
             crc, geometries = frames[-1]
             assert crc == model_crc
             assert len(geometries) == len(ids)

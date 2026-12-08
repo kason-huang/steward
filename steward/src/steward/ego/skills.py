@@ -191,6 +191,17 @@ class TimedLog(list):
         super().append(message)
 
 
+def skill_target_ids(skill: str, receipt: dict) -> tuple[str, ...]:
+    """Ego entity IDs bound to the action by its execution receipt."""
+    plan = receipt.get("plan") or {}
+    params = (receipt.get("params") or {}) | plan
+    names = ("target", "object", "on", "part", "body")
+    if skill in ("place", "pour", "assemble_onto", "insert_screw_into_hole", "seat_screw", "fasten_onto"):
+        names += ("support",)
+    return tuple(dict.fromkeys(value for name in names
+                               if isinstance(value := params.get(name), str) and value.startswith("e:")))
+
+
 @dataclass
 class Job:
     id: str
@@ -210,6 +221,7 @@ class Job:
     intent_revision: str | None = None
     notify_completion: bool = False
     implementation: dict | None = None
+    target_ids: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
         if _assembly_enabled():
@@ -511,7 +523,8 @@ class SkillExecutor:
                 job = Job(id=f"job-{next(self._ids)}", skill=skill, receipt=receipt["id"],
                           started=self._state()["stamp"], motion_epoch=motion_epoch, task_id=task_id,
                           intent_revision=receipt.get("intentRevision"), notify_completion=notify_completion,
-                          implementation=receipt.get("implementation"))
+                          implementation=receipt.get("implementation"),
+                          target_ids=skill_target_ids(skill, receipt))
                 self.jobs[job.id] = self.current = job
                 self._stop.clear()
             threading.Thread(target=self._run_native_navigation, args=(job, receipt), daemon=True).start()
@@ -530,7 +543,8 @@ class SkillExecutor:
                 job = Job(id=f"job-{next(self._ids)}", skill=skill, receipt=receipt["id"], started=initial["stamp"],
                           motion_epoch=motion_epoch, task_id=task_id,
                           intent_revision=receipt.get("intentRevision"), notify_completion=notify_completion,
-                          implementation=receipt.get("implementation"))
+                          implementation=receipt.get("implementation"),
+                          target_ids=skill_target_ids(skill, receipt))
                 if bounded_look:
                     receipt = {**receipt, 'plan':dict(receipt.get('plan', {}), timeoutS=timeout,
                         _lookDeadline=time.monotonic()+timeout, _lookInitialState=initial)}
@@ -546,7 +560,8 @@ class SkillExecutor:
                 job = Job(id=f"job-{next(self._ids)}", skill=skill, receipt=receipt["id"], started=self._state()["stamp"],
                           motion_epoch=motion_epoch, task_id=task_id,
                           intent_revision=receipt.get("intentRevision"), notify_completion=notify_completion,
-                          implementation=receipt.get("implementation"))
+                          implementation=receipt.get("implementation"),
+                          target_ids=skill_target_ids(skill, receipt))
                 self.jobs[job.id] = job
                 self.current = job
                 self._stop.clear()

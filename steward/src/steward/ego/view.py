@@ -3,18 +3,9 @@
 The renderer belongs to the robot: the Ego Runtime runs it on its view loop thread and serves the
 frames on the Ego API, so it sees nothing but the Ego-State and can run on the robot's computer.
 
-The Ego-State is converted with the same SceneState → MJCF converter that ESim uses, so the
-picture is the robot's own model of the world: only perceived entities, coloured by the colour it
-perceived (or by category),
-fainter when their existence probability is low, the robot body at its own estimated pose, and a
-neutral floor for orientation. Walls on the camera side are left out so the camera looks into the
-room.
-
-The robot and the floor are compiled into a model together with a pool of box slots; every other
-entity (each is one box in an Ego-State) is drawn by a slot whose pose, size and colour are set per
-frame, and unused slots are hidden. Tracks appearing and disappearing therefore cost nothing; the
-model is compiled again only when the robot model changes or the pool must grow (doubling). All
-calls must run on one thread, which owns the OpenGL renderers.
+The robot and a reference floor share a compiled model with reusable box slots for observed
+objects. Room structure and uncertain objects use wireframes so their bounds leave space visible
+behind them. All rendering calls run on the thread that owns the OpenGL context.
 """
 
 from __future__ import annotations
@@ -27,7 +18,7 @@ import mujoco
 import numpy as np
 
 from steward.glrender import close_renderer, encode_image, free_camera
-from steward.math3d import pose_compose, yaw_from_quat
+from steward.math3d import matrix_from_quat, pose_compose, yaw_from_quat
 from steward.scene.mjcf import MjcfBuild, build_mjcf
 from steward.scene.schema import SceneState
 from steward.viewloop import ViewSettings
@@ -50,10 +41,37 @@ COLOR_RGB = {
     "white": [0.93, 0.93, 0.94], "clear": [0.80, 0.92, 0.98], "yellow": [0.90, 0.85, 0.20],
 }
 DEFAULT_RGB = [0.62, 0.68, 0.75]
-UNKNOWN_ALPHA = 0.3
+STRUCTURE_RGBA = [0.45, 0.55, 0.65, 0.44]
+UNCERTAIN_RGBA = [0.96, 0.69, 0.34, 0.82]
+STRUCTURE_CATEGORIES = {
+    "wall", "ceiling", "counter", "cabinet", "sideboard", "table", "drawer",
+    "dishwasher", "refrigerator", "fridge", "sink", "stool", "stack",
+    "cab", "dining", "panel", "stove", "oven", "microwave", "toaster", "blender", "kettle",
+}
+LARGE_BOX_SIDE_M = 0.75
 FLOOR_ID = "e:render-floor"
 SLOT_MIN = 32
 HIDDEN_GROUP = 4  # not drawn by MuJoCo's default visualisation options
+
+
+def ego_display_style(entity: dict) -> str:
+    """Choose the operator-view representation of an Ego State track."""
+    category = entity["category"]["value"]
+    family = category.split("_", 1)[0]
+    if family == "floor" or (family == "wall" and "backing" in category.split("_")):
+        return "hidden"
+    if (entity["role"] in ("environment", "fixture") or family in STRUCTURE_CATEGORIES
+            or category.startswith(("cube_", "coffee_machine", "paper_towel_"))):
+        return "structure"
+    if category == "unknown" or entity.get("existence", 1.0) < 0.4:
+        return "uncertain"
+    # Large tracks render as outlines even when a source scene uses a generic object label.
+    if any(side >= LARGE_BOX_SIDE_M
+           for link in entity["body"]["links"]
+           for geom in link["geometry"].get("collision", ())
+           for side in geom.get("size", ())):
+        return "structure"
+    return "object"
 
 
 def _slot_entity(k: int) -> dict:
@@ -70,7 +88,10 @@ def ego_render_scene(ego: dict, toward_camera: np.ndarray, room_center: list[flo
     entities = []
     for ent in data["entities"]:
         if ent["id"] != data.get("self"):
-            if ent["role"] == "environment":
+            style = ego_display_style(ent)
+            if style == "hidden":
+                continue
+            if ent["category"]["value"].split("_", 1)[0] == "wall" or ent["role"] == "environment":
                 c = ent["pose"]["value"]["p"]
                 offset = np.array([c[0] - room_center[0], c[1] - room_center[1]])
                 norm = float(np.linalg.norm(offset))
@@ -78,19 +99,21 @@ def ego_render_scene(ego: dict, toward_camera: np.ndarray, room_center: list[flo
                     continue
             seen = (ent.get("stateVars", {}).get("color") or {}).get("value")
             rgb = COLOR_RGB.get(seen) or CATEGORY_RGB.get(ent["category"]["value"], DEFAULT_RGB)
-            alpha = 1.0 if ent["role"] == "environment" else 0.1 + 0.9 * float(ent.get("existence", 1.0))
-            if ent["category"]["value"] == "unknown":
-                alpha *= UNKNOWN_ALPHA  # something unidentified must not hide what is behind it
+            rgba = [*rgb, 0.28 + 0.72 * float(ent.get("existence", 1.0))]
+            if style == "structure":
+                rgba = STRUCTURE_RGBA
+            elif style == "uncertain":
+                rgba = UNCERTAIN_RGBA
             for link in ent["body"]["links"]:
                 for geom in link["geometry"].get("collision", []):
-                    geom["rgba"] = [*rgb, alpha]
+                    geom["rgba"] = list(rgba)
         entities.append(ent)
     entities.append({
         "id": FLOOR_ID, "role": "environment", "category": {"value": "floor"},
         "pose": {"value": {"p": [room_center[0], room_center[1], 0.0], "q": [1, 0, 0, 0]}},
         "body": {"kind": "rigid", "root": {"value": "fixed"}, "links": [{"id": "floor", "name": "floor", "geometry": {
             "collision": [{"kind": "primitive", "shape": "box", "size": [12, 12, 0.02],
-                           "pose": {"p": [0, 0, -0.01], "q": [1, 0, 0, 0]}, "rgba": [0.24, 0.26, 0.29, 1]}]}}]},
+                           "pose": {"p": [0, 0, -0.01], "q": [1, 0, 0, 0]}, "rgba": [0.15, 0.18, 0.22, 1]}]}}]},
     })
     data["entities"] = entities
     data["relations"] = []
@@ -132,7 +155,9 @@ class EgoViewRenderer:
         room_center = [float(camera["lookat"][0]), float(camera["lookat"][1])]
         scene = ego_render_scene(ego, toward_camera, room_center)
         fixed = [e for e in scene.entities if e.role == "robot" or e.id == FLOOR_ID or len(e.rigid.links) > 1]
-        boxes = [(e, g) for e in scene.entities if e not in fixed for g in e.rigid.links[0].geometry.get("collision", [])]
+        styles = {e["id"]: ego_display_style(e) for e in ego["entities"]}
+        boxes = [(e, geom, styles[e.id]) for e in scene.entities if e not in fixed
+                 for geom in e.rigid.links[0].geometry.get("collision", [])]
         capacity = max(SLOT_MIN, 1 << max(0, len(boxes) - 1).bit_length())
         structure = (tuple((e.id, e.rigid.root.value, len(e.rigid.links)) for e in fixed), capacity)
         compiled = self._compiled
@@ -143,7 +168,7 @@ class EgoViewRenderer:
             self._compiled = compiled
         else:
             self._update(compiled, fixed)
-        self._fill_slots(compiled, boxes)
+        outlines = self._fill_slots(compiled, boxes)
         mujoco.mj_kinematics(compiled.model, compiled.data)
         mujoco.mj_camlight(compiled.model, compiled.data)
         key = (settings.width, settings.height)
@@ -151,6 +176,13 @@ class EgoViewRenderer:
             compiled.renderers[key] = mujoco.Renderer(compiled.model, settings.height, settings.width)
         renderer = compiled.renderers[key]
         renderer.update_scene(compiled.data, camera=free_camera(camera))
+        render_scene = renderer.scene
+        for size, pose, rgba in outlines[:render_scene.maxgeom - render_scene.ngeom]:
+            geom = render_scene.geoms[render_scene.ngeom]
+            mujoco.mjv_initGeom(geom, mujoco.mjtGeom.mjGEOM_LINEBOX, size, pose["p"],
+                                matrix_from_quat(pose["q"]).ravel(), rgba)
+            geom.category = mujoco.mjtCatBit.mjCAT_DECOR
+            render_scene.ngeom += 1
         return encode_image(renderer.render(), "jpeg")
 
     @staticmethod
@@ -169,21 +201,28 @@ class EgoViewRenderer:
         return _Compiled(structure, build, model, mj_data, slots)
 
     @staticmethod
-    def _fill_slots(compiled: _Compiled, boxes: list) -> None:
+    def _fill_slots(compiled: _Compiled, boxes: list) -> list[tuple]:
         model = compiled.model
+        outlines = []
         for (bid, gid), item in zip(compiled.slots, [*boxes, *[None] * (len(compiled.slots) - len(boxes))], strict=True):
             if item is None:
                 model.geom_group[gid] = HIDDEN_GROUP
                 continue
-            ent, geom = item
+            ent, geom, style = item
             pose = pose_compose(ent.pose.value, geom.get("pose") or {"p": [0, 0, 0], "q": [1, 0, 0, 0]})
+            half = [s / 2 for s in geom["size"]]
+            rgba = geom.get("rgba", [*DEFAULT_RGB, 1.0])
+            if style in ("structure", "uncertain"):
+                model.geom_group[gid] = HIDDEN_GROUP
+                outlines.append((half, pose, rgba))
+                continue
             model.body_pos[bid] = pose["p"]
             model.body_quat[bid] = pose["q"]
-            half = [s / 2 for s in geom["size"]]
             model.geom_size[gid] = half
             model.geom_rbound[gid] = float(np.linalg.norm(half))
-            model.geom_rgba[gid] = geom.get("rgba", [*DEFAULT_RGB, 1.0])
+            model.geom_rgba[gid] = rgba
             model.geom_group[gid] = 0
+        return outlines
 
     @staticmethod
     def _update(compiled: _Compiled, entities: list) -> None:

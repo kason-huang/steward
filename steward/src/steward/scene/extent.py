@@ -80,6 +80,7 @@ def entity_obb(model: mujoco.MjModel, data: mujoco.MjData, names: EntityNames,
                links: list[str] | None = None, *, visible_only: bool = False) -> Obb | None:
     """Root-aligned bounds, using contact geometry for imported surfaces that have colliders."""
     body_ids = entity_body_ids(model, names, links)
+    ignored = {model.geom(name).id for name in names.ignored_extent_geoms}
     contact_bounds = {mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, name)
                       for name in names.collision_extent_bodies}
     root_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, next(iter(names.bodies.values())))
@@ -90,6 +91,8 @@ def entity_obb(model: mujoco.MjModel, data: mujoco.MjData, names: EntityNames,
     for bid in body_ids:
         first = model.body_geomadr[bid]
         for gid in range(first, first + model.body_geomnum[bid]):
+            if gid in ignored:
+                continue
             if visible_only and (model.geom_group[gid] > 2 or model.geom_rgba[gid, 3] == 0):
                 continue
             if bid in contact_bounds and model.geom_group[gid] == 1:

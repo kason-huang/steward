@@ -580,7 +580,7 @@ test('World and Ego labels name house objects even when their task role is unkno
   const controls = {
     ovWorld: { getContext: () => world }, ovEgo: { getContext: () => ego },
     showGtLabels: { checked: true }, showEgoLabels: { checked: true },
-    showSigma: { checked: false }, showError: { checked: false },
+    showSigma: { checked: false }, showError: { checked: false }, egoInspectorObject: { value: '' },
   };
   const context = vm.createContext({
     $: id => controls[id], state: { loaded: true, groundTruth, robots: { robot: { ego: { objects } } } },
@@ -943,4 +943,121 @@ test('an empty preset shows zero S1 skills even when the active session has navi
   assert.doesNotMatch(controls.skillOptions.markup, /data-disclosure/);
   assert.match(controls.skillConfigItems.markup, /0 条/);
   assert.equal(controls.policyGroup.hidden, true);
+});
+
+test('Studio object search matches localized names and IDs while keeping the active overlay', async () => {
+  const picker = { replaceChildren(...options) { this.options = options; } };
+  const query = { value: '洗碗机' };
+  const requests = [];
+  const nodes = { studioCollisionBoxes: picker, studioCollisionQuery: query, studioError: {} };
+  const names = { dishwasher: '洗碗机' };
+  const context = vm.createContext({
+    $: id => nodes[id], NAMES: names, studioActive: true, studioCollisionItemsKey: '',
+    studioCollisionBoxEntity: 'w:dish0_main',
+    state: { groundTruth: [
+      { id: 'w:dishwasher_1_main', category: 'dishwasher_1' },
+      { id: 'w:dish0_main', category: 'dish0' },
+    ] },
+    label: (category, id) => `${names[category] || category} ${id}`,
+    Option: function (label, value) { Object.assign(this, { label, value }); },
+    api: async (_method, _path, payload) => {
+      requests.push(payload.entity);
+      return { collisionBoxEntity: payload.entity, count: 3 };
+    },
+  });
+  vm.runInContext(html.slice(html.indexOf('function studioCollisionMatches('),
+    html.indexOf('// -------------------------------------------------------------- frame rate')), context);
+  vm.runInContext('renderStudioCollisionBoxes()', context);
+  assert.equal(picker.value, 'w:dish0_main');
+  assert.deepEqual(requests, []);
+  assert.equal(picker.options.at(-1).value, 'w:dishwasher_1_main');
+
+  query.value = 'W:DISHWASHER_1';
+  assert.equal(vm.runInContext('studioCollisionMatches()[0].id', context), 'w:dishwasher_1_main');
+  picker.value = 'w:dishwasher_1_main';
+  await vm.runInContext('selectStudioCollisionBoxEntity()', context);
+  assert.deepEqual(requests, ['w:dishwasher_1_main']);
+  assert.equal(nodes.studioError.textContent, '已显示 3 个碰撞盒');
+
+  query.value = 'no match';
+  vm.runInContext('renderStudioCollisionBoxes()', context);
+  assert.ok(picker.options.some(option => option.disabled && option.label === '没有匹配的物体'));
+  assert.equal(picker.value, 'w:dishwasher_1_main');
+});
+
+test('Ego view highlights the inspected box and draws only its matched truth box', () => {
+  const labels = [], lines = [];
+  const pen = { clearRect() {}, setLineDash(dash) { this.dash = dash; } };
+  const controls = {
+    ovEgo: { getContext: () => pen }, egoInspectorObject: { value: 'e:cup' },
+    showSigma: { checked: false }, showEgoLabels: { checked: true }, showError: { checked: true },
+  };
+  const box = { center: [0, 0, 1], size: [1, 1, 1], quat: [1, 0, 0, 0], existence: 1 };
+  const objects = [
+    { ...box, id: 'e:cup', category: 'cup', displayStyle: 'object', sigma: 0.03 },
+    { ...box, id: 'e:bowl', category: 'bowl', displayStyle: 'object', sigma: 0.08 },
+    { ...box, id: 'e:wall', category: 'wall_1', displayStyle: 'structure', sigma: 0.1 },
+    { ...box, id: 'e:floor', category: 'floor_1', displayStyle: 'hidden' },
+  ];
+  const context = vm.createContext({
+    $: id => controls[id], state: {
+      loaded: true, groundTruth: [], groundTruthParts: { 'w:cup/part': box },
+      robots: { robot: { ego: { objects }, matches: { 'e:cup': 'w:cup/part' } } },
+    },
+    robotId: 'robot', panes: { ego: { rendered: {} } },
+    cameraFrame: camera => camera, NAMES: {}, COLOR_NAMES: {}, TABLEWARE: new Set(),
+    painter: () => ({
+      line: () => lines.push([pen.strokeStyle, pen.dash.length]),
+      text: (_point, text) => labels.push(text), flush() {},
+    }),
+  });
+  vm.runInContext(html.slice(html.indexOf('const label ='), html.indexOf('// ------------------------------------------------------------------ renders'))
+    + '\ndrawEgoOverlay()', context);
+  assert.deepEqual(labels, ['cup e:cup', 'bowl e:bowl']);
+  assert.equal(lines.length, 24);
+  assert.ok(lines.slice(0, 12).every(([color, dash]) => color === '#73e0ff' && dash === 0));
+  assert.ok(lines.slice(12).every(([color, dash]) => color === '#f4f6f8' && dash === 2));
+
+  controls.showSigma.checked = true;
+  lines.length = 0;
+  vm.runInContext('drawEgoOverlay()', context);
+  assert.equal(lines.filter(([color]) => color === '#ffb36bdd').length, 36);
+});
+
+test('Ego auto-focus follows active skill IDs and clears on episode or robot change', () => {
+  const strokes = [], labels = [];
+  const pen = { clearRect() {}, setLineDash() {} };
+  const controls = {
+    ovEgo: { getContext: () => pen }, egoInspectorObject: { value: 'e:bowl' },
+    showSigma: { checked: false }, showEgoLabels: { checked: false }, showError: { checked: false },
+  };
+  const box = { center: [0, 0, 1], size: [1, 1, 1], quat: [1, 0, 0, 0], existence: 1 };
+  const objects = [
+    { ...box, id: 'e:machine', category: 'coffee_machine', displayStyle: 'structure' },
+    { ...box, id: 'e:bowl', category: 'bowl', displayStyle: 'object' },
+  ];
+  const robotId = 'w:robot-1';
+  const state = { loaded: true, episode: 4, robots: { [robotId]: { ego: { objects } } } };
+  const robot = { robotId, plan: { skill: { state: 'running', targetIds: ['e:machine', 'e:missing'] } } };
+  const context = vm.createContext({
+    $: id => controls[id], state, robot, robotId, panes: { ego: { rendered: {} } },
+    cameraFrame: x => x, NAMES: {}, COLOR_NAMES: {}, TABLEWARE: new Set(),
+    painter: () => ({ line: () => strokes.push(pen.strokeStyle),
+      text: (point, text) => labels.push(text), flush() {} }),
+  });
+  vm.runInContext(html.slice(html.indexOf('const label ='), html.indexOf('// ------------------------------------------------------------------ renders'))
+    + '\negoActiveAction = egoActionFromRobot(4, robot); drawEgoOverlay()', context);
+  assert.deepEqual(labels, ['coffee_machine e:machine', 'bowl e:bowl']);
+  assert.equal(strokes.filter(color => color === '#f8d477').length, 12);
+  assert.equal(strokes.filter(color => color === '#73e0ff').length, 12);
+  const evalIn = code => vm.runInContext(code, context);
+  assert.equal(evalIn("egoActionFor(state, 'w:other')"), null);
+  state.episode = 5;
+  assert.equal(evalIn('egoActionFor(state, robotId)'), null);
+  robot.plan.skill.state = 'stopped';
+  assert.equal(evalIn('egoActionFromRobot(5, robot).targetIds.length'), 0);
+  robot.plan.skill.state = 'running';
+  robot.policyJob = { state: 'running', instruction: 'use the coffee machine' };
+  assert.equal(evalIn('egoActionFromRobot(5, robot).targetIds.length'), 0);
+  assert.equal(evalIn('egoActionFromRobot(5, robot).policy'), true);
 });

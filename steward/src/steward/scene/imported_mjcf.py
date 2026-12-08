@@ -90,11 +90,22 @@ class ImportedMjcf:
                 for layer in material.findall("layer"):
                     material.remove(layer)
         names = {entity.id: EntityNames(**self.bindings[entity.id]) for entity in scene.entities}
-        xml_bodies = {element.get("name") for element in world.iter("body")}
+        xml_bodies = {element.get("name"): element for element in world.iter("body")}
         for entity_id, binding in names.items():
-            missing = {binding.root_body, *binding.bodies.values()} - xml_bodies
+            missing = {binding.root_body, *binding.bodies.values()} - xml_bodies.keys()
             if missing:
                 raise ValueError(f"Missing bodies for {entity_id}: {', '.join(sorted(missing))}")
+            # RoboCasa's Fixture._remove_element parks retired geometry above the scene.
+            # Preserve it in the compiled model while excluding it from entity bounds.
+            binding.ignored_extent_geoms.update(
+                geom.attrib["name"]
+                for body in set(binding.bodies.values())
+                for geom in xml_bodies[body].findall("geom")
+                if geom.get("name") and geom.get("type") == "box"
+                and geom.get("pos", "").split() == ["0", "0", "10"]
+                and geom.get("size", "").split() == ["0.01", "0.01", "0.01"]
+                and geom.get("rgba", "").split() == ["0", "0", "0", "0"]
+            )
         return MjcfBuild(
             xml=ET.tostring(root, encoding="unicode"),
             names=names,

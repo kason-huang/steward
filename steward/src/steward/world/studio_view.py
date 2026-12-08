@@ -95,7 +95,13 @@ class StudioWorldView:
             _LOG.exception("Could not publish the World State Studio frame")
             self.close("Steward could not update the Studio view. Switch back to the image view and retry.")
 
-    def _publish(self, sim: WorldSim, camera: dict | None, *, refresh_cutaway: bool = False) -> None:
+    def show_collision_boxes(self, sim: WorldSim, camera: dict | None, entity: str | None) -> int:
+        self.collision_box_entity = entity
+        if self._server is not None:
+            return self._publish(sim, camera)
+        return len(sim.entity_collision_boxes(entity)) if entity is not None else 0
+
+    def _publish(self, sim: WorldSim, camera: dict | None, *, refresh_cutaway: bool = False) -> int:
         from mujoco.studio.web import state_payload
 
         server = self._server
@@ -131,7 +137,7 @@ class StudioWorldView:
                     self.collision_box_entity = None
                 else:
                     ids = [g for g in sim.entity_collision_boxes(entity)
-                           if self._model.geom_group[g] != HIDDEN_GROUP][:state_payload.MAX_EXTRA_GEOMS]
+                           if g not in hidden][:state_payload.MAX_EXTRA_GEOMS]
                     boxes = zip(source.geom_size[ids], sim.data.geom_xpos[ids], sim.data.geom_xmat[ids])
         model = self._model
         assert model is not None
@@ -157,6 +163,7 @@ class StudioWorldView:
             mujoco.MjvOption(), model, list(mujoco.MjvScene().flags), extra_geoms, viewer_input,
         )
         server.update_state(payload)
+        return len(extra_geoms)
 
     def close(self, reason: str = "") -> None:
         """Close browser connections and release the copied model with the host."""

@@ -39,6 +39,7 @@ from typing import Callable
 
 from steward.assets.cobot import HOME, LIFT_RANGE, TCP_OFFSET, park
 from steward.ego.ik import CobotIK, IkError
+from steward.ego.skills import skill_target_ids
 from steward.embodiments import embodiment_of
 from steward.math3d import pose_compose, quat_from_axis_angle, wrap_angle
 
@@ -89,12 +90,14 @@ class Job:
     started: float = 0.0
     finished: float = 0.0
     log: list[str] = field(default_factory=list)
+    target_ids: tuple[str, ...] = ()
 
     if _assembly_enabled():
         def to_dict(self):
             from dataclasses import asdict
             from steward.ego.phase_timing import snapshot
             result = asdict(self)
+            result.pop("target_ids")
             if hasattr(self, 'phaseTiming'):
                 result['phaseTiming'] = snapshot(self)
             return result
@@ -137,7 +140,7 @@ class CobotSkills:
             if self.current is not None and self.current.state == "running":
                 raise RuntimeError(f"skill {self.current.skill} ({self.current.id}) is still running")
             job = Job(id=f"job-{next(self._ids)}", skill=skill, receipt=receipt["id"],
-                      started=self._state()["stamp"])
+                      started=self._state()["stamp"], target_ids=skill_target_ids(skill, receipt))
             self.jobs[job.id] = job
             self.current = job
             self._stop.clear()

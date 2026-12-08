@@ -42,6 +42,9 @@
   #vpRobotStudio iframe { height: calc(100% + 32px); pointer-events: none; }
   #worldViewMode { margin-left: auto; }
   #studioCollisionBoxes { max-width: min(50%, 18rem); }
+  #studioCollisionQuery { max-width: min(100%, 18rem); }
+  .panes > div { min-width: 0; }
+  .pane-title { flex-wrap: wrap; }
   .viewport img:not([src]) { visibility: hidden; }
   .viewport .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
   .hint { position: absolute; right: 10px; bottom: 8px; max-width: calc(100% - 20px); padding: 3px 6px;
@@ -282,6 +285,8 @@
           <select id="studioCollisionBoxes" aria-label="碰撞盒物体" title="选择一个物体显示碰撞盒" hidden>
             <option value="">碰撞盒 · 选择物体</option>
           </select>
+          <button id="studioCollisionSearch" type="button" aria-expanded="false" aria-controls="studioCollisionQuery" hidden>搜索物体</button>
+          <input id="studioCollisionQuery" type="search" aria-label="搜索碰撞盒物体" placeholder="名称、类别或 ID" autocomplete="off" hidden>
         </div>
         <div class="pane-stats" id="fpsWorld" aria-live="polite"></div>
         <div class="pane-stats" id="studioError" role="status" hidden></div>
@@ -299,6 +304,7 @@
           <span class="sub" id="egoSub">机器人自我态（同一转换器渲染）</span>
           <button id="showLocalization" type="button" aria-pressed="false">定位建图</button></div>
         <div class="pane-stats" id="fpsEgo" aria-live="polite"></div>
+        <div class="pane-stats" id="egoActionStatus" role="status" hidden></div>
         <div class="viewport" id="vpEgo" tabindex="0" role="region" aria-label="自我态预览，WASD 移动视角" aria-describedby="egoViewHint">
           <img id="imgEgo" alt="Ego State">
           <canvas id="ovEgo" width="1024" height="768"></canvas>
@@ -328,8 +334,8 @@
     <div class="legend">
       <label><input type="checkbox" id="showGtLabels">World：物体标签</label>
       <label><input type="checkbox" id="showEgoLabels">Ego：物体标签</label>
-      <label><input type="checkbox" id="showSigma" checked>Ego：2σ 不确定度</label>
-      <label><input type="checkbox" id="showError" checked>Ego：到真实位置的误差线</label>
+      <label><input type="checkbox" id="showSigma">Ego：所选物体 2σ 不确定度</label>
+      <label><input type="checkbox" id="showError">Ego：所选物体真值对照</label>
     </div>
   </section>
   <section class="card chat">
@@ -551,6 +557,8 @@ async function setWorldViewMode() {
   if (mode.value === 'image') {
     studioActive = false;
     $('studioCollisionBoxes').hidden = true;
+    $('studioCollisionSearch').hidden = true;
+    setStudioCollisionSearch(false);
     $('studioFrame').removeAttribute('src');
     $('vpStudio').hidden = true;
     $('vpWorld').hidden = false;
@@ -567,6 +575,7 @@ async function setWorldViewMode() {
     studioActive = true;
     studioCollisionBoxEntity = collisionBoxEntity ?? null;
     $('studioCollisionBoxes').hidden = collisionBoxEntity === undefined;
+    $('studioCollisionSearch').hidden = $('studioCollisionBoxes').hidden;
     renderStudioCollisionBoxes();
     $('vpWorld').hidden = true;
     $('vpStudio').hidden = false;
@@ -581,20 +590,51 @@ async function setWorldViewMode() {
   }
 }
 
+function studioCollisionMatches() {
+  const terms = $('studioCollisionQuery').value.trim().toLowerCase().split(/\s+/);
+  return (state?.groundTruth || [])
+    .filter(g => g.role !== 'environment' || !g.id.includes('/'))
+    .map(g => {
+      const category = g.category.split('_')[0];
+      const title = label(NAMES[g.category] ? g.category : (NAMES[category] ? category : g.category), g.id);
+      return { id: g.id, label: title, searchable: `${title} ${g.category} ${g.id}`.toLowerCase() };
+    })
+    .filter(entity => terms.every(term => entity.searchable.includes(term)));
+}
+
+function setStudioCollisionSearch(open) {
+  const input = $('studioCollisionQuery');
+  input.hidden = !open;
+  $('studioCollisionSearch').setAttribute('aria-expanded', String(open));
+  if (open) {
+    input.focus();
+  } else {
+    input.value = '';
+    renderStudioCollisionBoxes();
+  }
+}
+
 function renderStudioCollisionBoxes() {
   const picker = $('studioCollisionBoxes');
-  if (picker.hidden) return;
-  const entities = (state?.groundTruth || []).map(g => ({ id: g.id, label: label(g.category, g.id) }));
-  const key = JSON.stringify(entities);
+  if (picker.hidden || picker.disabled) return;
+  const matches = studioCollisionMatches();
+  const selected = studioCollisionBoxEntity;
+  const selectedObject = (state?.groundTruth || []).find(g => g.id === selected);
+  const key = JSON.stringify([matches, selected, selectedObject?.category]);
   if (key !== studioCollisionItemsKey) {
     studioCollisionItemsKey = key;
-    picker.replaceChildren(new Option('碰撞盒 · 不显示', ''),
-      ...entities.map(entity => new Option(entity.label, entity.id)));
+    const options = [new Option('碰撞盒 · 不显示', '')];
+    if (selectedObject && !matches.some(entity => entity.id === selected)) {
+      options.push(new Option(`${label(selectedObject.category, selected)}（当前显示）`, selected));
+    }
+    if (!matches.length) {
+      const empty = new Option('没有匹配的物体', '');
+      empty.disabled = true;
+      options.push(empty);
+    }
+    picker.replaceChildren(...options, ...matches.map(entity => new Option(entity.label, entity.id)));
   }
-  if (!picker.disabled) {
-    picker.value = entities.some(entity => entity.id === studioCollisionBoxEntity)
-      ? studioCollisionBoxEntity : '';
-  }
+  picker.value = selectedObject ? selected : '';
 }
 
 async function selectStudioCollisionBoxEntity() {
@@ -606,8 +646,10 @@ async function selectStudioCollisionBoxEntity() {
   try {
     const result = await api('POST', '/console/studio/collision-boxes', { entity });
     studioCollisionBoxEntity = result.collisionBoxEntity;
-    if (studioActive && entity !== null && result.count === 0) {
-      error.textContent = '所选物体没有盒形碰撞几何';
+    if (studioActive && entity !== null) {
+      error.textContent = result.count
+        ? `已显示 ${result.count} 个碰撞盒`
+        : '当前视角没有可显示的盒形碰撞几何';
       error.hidden = false;
     }
   } catch (e) {
@@ -787,6 +829,54 @@ function drawWorldOverlay() {
   for (const it of groupLabels(items)) p.text(it.top, it.text, it.color);
   p.flush();
 }
+function drawEgoBounds(p, ctx, object, color, dashed = false) {
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = color;
+  ctx.setLineDash(dashed ? [5, 5] : []);
+  const [w, qx, qy, qz] = object.quat;
+  const [cx, cy, cz] = object.center;
+  const [hx, hy, hz] = object.size.map(size => size / 2);
+  const corners = [];
+  for (const x of [-hx, hx]) for (const y of [-hy, hy]) for (const z of [-hz, hz]) {
+    const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
+    corners.push([cx + x + w * tx + qy * tz - qz * ty,
+                  cy + y + w * ty + qz * tx - qx * tz,
+                  cz + z + w * tz + qx * ty - qy * tx]);
+  }
+  for (let i = 0; i < corners.length; i++) {
+    for (const axis of [1, 2, 4]) if (!(i & axis)) p.line(corners[i], corners[i | axis]);
+  }
+  ctx.setLineDash([]);
+}
+
+let egoActiveAction = null;
+const ACTIVE_TARGET_COLOR = '#f8d477';
+
+function egoActionFromRobot(episode, robot) {
+  const skill = robot?.plan?.skill;
+  const policy = robot?.policyJob?.state === 'running';
+  return {
+    episode, robot: robot?.robotId, policy,
+    targetIds: !policy && skill?.state === 'running' ? (skill.targetIds || []) : [],
+  };
+}
+
+function egoActionFor(scene, robot) {
+  return scene?.loaded && egoActiveAction?.episode === scene.episode && egoActiveAction?.robot === robot
+    ? egoActiveAction : null;
+}
+
+function renderEgoAction() {
+  const action = egoActionFor(state, robotId);
+  const status = $('egoActionStatus');
+  const objects = state?.robots?.[robotId]?.ego?.objects || [];
+  const targets = objects.filter(object => action?.targetIds.includes(object.id))
+    .map(object => label(object.category, object.id));
+  setText(status, targets.length ? `正在操作 · ${targets.join('、')}`
+    : action?.policy ? '策略执行中 · 暂无已报告的目标实体' : '');
+  status.hidden = !targets.length && !action?.policy;
+}
+
 function drawEgoOverlay() {
   const cv = $('ovEgo'), ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, cv.width, cv.height);
@@ -795,33 +885,48 @@ function drawEgoOverlay() {
   const ego = robot && robot.ego;
   if (!cam || !ego) return;
   const p = painter(ctx, cameraFrame(cam));
-  const gtById = Object.fromEntries(state.groundTruth.map(g => [g.id, g]));
+  const selected = ego.objects.find(o => o.id === $('egoInspectorObject').value);
+  const activeIds = new Set(egoActionFor(state, robotId)?.targetIds || []);
   const items = [];
   for (const o of ego.objects) {
-    if (o.category === 'wall') continue;
-    if ($('showSigma').checked && o.sigma > 0) {
+    const background = o.displayStyle === 'hidden' || o.displayStyle === 'structure';
+    const active = activeIds.has(o.id);
+    if (o !== selected && !active && background) continue;
+    if (o === selected && $('showSigma').checked && o.sigma > 0) {
       ctx.setLineDash([]); ctx.lineWidth = 2; ctx.strokeStyle = '#ffb36bdd';
       const zb = o.center[2] - o.size[2] / 2 + 0.005, r = Math.max(2 * o.sigma, 0.012), pts = [];
       for (let i = 0; i <= 36; i++) { const a = i / 36 * Math.PI * 2; pts.push([o.center[0] + r * Math.cos(a), o.center[1] + r * Math.sin(a), zb]); }
       for (let i = 0; i < 36; i++) p.line(pts[i], pts[i + 1]);
     }
-    if ($('showEgoLabels').checked) {
+    if (o === selected || active || $('showEgoLabels').checked) {
       const conf = o.existence < 0.99 ? `  存在 ${(o.existence * 100).toFixed(0)}%` : '';
       const kind = o.role && o.role !== 'unknown' ? o.role : o.category;
       const tint = o.color && COLOR_NAMES[o.color] && TABLEWARE.has(kind) ? COLOR_NAMES[o.color] : '';
       const seenAs = kind !== o.category ? `（感知为${NAMES[o.category] || o.category}）` : '';
-      items.push({ kind, top: [o.center[0], o.center[1], o.center[2] + o.size[2] / 2 + 0.1],
-                   text: `${tint}${label(kind, o.id)}${seenAs}${conf}`, color: '#ffd2a6' });
+      const item = { kind, top: [o.center[0], o.center[1], o.center[2] + o.size[2] / 2 + 0.1],
+                     text: `${tint}${label(kind, o.id)}${seenAs}${conf}` };
+      if (active || o === selected) {
+        p.text(item.top, item.text, active ? ACTIVE_TARGET_COLOR : '#73e0ff');
+      } else {
+        items.push({ ...item, color: '#ffd2a6' });
+      }
     }
   }
   for (const it of groupLabels(items)) p.text(it.top, it.text, it.color);
-  if ($('showError').checked) {
-    ctx.setLineDash([4, 4]); ctx.lineWidth = 2; ctx.strokeStyle = '#3ecf8e';
-    for (const [egoId, gtId] of Object.entries(robot.matches || {})) {
-      const o = ego.objects.find(x => x.id === egoId), g = gtById[gtId];
-      if (o && g && o.category !== 'wall') p.line(o.center, g.center);
+  for (const object of ego.objects) {
+    if (activeIds.has(object.id)) drawEgoBounds(p, ctx, object, ACTIVE_TARGET_COLOR);
+  }
+  if (selected) {
+    if (activeIds.has(selected.id)) {
+      drawEgoBounds(p, ctx, selected, '#73e0ff', true);
+    } else {
+      drawEgoBounds(p, ctx, selected, '#73e0ff');
     }
-    ctx.setLineDash([]);
+    if ($('showError').checked) {
+      const id = robot.matches?.[selected.id];
+      const truth = state.groundTruthParts?.[id] || state.groundTruth.find(g => g.id === id);
+      if (truth) drawEgoBounds(p, ctx, truth, '#f4f6f8', true);
+    }
   }
   p.flush();
 }
@@ -1056,7 +1161,7 @@ async function refresh() {
     showError(null);
     if (appearanceDraft === state.appearance) appearanceDraft = null;
     $('appearance').value = appearanceDraft ?? state.appearance ?? 'flat';
-    if (!state.loaded) { updateLoadButton(); stopNavigation(false); setText($('clock'), '未加载 Episode'); renderEgoInspector(); renderSessionSkills(); renderMotionResume(); return; }
+    if (!state.loaded) { egoActiveAction = null; renderEgoAction(); updateLoadButton(); stopNavigation(false); setText($('clock'), '未加载 Episode'); renderEgoInspector(); renderSessionSkills(); renderMotionResume(); return; }
     robotId = robotId && state.robots[robotId] ? robotId : Object.keys(state.robots)[0];
     const key = `${state.scenario}|${state.episode}|${state.view.lookat}|${state.view.distance}`;
     if (key !== viewKey) { stopNavigation(false); viewKey = key; view = presetView('south'); panes.world.rendered = panes.ego.rendered = null;
@@ -1082,6 +1187,7 @@ async function refresh() {
     const ego = state.robots[robotId] && state.robots[robotId].ego;
     setText($('egoSub'), ego ? `${robotId} 的自我态 · ES 版本 ${ego.version}` : '机器人自我态');
     renderEgoInspector(ego);
+    renderEgoAction();
     if (!ego) $('egoEmpty').style.display = 'grid';
     drawOverlays(); drawMap(); drawMetrics(); drawEvents();
     renderThinking();
@@ -1190,7 +1296,8 @@ function renderEgoInspector(ego) {
   const objects = ego?.objects || [];
   const selected = objects.find(object => object.id === selector.value)
     || objects.find(object => ego?.holding?.includes(object.id))
-    || objects.find(object => object.category !== 'wall') || objects[0];
+    || objects.find(object => object.displayStyle === 'object')
+    || objects.find(object => object.displayStyle !== 'hidden') || objects[0];
   const name = object => label(object.category, object.id);
   setHtml(selector, objects.map(object => `<option value="${esc(object.id)}">${esc(name(object))}</option>`).join(''));
   selector.disabled = !selected;
@@ -1661,12 +1768,18 @@ $('rsSkillCalls').addEventListener('click', async event => {
 let robotToolChat = null, robotToolRequest = 0, robotToolApplied = 0;
 async function refreshChat() {
   const toolRequest = ++robotToolRequest;
+  const episode = state?.episode;
   try {
     const incoming = await api('GET', `/console/chat?activity=${activityLast}`);
     if (toolRequest <= robotToolApplied) return;
     robotToolApplied = toolRequest;
     chatState = incoming;
     robotToolChat = incoming.agents.robot;
+    if (state?.loaded && state.episode === episode) {
+      egoActiveAction = egoActionFromRobot(episode, robotToolChat);
+      renderEgoAction();
+      drawEgoOverlay();
+    }
     robotAlerts = (chatState.agents.robot && chatState.agents.robot.alerts) || [];
     renderAlerts();
     renderRobotStatus(chatState);
@@ -1679,7 +1792,14 @@ async function refreshChat() {
     if (sig !== chatSig && renderChat(chatState)) chatSig = sig;
     const a = chatState.agents[chatTarget];
     if (a && !a.available && !chatState.messages.length) setHtml($('chatMsgs'), `<div class="msg error">${esc(a.reason)}</div>`);
-  } catch (e) { showError(e); }
+  } catch (e) {
+    if (toolRequest >= robotToolApplied && state?.episode === episode) {
+      egoActiveAction = null;
+      renderEgoAction();
+      drawEgoOverlay();
+    }
+    showError(e);
+  }
 }
 const S1_SKILLS = {
   look_around: ['环视', '主动转向并更新周边观测。', '需要为机器人留出转向空间。'],
@@ -2491,9 +2611,29 @@ for (const id of ['showGtLabels', 'showEgoLabels', 'showSigma', 'showError']) $(
 $('fps').value = String(fps);
 $('worldViewMode').onchange = setWorldViewMode;
 $('studioCollisionBoxes').onchange = selectStudioCollisionBoxEntity;
+$('studioCollisionSearch').onclick = () => setStudioCollisionSearch($('studioCollisionQuery').hidden);
+$('studioCollisionQuery').oninput = renderStudioCollisionBoxes;
+$('studioCollisionQuery').onkeydown = event => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    setStudioCollisionSearch(false);
+    $('studioCollisionSearch').focus();
+  }
+  if (event.key === 'Enter') {
+    const matches = studioCollisionMatches();
+    const picker = $('studioCollisionBoxes');
+    if (matches.length !== 1 || picker.disabled) return;
+    event.preventDefault();
+    picker.value = matches[0].id;
+    selectStudioCollisionBoxEntity();
+  }
+};
 $('showLocalization').onclick = () => showLocalization($('localizationPanel').hidden);
 $('localizationLayer').onchange = drawLocalization;
-$('egoInspectorObject').onchange = () => renderEgoInspector(state?.robots?.[robotId]?.ego);
+$('egoInspectorObject').onchange = () => {
+  renderEgoInspector(state?.robots?.[robotId]?.ego);
+  drawEgoOverlay();
+};
 showLocalization(new URLSearchParams(location.search).get('view') === 'localization');
 $('fps').onchange = () => {
   fps = Number($('fps').value); localStorage.setItem(FPS_KEY, String(fps));

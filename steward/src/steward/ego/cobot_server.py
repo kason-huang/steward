@@ -109,7 +109,8 @@ class CobotEgoView:
         """Latest plan, the skill running now, and activity newer than ``since``."""
         running = None
         if self.skills is not None and self.skills.current is not None and self.skills.current.state == "running":
-            running = self.skills.current.to_dict()
+            job = self.skills.current
+            running = {**job.to_dict(), "targetIds": list(job.target_ids)}
         with self._lock:
             plan = dict(self.plan) if self.plan else None
             activity = [dict(e) for e in self.activity if e["id"] > since]
