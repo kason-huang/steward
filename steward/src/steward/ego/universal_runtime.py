@@ -1285,6 +1285,10 @@ class UniversalEgoRuntime:
         self.segmentation_preview = SegmentationPreview()
         self.boot = uuid.uuid4().hex
         self.view = ViewLoop("direct-macro-view", self._render_stub_view)
+        self._observation_stop = threading.Event()
+        self._observation_ready = threading.Event()
+        self._observation_thread: threading.Thread | None = None
+        self._observation_body: RigidTree | None = None
 
     # ------------------------------------------------------------------ setup helpers
     @staticmethod
@@ -1346,8 +1350,46 @@ class UniversalEgoRuntime:
                 self.last_error = f"initial observe warning: {exc}"
                 self.alert(self.last_error, "runtime", level="warning")
 
+    def start_observation(self) -> None:
+        """Publish perception and view frames without starting a motion runtime."""
+        from steward.ego.view import EgoViewRenderer
+
+        self._observation_body = Entity.from_dict(self.estimator.robot_model).rigid
+        renderer = EgoViewRenderer()
+
+        def render(settings: ViewSettings) -> tuple[bytes, str, dict]:
+            scene = self.ego_state()
+            return renderer.render(scene.to_dict(), settings), "image/jpeg", {
+                "esVersion": scene.version, "t": round(scene.stamp, 3),
+            }
+
+        self.view = ViewLoop("ego-observation", render, renderer.close).start()
+        # RGB-D requests need the WorldHost main loop, which starts after Ego reports its API.
+        self._observation_thread = threading.Thread(target=self._observe_loop, name="ego-observe", daemon=True)
+        self._observation_thread.start()
+
+    def _observe_loop(self) -> None:
+        previous = None
+        while not self._observation_stop.is_set():
+            try:
+                frame = self.link.sensors()
+                sample = tuple(frame.get(key) for key in ("episode", "stamp", "imaging", "masks"))
+                if sample != previous:
+                    self._refresh_perception(frame=frame, run_vlm=False)
+                    self.link.telemetry(self.ego_state().to_dict())
+                    self._observation_ready.set()
+                    previous = sample
+                self.last_error = None
+            except Exception as exc:
+                if not self._observation_stop.is_set():
+                    self.last_error = f"Ego observation failed: {exc}"
+            self._observation_stop.wait(0.25)
+
     def stop(self) -> None:
         self._stop_event.set()
+        self._observation_stop.set()
+        if self._observation_thread is not None:
+            self._observation_thread.join(timeout=2)
         if hasattr(self.link, "closed"):
             self.link.closed = True
         self.view.stop()
@@ -3753,11 +3795,12 @@ class UniversalEgoRuntime:
         save_images: bool = False,
         run_crops: bool = True,
         run_vlm: bool = True,
+        frame: dict | None = None,
     ) -> dict:
-        """Pull live sensors + RGB-D, run chunked SAM 3 + backprojection, promote immediately."""
+        """Process a sensor frame, fetching one when the caller has not supplied it."""
         if not callable(getattr(self.link, "sensors", None)):
             return {"t": self.stamp, "visible": [], "objects": []}
-        frame = self.link.sensors()
+        frame = self.link.sensors() if frame is None else frame
         self._ingest_header(frame)
         stamp = float(frame.get("stamp", self.stamp))
         raw_cams = [c["id"] for c in (frame.get("cameras") or []) if "id" in c]
@@ -4082,18 +4125,25 @@ class UniversalEgoRuntime:
 
     def ego_state(self) -> SceneState:
         with self._lock:
+            body = RigidTree(root=exact("planar"), links=[], joints=[])
+            if self._observation_body is not None:
+                body = copy.deepcopy(self._observation_body)
+                body.root = exact("planar")
+                for joint in body.joints:
+                    if joint.id in self.joints:
+                        joint.q = exact([self.joints[joint.id]])
             me = Entity(
                 id=SELF_ID,
                 role="robot",
                 category=exact(self.spec.embodiment),
                 pose=Est(value=self._base_pose(), t=self.stamp),
-                body=RigidTree(root=exact("planar"), links=[], joints=[]),
+                body=body,
                 state_vars={"gripper": Est(value=self.gripper_state.get("state") or "open", t=self.stamp)},
             )
             entities = [me]
             relations = []
             for obj in self.objects.values():
-                cov = [obj.uncertainty_m ** 2] * 3 + [0.0] * 6
+                cov = np.diag([obj.uncertainty_m ** 2] * 3 + [1e-4] * 3).ravel().tolist()
                 lk = Link(
                     id="body",
                     name=obj.category,
@@ -4102,11 +4152,11 @@ class UniversalEgoRuntime:
                 )
                 entities.append(Entity(
                     id=obj.id,
-                    role=obj.category,
-                    category=Est(value=obj.category, unc={"p": dict(obj.categories)}, t=obj.last_seen),
+                    role="environment" if obj.category.startswith("wall") else "object",
+                    category=Est(value=obj.category, unc={"kind": "categorical", "p": dict(obj.categories)}, t=obj.last_seen),
                     pose=Est(
                         value=pose(obj.center.tolist(), quat_from_yaw(obj.yaw)),
-                        unc={"cov": cov},
+                        unc={"kind": "gaussian", "cov": cov},
                         t=obj.last_seen,
                     ),
                     body=RigidTree(root=exact("free"), links=[lk], joints=[]),
@@ -6196,9 +6246,31 @@ class UniversalEgoRuntime:
             return sup_bz - below_top >= 0.025
         return sup_bz >= 0.030
 
+    def _navigation_plan(self, params: dict, proprio: dict) -> dict:
+        tid = params.get("target")
+        if isinstance(tid, str) and tid in self.objects:
+            obj_nav = self.objects[tid]
+            hx, hy, hz, nx, ny = self._select_front_point(obj_nav, prefer_protrusion=False)
+            gx, gy, gyaw = self._compute_stand_base(
+                hx, hy, target_z=hz, normal_xy=(nx, ny), prefer_standoff=True
+            )
+        else:
+            try:
+                gx, gy = float(params["x"]), float(params["y"])
+                gyaw = wrap_angle(float(params["yaw"])) if params.get("yaw") is not None else self.odometry["yaw"]
+                if not (math.isfinite(gx) and math.isfinite(gy) and math.isfinite(gyaw)):
+                    raise ValueError("non-finite goal")
+                supports_nav = self._support_footprints_xy()
+                if supports_nav:
+                    gx, gy = self._project_goal_clear_of_supports(gx, gy, gyaw, supports_nav, clearance=0.06)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(f"navigate needs finite x and y ({exc})") from exc
+        return {"x": gx, "y": gy, "yaw": gyaw, "dock": [gx, gy],
+                "path": [[self.odometry["x"], self.odometry["y"]], [gx, gy]]}
+
     def predict(self, skill: str, params: dict) -> dict:
         params = dict(params or {})
-        self._read_proprio()
+        proprio = self._read_proprio()
         with self._lock:
             now = float(self.stamp)
             rcpt_id = f"rcpt-{next(self._next_rcpt)}"
@@ -6214,28 +6286,10 @@ class UniversalEgoRuntime:
                 if self.fixed_base:
                     issues.append("fixed base: navigate is not supported on this robot")
                 else:
-                    tid = params.get("target")
-                    if isinstance(tid, str) and tid in self.objects:
-                        obj_nav = self.objects[tid]
-                        hx, hy, hz, nx, ny = self._select_front_point(obj_nav, prefer_protrusion=False)
-                        gx, gy, gyaw = self._compute_stand_base(
-                            hx, hy, target_z=hz, normal_xy=(nx, ny), prefer_standoff=True
-                        )
-                        plan.update({"x": gx, "y": gy, "yaw": gyaw, "dock": [gx, gy],
-                                     "path": [[self.odometry["x"], self.odometry["y"]], [gx, gy]]})
-                    else:
-                        try:
-                            gx, gy = float(params["x"]), float(params["y"])
-                            gyaw = wrap_angle(float(params["yaw"])) if params.get("yaw") is not None else self.odometry["yaw"]
-                            if not (math.isfinite(gx) and math.isfinite(gy) and math.isfinite(gyaw)):
-                                raise ValueError("non-finite goal")
-                            supports_nav = self._support_footprints_xy()
-                            if supports_nav:
-                                gx, gy = self._project_goal_clear_of_supports(gx, gy, gyaw, supports_nav, clearance=0.06)
-                            plan.update({"x": gx, "y": gy, "yaw": gyaw, "dock": [gx, gy],
-                                         "path": [[self.odometry["x"], self.odometry["y"]], [gx, gy]]})
-                        except (KeyError, TypeError, ValueError) as exc:
-                            issues.append(f"navigate needs finite x and y ({exc})")
+                    try:
+                        plan.update(self._navigation_plan(params, proprio))
+                    except (KeyError, TypeError, ValueError) as exc:
+                        issues.append(str(exc))
 
             elif skill == "pick":
                 tid = params.get("target")
@@ -9273,6 +9327,15 @@ class UniversalEgoRuntime:
                     tol=0.025, step_m=0.22,
                 )
 
+    def _execute_navigation(self, job, plan):
+        self._prepare_arm_for_navigate(float(plan["x"]), float(plan["y"]))
+        ok = self._drive_base(float(plan["x"]), float(plan["y"]), float(plan["yaw"]))
+        job.state = "succeeded" if ok else "failed"
+        job.message = (
+            f"arrived at [{self.odometry['x']:.3f}, {self.odometry['y']:.3f}], "
+            f"yawDeg={math.degrees(self.odometry['yaw']):.1f}"
+        ) if ok else "base stalled before reaching goal"
+
     def _execute_job_worker(self, job: _SkillJob, skill: str, plan: dict) -> None:
         t0 = time.monotonic()
         try:
@@ -9280,13 +9343,7 @@ class UniversalEgoRuntime:
                 if skill == "look_around":
                     self._execute_explore(job)
                 elif skill == "navigate":
-                    self._prepare_arm_for_navigate(float(plan["x"]), float(plan["y"]))
-                    ok = self._drive_base(float(plan["x"]), float(plan["y"]), float(plan["yaw"]))
-                    job.state = "succeeded" if ok else "failed"
-                    job.message = (
-                        f"arrived at [{self.odometry['x']:.3f}, {self.odometry['y']:.3f}], "
-                        f"yawDeg={math.degrees(self.odometry['yaw']):.1f}"
-                    ) if ok else "base stalled before reaching goal"
+                    self._execute_navigation(job, plan)
                 elif skill == "pick":
                     self._execute_pick(job, plan)
                 elif skill == "place":

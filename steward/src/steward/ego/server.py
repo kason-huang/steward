@@ -45,7 +45,7 @@ UNRECORDED = frozenset({
 
 
 def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
-            robot_identity: dict | None = None) -> JsonServer:
+            robot_identity: dict | None = None, navigation_only: bool = False) -> JsonServer:
     """Serve an Ego Runtime and advertise its capabilities when its robot identity is known."""
     def guarded(route, fn):
         def wrapped(q, b):
@@ -77,6 +77,9 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
         routes[("GET", "/ego/camera-calibration")] = lambda q, b: runtime.camera_calibration()
         routes[("GET", "/ego/gripper-pose")] = lambda q, b: runtime.gripper_pose()
         routes[("GET", "/sensors/cameras")] = lambda q, b: runtime.capture_cameras()
+    if navigation_only:
+        for path in ("/ego/explore", "/clock/sleep"):
+            routes.pop(("POST", path), None)
     handlers = {k: guarded(k, recorded(k, v)) for k, v in routes.items()}
     match_route = ("POST", "/ego/match-face")
 
@@ -92,7 +95,7 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
         model = runtime.estimator.robot_model
         sensors = {sensor["id"] for link in model["body"]["links"] for sensor in link.get("sensors", [])}
         identity = EgoIdentity.create(robot_identity["robotId"], robot_identity["embodiment"],
-                                      skills=tuple(s for s in PUBLIC_SKILLS
+                                      skills=tuple(s for s in getattr(runtime, "supported_skills", PUBLIC_SKILLS)
                                                    if not (runtime.fixed_base and s in ("navigate", "look_around"))),
                                       arms=runtime.selectable_arms, fixed_base=runtime.fixed_base,
                                       fixed_heading=getattr(runtime, "fixed_heading", False),
