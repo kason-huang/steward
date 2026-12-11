@@ -57,7 +57,8 @@ def reload_case(host, episode, key, config):
         temp.write_text(json.dumps(host.sim.world_state(), ensure_ascii=False), encoding="utf-8")
         temp.replace(archive)
     build(config, host.authoring.root)
-    result = episode({}, {"action": "load", "scenario": config["name"], "body": None})
+    # The rebuilt case starts at time zero. Retire the runtime and its waits for the old clock.
+    result = episode({}, {"action": "load", "scenario": config["name"], "body": None}, restart_ego=True)
     host.clear_transcripts()
     return result
 
