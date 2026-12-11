@@ -303,7 +303,6 @@ class Console:
     def prompt(self, order_id, business_url):
         slots = "\n".join(
             f"- {row['location_code']}：{row['label']}。"
-            + (f"取料优先使用 {row['preferred_arm']} 臂。" if row.get("preferred_arm") else "")
             for row in self.config["slots"]
         )
         basket = self.config["basket"]["label"]
