@@ -91,8 +91,8 @@
     "bench": {
       "generator": "dining_table",
       "params": {
-        "width": 0.3,
-        "depth": 0.31,
+        "width": 0.52,
+        "depth": 0.44,
         "height": 0.77
       }
     },
@@ -101,7 +101,7 @@
       "params": {
         "width": 0.23,
         "depth": 0.25,
-        "height": 0.067,
+        "height": 0.105,
         "mass": 0.1,
         "color": [
           0.92,
@@ -109,6 +109,14 @@
           0.09,
           1
         ]
+      }
+    },
+    "basket-bench": {
+      "generator": "dining_table",
+      "params": {
+        "width": 0.46,
+        "depth": 0.31,
+        "height": 0.77
       }
     }
   },
@@ -139,9 +147,9 @@
     },
     {
       "id": "w:basket-table",
-      "asset": "bench",
+      "asset": "basket-bench",
       "at": {
-        "x": 0.34,
+        "x": 0.26,
         "y": 0.42
       }
     },
@@ -149,14 +157,18 @@
       "id": "w:delivery-table",
       "asset": "bench",
       "at": {
-        "x": 0.34,
-        "y": -0.42
+        "x": 0.2,
+        "y": -0.59
       }
     },
     {
       "id": "w:order-basket",
       "asset": "basket",
-      "on": "w:basket-table"
+      "on": "w:basket-table",
+      "offset": [
+        0.08,
+        0
+      ]
     }
   ],
   "slots": [

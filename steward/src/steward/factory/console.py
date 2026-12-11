@@ -239,13 +239,13 @@ class Console:
    短缺时 PUT 下单服务 /orders/{order_id}/result，传
    {{"status":"缺货","shortages":[{{"material_code":"物料编码","missing_quantity":1}}],"picked":[]}}，结束任务。
 2. 库存充足后先用 Ego 观察和查询定位篮子与料框，视线受挡时再环视或导航。按 line_no 逐项拣选。进入一项时 PATCH /orders/{order_id}/execution，传 {{"stage":"拣选","line_id":"清单项ID"}}。
-   先用 Ego 当前的观察或查询查看候选物，规划需要的导航与取放动作。按实际库位观察、抓取并放到本单篮子。各层板都是独立的支撑面，请确认预测中的抓取高度与目标物料相符。看到物料和对应层板后直接预测取料。若预测可行，可执行回执中的停靠和抓取，无需另行导航。需要导航时，只执行已确认可行的预测回执。篮子的 Ego 类别沿用 box，放入时用 place 的 on 参数指定该篮。确认实际来源、实际入篮并松手后，为这一笔生成唯一 pick_id。
+   先用 Ego 当前的观察或查询查看候选物，规划需要的导航与取放动作。按实际库位观察、抓取并放到本单篮子。各层板都是独立的支撑面，请确认预测中的抓取高度与目标物料相符。看到物料和对应层板后直接预测取料。若预测可行，可执行回执中的停靠和抓取，无需另行导航。需要导航时，只执行已确认可行的预测回执。篮子的 Ego 类别沿用 box，放入时用 place 的 on 参数指定该篮。优先在篮内远离搬运抓取边的一半分开放置，给抓取篮沿留出空间。可预测不同篮内偏移点，例如 [0.05, -0.06] 和 [0.05, 0.06]，只执行无阻挡且风险在限值内的回执。确认实际来源、实际入篮并松手后，为这一笔生成唯一 pick_id。
    PUT 物料服务 /picks/该ID，传 order_id、line_id、material_code、location_code、quantity。
    同一笔回执丢失时复用原 pick_id 和原请求。必要时 GET /picks?order_id={order_id} 核对。
 3. 当前项拣足且对应扣减全部确认后，PUT 下单服务 /orders/{order_id}/lines/清单项ID/completion，
    传 {{"picked_quantity":实拣件数}}，回写成功后再开始下一项。
 4. 清单都完成后，确认篮内物料齐套，PATCH /orders/{order_id}/execution 传 {{"stage":"交付"}}。
-   将整个篮子送到固定交付点。观测确认位置及释放后，PUT /orders/{order_id}/result，
+   将整个篮子送到固定交付点。确认橙色开口篮后，保留 box 类别，用 ego_annotate 补齐 graspable、container、pourable 三个 affordance。这样 pick 会从篮沿抓取并缓慢搬运。只执行可行且在风险限值内的篮沿抓取回执。抓起后检查物料有无掉落，随后用 place 的 on 参数指向交付台。观察确认篮子已落在交付台上、两手均已松开、已拣物料随篮一同到达后，PUT /orders/{order_id}/result，
    传 {{"status":"已完成","delivery_point":"{destination['code']}","released":true}}。
 5. 执行中发现实物不足时，保留已扣减的库存，回写「缺货」、已拣件数与短缺数量，保持篮子原处。
    无法确认入篮、扣减或交付时停止动作，PUT /orders/{order_id}/result，
