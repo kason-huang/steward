@@ -1,6 +1,6 @@
 {
   "title": "Cobot Magic 工厂拣料",
-  "order_id": "O-e3bcd61314424a17",
+  "order_id": "O-4082524c56714d83",
   "material_names": {
     "M01": "蓝色零件",
     "M02": "黄色零件"
@@ -11,994 +11,1334 @@
   },
   "frames": [
     {
-      "time": 0,
+      "time": 0.0,
+      "world": "frames/world/00000.jpg",
+      "ego": "frames/ego/00000.jpg"
+    },
+    {
+      "time": 2.6,
       "world": "frames/world/00001.jpg",
       "ego": "frames/ego/00001.jpg"
     },
     {
-      "time": 1.15,
+      "time": 3.8,
       "world": "frames/world/00002.jpg",
       "ego": "frames/ego/00002.jpg"
     },
     {
-      "time": 2.15,
+      "time": 5.2,
       "world": "frames/world/00003.jpg",
       "ego": "frames/ego/00003.jpg"
     },
     {
-      "time": 3.15,
+      "time": 6.3,
       "world": "frames/world/00004.jpg",
       "ego": "frames/ego/00004.jpg"
     },
     {
-      "time": 3.95,
+      "time": 7.4,
       "world": "frames/world/00005.jpg",
       "ego": "frames/ego/00005.jpg"
     },
     {
-      "time": 5.15,
+      "time": 8.4,
       "world": "frames/world/00006.jpg",
       "ego": "frames/ego/00006.jpg"
     },
     {
-      "time": 6.15,
+      "time": 9.4,
       "world": "frames/world/00007.jpg",
       "ego": "frames/ego/00007.jpg"
     },
     {
-      "time": 7.05,
+      "time": 10.9,
       "world": "frames/world/00008.jpg",
       "ego": "frames/ego/00008.jpg"
     },
     {
-      "time": 8.15,
+      "time": 11.9,
       "world": "frames/world/00009.jpg",
       "ego": "frames/ego/00009.jpg"
     },
     {
-      "time": 9.65,
+      "time": 12.9,
       "world": "frames/world/00010.jpg",
       "ego": "frames/ego/00010.jpg"
     },
     {
-      "time": 11.15,
+      "time": 14.4,
       "world": "frames/world/00011.jpg",
       "ego": "frames/ego/00011.jpg"
     },
     {
-      "time": 12.05,
+      "time": 15.5,
       "world": "frames/world/00012.jpg",
       "ego": "frames/ego/00012.jpg"
     },
     {
-      "time": 13.45,
+      "time": 16.7,
       "world": "frames/world/00013.jpg",
       "ego": "frames/ego/00013.jpg"
     },
     {
-      "time": 14.45,
+      "time": 18.4,
       "world": "frames/world/00014.jpg",
       "ego": "frames/ego/00014.jpg"
     },
     {
-      "time": 15.45,
+      "time": 19.55,
       "world": "frames/world/00015.jpg",
       "ego": "frames/ego/00015.jpg"
     },
     {
-      "time": 16.95,
+      "time": 20.9,
       "world": "frames/world/00016.jpg",
       "ego": "frames/ego/00016.jpg"
     },
     {
-      "time": 17.85,
+      "time": 21.9,
       "world": "frames/world/00017.jpg",
       "ego": "frames/ego/00017.jpg"
     },
     {
-      "time": 19.65,
+      "time": 22.7,
       "world": "frames/world/00018.jpg",
       "ego": "frames/ego/00018.jpg"
     },
     {
-      "time": 20.55,
+      "time": 23.8,
       "world": "frames/world/00019.jpg",
       "ego": "frames/ego/00019.jpg"
     },
     {
-      "time": 21.65,
+      "time": 24.81,
       "world": "frames/world/00020.jpg",
       "ego": "frames/ego/00020.jpg"
     },
     {
-      "time": 22.45,
+      "time": 25.93,
       "world": "frames/world/00021.jpg",
       "ego": "frames/ego/00021.jpg"
     },
     {
-      "time": 23.65,
+      "time": 26.93,
       "world": "frames/world/00022.jpg",
       "ego": "frames/ego/00022.jpg"
     },
     {
-      "time": 24.65,
+      "time": 27.93,
       "world": "frames/world/00023.jpg",
       "ego": "frames/ego/00023.jpg"
     },
     {
-      "time": 25.45,
+      "time": 28.93,
       "world": "frames/world/00024.jpg",
       "ego": "frames/ego/00024.jpg"
     },
     {
-      "time": 26.36,
+      "time": 29.93,
       "world": "frames/world/00025.jpg",
       "ego": "frames/ego/00025.jpg"
     },
     {
-      "time": 27.32,
+      "time": 31.0,
       "world": "frames/world/00026.jpg",
       "ego": "frames/ego/00026.jpg"
     },
     {
-      "time": 28.25,
+      "time": 31.93,
       "world": "frames/world/00027.jpg",
       "ego": "frames/ego/00027.jpg"
     },
     {
-      "time": 29.25,
+      "time": 32.93,
       "world": "frames/world/00028.jpg",
       "ego": "frames/ego/00028.jpg"
     },
     {
-      "time": 30.15,
+      "time": 33.99,
       "world": "frames/world/00029.jpg",
       "ego": "frames/ego/00029.jpg"
     },
     {
-      "time": 30.95,
+      "time": 34.79,
       "world": "frames/world/00030.jpg",
       "ego": "frames/ego/00030.jpg"
     },
     {
-      "time": 31.91,
+      "time": 35.63,
       "world": "frames/world/00031.jpg",
       "ego": "frames/ego/00031.jpg"
     },
     {
-      "time": 33.2,
+      "time": 36.43,
       "world": "frames/world/00032.jpg",
       "ego": "frames/ego/00032.jpg"
     },
     {
-      "time": 34.2,
+      "time": 37.43,
       "world": "frames/world/00033.jpg",
       "ego": "frames/ego/00033.jpg"
     },
     {
-      "time": 35.23,
+      "time": 38.43,
       "world": "frames/world/00034.jpg",
       "ego": "frames/ego/00034.jpg"
     },
     {
-      "time": 36.15,
+      "time": 39.33,
       "world": "frames/world/00035.jpg",
       "ego": "frames/ego/00035.jpg"
     },
     {
-      "time": 37.73,
+      "time": 40.43,
       "world": "frames/world/00036.jpg",
       "ego": "frames/ego/00036.jpg"
     },
     {
-      "time": 38.92,
+      "time": 41.23,
       "world": "frames/world/00037.jpg",
       "ego": "frames/ego/00037.jpg"
     },
     {
-      "time": 39.73,
+      "time": 42.03,
       "world": "frames/world/00038.jpg",
       "ego": "frames/ego/00038.jpg"
     },
     {
-      "time": 40.73,
+      "time": 43.43,
       "world": "frames/world/00039.jpg",
       "ego": "frames/ego/00039.jpg"
     },
     {
-      "time": 41.68,
+      "time": 44.83,
       "world": "frames/world/00040.jpg",
       "ego": "frames/ego/00040.jpg"
     },
     {
-      "time": 42.73,
+      "time": 45.96,
       "world": "frames/world/00041.jpg",
       "ego": "frames/ego/00041.jpg"
     },
     {
-      "time": 43.73,
+      "time": 46.91,
       "world": "frames/world/00042.jpg",
       "ego": "frames/ego/00042.jpg"
     },
     {
-      "time": 44.73,
+      "time": 47.96,
       "world": "frames/world/00043.jpg",
       "ego": "frames/ego/00043.jpg"
     },
     {
-      "time": 45.73,
+      "time": 48.76,
       "world": "frames/world/00044.jpg",
       "ego": "frames/ego/00044.jpg"
     },
     {
-      "time": 47.03,
+      "time": 49.96,
       "world": "frames/world/00045.jpg",
       "ego": "frames/ego/00045.jpg"
     },
     {
-      "time": 47.93,
+      "time": 50.96,
       "world": "frames/world/00046.jpg",
       "ego": "frames/ego/00046.jpg"
     },
     {
-      "time": 48.73,
+      "time": 52.0,
       "world": "frames/world/00047.jpg",
       "ego": "frames/ego/00047.jpg"
     },
     {
-      "time": 49.83,
+      "time": 52.86,
       "world": "frames/world/00048.jpg",
       "ego": "frames/ego/00048.jpg"
     },
     {
-      "time": 50.93,
+      "time": 53.79,
       "world": "frames/world/00049.jpg",
       "ego": "frames/ego/00049.jpg"
     },
     {
-      "time": 51.88,
+      "time": 54.67,
       "world": "frames/world/00050.jpg",
       "ego": "frames/ego/00050.jpg"
     },
     {
-      "time": 52.68,
+      "time": 55.96,
       "world": "frames/world/00051.jpg",
       "ego": "frames/ego/00051.jpg"
     },
     {
-      "time": 53.53,
+      "time": 57.05,
       "world": "frames/world/00052.jpg",
       "ego": "frames/ego/00052.jpg"
     },
     {
-      "time": 54.44,
+      "time": 58.06,
       "world": "frames/world/00053.jpg",
       "ego": "frames/ego/00053.jpg"
     },
     {
-      "time": 55.43,
+      "time": 59.17,
       "world": "frames/world/00054.jpg",
       "ego": "frames/ego/00054.jpg"
     },
     {
-      "time": 56.53,
+      "time": 60.02,
       "world": "frames/world/00055.jpg",
       "ego": "frames/ego/00055.jpg"
     },
     {
-      "time": 57.4,
+      "time": 60.97,
       "world": "frames/world/00056.jpg",
       "ego": "frames/ego/00056.jpg"
     },
     {
-      "time": 58.53,
+      "time": 61.97,
       "world": "frames/world/00057.jpg",
       "ego": "frames/ego/00057.jpg"
     },
     {
-      "time": 59.58,
+      "time": 62.94,
       "world": "frames/world/00058.jpg",
       "ego": "frames/ego/00058.jpg"
     },
     {
-      "time": 60.61,
+      "time": 63.92,
       "world": "frames/world/00059.jpg",
       "ego": "frames/ego/00059.jpg"
     },
     {
-      "time": 61.41,
+      "time": 64.72,
       "world": "frames/world/00060.jpg",
       "ego": "frames/ego/00060.jpg"
     },
     {
-      "time": 62.61,
+      "time": 65.84,
       "world": "frames/world/00061.jpg",
       "ego": "frames/ego/00061.jpg"
     },
     {
-      "time": 63.61,
+      "time": 66.99,
       "world": "frames/world/00062.jpg",
       "ego": "frames/ego/00062.jpg"
     },
     {
-      "time": 64.61,
+      "time": 67.99,
       "world": "frames/world/00063.jpg",
       "ego": "frames/ego/00063.jpg"
     },
     {
-      "time": 65.61,
+      "time": 68.91,
       "world": "frames/world/00064.jpg",
       "ego": "frames/ego/00064.jpg"
     },
     {
-      "time": 66.61,
+      "time": 69.99,
       "world": "frames/world/00065.jpg",
       "ego": "frames/ego/00065.jpg"
     },
     {
-      "time": 67.61,
+      "time": 70.99,
       "world": "frames/world/00066.jpg",
       "ego": "frames/ego/00066.jpg"
     },
     {
-      "time": 69.08,
+      "time": 71.89,
       "world": "frames/world/00067.jpg",
       "ego": "frames/ego/00067.jpg"
     },
     {
-      "time": 70.01,
+      "time": 72.79,
       "world": "frames/world/00068.jpg",
       "ego": "frames/ego/00068.jpg"
     },
     {
-      "time": 71.06,
+      "time": 73.68,
       "world": "frames/world/00069.jpg",
       "ego": "frames/ego/00069.jpg"
     },
     {
-      "time": 72.31,
+      "time": 74.54,
       "world": "frames/world/00070.jpg",
       "ego": "frames/ego/00070.jpg"
     },
     {
-      "time": 73.21,
+      "time": 75.54,
       "world": "frames/world/00071.jpg",
       "ego": "frames/ego/00071.jpg"
     },
     {
-      "time": 74.11,
+      "time": 76.49,
       "world": "frames/world/00072.jpg",
       "ego": "frames/ego/00072.jpg"
     },
     {
-      "time": 75.11,
+      "time": 77.49,
       "world": "frames/world/00073.jpg",
       "ego": "frames/ego/00073.jpg"
     },
     {
-      "time": 76.11,
+      "time": 78.49,
       "world": "frames/world/00074.jpg",
       "ego": "frames/ego/00074.jpg"
     },
     {
-      "time": 77.66,
+      "time": 79.49,
       "world": "frames/world/00075.jpg",
       "ego": "frames/ego/00075.jpg"
     },
     {
-      "time": 78.71,
+      "time": 80.53,
       "world": "frames/world/00076.jpg",
       "ego": "frames/ego/00076.jpg"
     },
     {
-      "time": 79.81,
+      "time": 81.37,
       "world": "frames/world/00077.jpg",
       "ego": "frames/ego/00077.jpg"
     },
     {
-      "time": 81.11,
+      "time": 82.53,
       "world": "frames/world/00078.jpg",
       "ego": "frames/ego/00078.jpg"
     },
     {
-      "time": 82.13,
+      "time": 83.53,
       "world": "frames/world/00079.jpg",
       "ego": "frames/ego/00079.jpg"
     },
     {
-      "time": 83.24,
+      "time": 84.53,
       "world": "frames/world/00080.jpg",
       "ego": "frames/ego/00080.jpg"
     },
     {
-      "time": 84.31,
+      "time": 85.54,
       "world": "frames/world/00081.jpg",
       "ego": "frames/ego/00081.jpg"
     },
     {
-      "time": 85.31,
+      "time": 86.59,
       "world": "frames/world/00082.jpg",
       "ego": "frames/ego/00082.jpg"
     },
     {
-      "time": 86.11,
+      "time": 87.64,
       "world": "frames/world/00083.jpg",
       "ego": "frames/ego/00083.jpg"
     },
     {
-      "time": 87.11,
+      "time": 88.84,
       "world": "frames/world/00084.jpg",
       "ego": "frames/ego/00084.jpg"
     },
     {
-      "time": 88.18,
+      "time": 89.7,
       "world": "frames/world/00085.jpg",
       "ego": "frames/ego/00085.jpg"
     },
     {
-      "time": 89.6,
+      "time": 90.55,
       "world": "frames/world/00086.jpg",
       "ego": "frames/ego/00086.jpg"
     },
     {
-      "time": 90.61,
+      "time": 91.59,
       "world": "frames/world/00087.jpg",
       "ego": "frames/ego/00087.jpg"
     },
     {
-      "time": 91.81,
+      "time": 92.67,
       "world": "frames/world/00088.jpg",
       "ego": "frames/ego/00088.jpg"
     },
     {
-      "time": 92.81,
+      "time": 93.59,
       "world": "frames/world/00089.jpg",
       "ego": "frames/ego/00089.jpg"
     },
     {
-      "time": 94.31,
+      "time": 94.42,
       "world": "frames/world/00090.jpg",
       "ego": "frames/ego/00090.jpg"
     },
     {
-      "time": 95.31,
+      "time": 95.3,
       "world": "frames/world/00091.jpg",
       "ego": "frames/ego/00091.jpg"
     },
     {
-      "time": 96.31,
+      "time": 96.1,
       "world": "frames/world/00092.jpg",
       "ego": "frames/ego/00092.jpg"
     },
     {
-      "time": 97.31,
+      "time": 97.34,
       "world": "frames/world/00093.jpg",
       "ego": "frames/ego/00093.jpg"
     },
     {
-      "time": 98.36,
+      "time": 98.59,
       "world": "frames/world/00094.jpg",
       "ego": "frames/ego/00094.jpg"
     },
     {
-      "time": 99.31,
+      "time": 99.46,
       "world": "frames/world/00095.jpg",
       "ego": "frames/ego/00095.jpg"
     },
     {
-      "time": 100.31,
+      "time": 100.59,
       "world": "frames/world/00096.jpg",
       "ego": "frames/ego/00096.jpg"
     },
     {
-      "time": 101.34,
+      "time": 101.42,
       "world": "frames/world/00097.jpg",
       "ego": "frames/ego/00097.jpg"
     },
     {
-      "time": 102.37,
+      "time": 102.59,
       "world": "frames/world/00098.jpg",
       "ego": "frames/ego/00098.jpg"
     },
     {
-      "time": 103.27,
+      "time": 103.59,
       "world": "frames/world/00099.jpg",
       "ego": "frames/ego/00099.jpg"
     },
     {
-      "time": 104.77,
+      "time": 104.59,
       "world": "frames/world/00100.jpg",
       "ego": "frames/ego/00100.jpg"
     },
     {
-      "time": 105.87,
+      "time": 105.59,
       "world": "frames/world/00101.jpg",
       "ego": "frames/ego/00101.jpg"
     },
     {
-      "time": 107.37,
+      "time": 106.59,
       "world": "frames/world/00102.jpg",
       "ego": "frames/ego/00102.jpg"
     },
     {
-      "time": 108.77,
+      "time": 107.59,
       "world": "frames/world/00103.jpg",
       "ego": "frames/ego/00103.jpg"
     },
     {
-      "time": 109.87,
+      "time": 108.5,
       "world": "frames/world/00104.jpg",
       "ego": "frames/ego/00104.jpg"
     },
     {
-      "time": 110.68,
+      "time": 109.59,
       "world": "frames/world/00105.jpg",
       "ego": "frames/ego/00105.jpg"
     },
     {
-      "time": 111.76,
+      "time": 110.59,
       "world": "frames/world/00106.jpg",
       "ego": "frames/ego/00106.jpg"
     },
     {
-      "time": 112.84,
+      "time": 111.59,
       "world": "frames/world/00107.jpg",
       "ego": "frames/ego/00107.jpg"
     },
     {
-      "time": 113.88,
+      "time": 112.59,
       "world": "frames/world/00108.jpg",
       "ego": "frames/ego/00108.jpg"
     },
     {
-      "time": 114.97,
+      "time": 113.59,
       "world": "frames/world/00109.jpg",
       "ego": "frames/ego/00109.jpg"
     },
     {
-      "time": 116.03,
+      "time": 114.59,
       "world": "frames/world/00110.jpg",
       "ego": "frames/ego/00110.jpg"
     },
     {
-      "time": 116.87,
+      "time": 116.09,
       "world": "frames/world/00111.jpg",
       "ego": "frames/ego/00111.jpg"
     },
     {
-      "time": 117.77,
+      "time": 116.89,
       "world": "frames/world/00112.jpg",
       "ego": "frames/ego/00112.jpg"
     },
     {
-      "time": 118.66,
+      "time": 118.09,
       "world": "frames/world/00113.jpg",
       "ego": "frames/ego/00113.jpg"
     },
     {
-      "time": 119.48,
+      "time": 118.95,
       "world": "frames/world/00114.jpg",
       "ego": "frames/ego/00114.jpg"
     },
     {
-      "time": 120.37,
+      "time": 120.04,
       "world": "frames/world/00115.jpg",
       "ego": "frames/ego/00115.jpg"
     },
     {
-      "time": 121.29,
+      "time": 121.09,
       "world": "frames/world/00116.jpg",
       "ego": "frames/ego/00116.jpg"
     },
     {
-      "time": 122.37,
+      "time": 122.08,
       "world": "frames/world/00117.jpg",
       "ego": "frames/ego/00117.jpg"
     },
     {
-      "time": 123.27,
+      "time": 123.06,
       "world": "frames/world/00118.jpg",
       "ego": "frames/ego/00118.jpg"
     },
     {
-      "time": 124.27,
+      "time": 124.1,
       "world": "frames/world/00119.jpg",
       "ego": "frames/ego/00119.jpg"
     },
     {
-      "time": 125.37,
+      "time": 124.99,
       "world": "frames/world/00120.jpg",
       "ego": "frames/ego/00120.jpg"
     },
     {
-      "time": 126.63,
+      "time": 125.88,
       "world": "frames/world/00121.jpg",
       "ego": "frames/ego/00121.jpg"
     },
     {
-      "time": 127.81,
+      "time": 127.09,
       "world": "frames/world/00122.jpg",
       "ego": "frames/ego/00122.jpg"
     },
     {
-      "time": 128.78,
+      "time": 128.09,
       "world": "frames/world/00123.jpg",
       "ego": "frames/ego/00123.jpg"
     },
     {
-      "time": 129.91,
+      "time": 129.59,
       "world": "frames/world/00124.jpg",
       "ego": "frames/ego/00124.jpg"
     },
     {
-      "time": 130.91,
+      "time": 131.09,
       "world": "frames/world/00125.jpg",
       "ego": "frames/ego/00125.jpg"
     },
     {
-      "time": 131.91,
+      "time": 131.94,
       "world": "frames/world/00126.jpg",
       "ego": "frames/ego/00126.jpg"
     },
     {
-      "time": 132.91,
+      "time": 132.84,
       "world": "frames/world/00127.jpg",
       "ego": "frames/ego/00127.jpg"
     },
     {
-      "time": 133.91,
+      "time": 133.84,
       "world": "frames/world/00128.jpg",
       "ego": "frames/ego/00128.jpg"
     },
     {
-      "time": 134.71,
+      "time": 134.84,
       "world": "frames/world/00129.jpg",
       "ego": "frames/ego/00129.jpg"
     },
     {
-      "time": 135.91,
+      "time": 136.04,
       "world": "frames/world/00130.jpg",
       "ego": "frames/ego/00130.jpg"
     },
     {
-      "time": 136.91,
+      "time": 136.84,
       "world": "frames/world/00131.jpg",
       "ego": "frames/ego/00131.jpg"
     },
     {
-      "time": 137.91,
+      "time": 137.99,
       "world": "frames/world/00132.jpg",
       "ego": "frames/ego/00132.jpg"
     },
     {
-      "time": 138.91,
+      "time": 139.04,
       "world": "frames/world/00133.jpg",
       "ego": "frames/ego/00133.jpg"
     },
     {
-      "time": 139.91,
+      "time": 140.22,
       "world": "frames/world/00134.jpg",
       "ego": "frames/ego/00134.jpg"
     },
     {
-      "time": 140.91,
+      "time": 141.04,
       "world": "frames/world/00135.jpg",
       "ego": "frames/ego/00135.jpg"
     },
     {
-      "time": 141.91,
+      "time": 142.03,
       "world": "frames/world/00136.jpg",
       "ego": "frames/ego/00136.jpg"
     },
     {
-      "time": 143.21,
+      "time": 143.04,
       "world": "frames/world/00137.jpg",
       "ego": "frames/ego/00137.jpg"
     },
     {
-      "time": 144.91,
+      "time": 143.84,
       "world": "frames/world/00138.jpg",
       "ego": "frames/ego/00138.jpg"
     },
     {
-      "time": 146.41,
+      "time": 144.81,
       "world": "frames/world/00139.jpg",
       "ego": "frames/ego/00139.jpg"
     },
     {
-      "time": 147.31,
+      "time": 145.75,
       "world": "frames/world/00140.jpg",
       "ego": "frames/ego/00140.jpg"
     },
     {
-      "time": 148.44,
+      "time": 146.55,
       "world": "frames/world/00141.jpg",
       "ego": "frames/ego/00141.jpg"
     },
     {
-      "time": 149.44,
+      "time": 147.42,
       "world": "frames/world/00142.jpg",
       "ego": "frames/ego/00142.jpg"
     },
     {
-      "time": 150.48,
+      "time": 148.3,
       "world": "frames/world/00143.jpg",
       "ego": "frames/ego/00143.jpg"
     },
     {
-      "time": 151.48,
+      "time": 149.28,
       "world": "frames/world/00144.jpg",
       "ego": "frames/ego/00144.jpg"
     },
     {
-      "time": 152.48,
+      "time": 150.08,
       "world": "frames/world/00145.jpg",
       "ego": "frames/ego/00145.jpg"
     },
     {
-      "time": 153.42,
+      "time": 151.08,
       "world": "frames/world/00146.jpg",
       "ego": "frames/ego/00146.jpg"
     },
     {
-      "time": 154.38,
+      "time": 152.08,
       "world": "frames/world/00147.jpg",
       "ego": "frames/ego/00147.jpg"
     },
     {
-      "time": 155.46,
+      "time": 153.08,
       "world": "frames/world/00148.jpg",
       "ego": "frames/ego/00148.jpg"
     },
     {
-      "time": 156.48,
+      "time": 154.13,
       "world": "frames/world/00149.jpg",
       "ego": "frames/ego/00149.jpg"
     },
     {
-      "time": 157.48,
+      "time": 155.13,
       "world": "frames/world/00150.jpg",
       "ego": "frames/ego/00150.jpg"
     },
     {
-      "time": 158.48,
+      "time": 156.39,
       "world": "frames/world/00151.jpg",
       "ego": "frames/ego/00151.jpg"
     },
     {
-      "time": 159.68,
+      "time": 157.23,
       "world": "frames/world/00152.jpg",
       "ego": "frames/ego/00152.jpg"
     },
     {
-      "time": 160.51,
+      "time": 158.03,
       "world": "frames/world/00153.jpg",
       "ego": "frames/ego/00153.jpg"
     },
     {
-      "time": 161.48,
+      "time": 159.15,
       "world": "frames/world/00154.jpg",
       "ego": "frames/ego/00154.jpg"
     },
     {
-      "time": 162.48,
+      "time": 160.15,
       "world": "frames/world/00155.jpg",
       "ego": "frames/ego/00155.jpg"
     },
     {
-      "time": 163.48,
+      "time": 161.15,
       "world": "frames/world/00156.jpg",
       "ego": "frames/ego/00156.jpg"
     },
     {
-      "time": 164.48,
+      "time": 162.15,
       "world": "frames/world/00157.jpg",
       "ego": "frames/ego/00157.jpg"
     },
     {
-      "time": 165.41,
+      "time": 163.08,
       "world": "frames/world/00158.jpg",
       "ego": "frames/ego/00158.jpg"
     },
     {
-      "time": 166.51,
+      "time": 164.15,
       "world": "frames/world/00159.jpg",
       "ego": "frames/ego/00159.jpg"
     },
     {
-      "time": 167.5,
+      "time": 165.45,
       "world": "frames/world/00160.jpg",
       "ego": "frames/ego/00160.jpg"
     },
     {
-      "time": 168.31,
+      "time": 166.75,
       "world": "frames/world/00161.jpg",
       "ego": "frames/ego/00161.jpg"
     },
     {
-      "time": 169.51,
+      "time": 167.65,
       "world": "frames/world/00162.jpg",
       "ego": "frames/ego/00162.jpg"
     },
     {
-      "time": 170.5,
+      "time": 168.65,
       "world": "frames/world/00163.jpg",
       "ego": "frames/ego/00163.jpg"
     },
     {
-      "time": 171.71,
+      "time": 169.65,
       "world": "frames/world/00164.jpg",
       "ego": "frames/ego/00164.jpg"
     },
     {
-      "time": 172.71,
+      "time": 171.06,
       "world": "frames/world/00165.jpg",
       "ego": "frames/ego/00165.jpg"
     },
     {
-      "time": 174.01,
+      "time": 172.18,
       "world": "frames/world/00166.jpg",
       "ego": "frames/ego/00166.jpg"
     },
     {
-      "time": 175.01,
+      "time": 173.13,
       "world": "frames/world/00167.jpg",
       "ego": "frames/ego/00167.jpg"
     },
     {
-      "time": 176.01,
+      "time": 174.01,
       "world": "frames/world/00168.jpg",
       "ego": "frames/ego/00168.jpg"
     },
     {
-      "time": 176.81,
+      "time": 175.21,
       "world": "frames/world/00169.jpg",
       "ego": "frames/ego/00169.jpg"
     },
     {
-      "time": 177.61,
+      "time": 176.11,
       "world": "frames/world/00170.jpg",
       "ego": "frames/ego/00170.jpg"
     },
     {
-      "time": 178.51,
+      "time": 177.26,
       "world": "frames/world/00171.jpg",
       "ego": "frames/ego/00171.jpg"
     },
     {
-      "time": 179.51,
+      "time": 178.66,
       "world": "frames/world/00172.jpg",
       "ego": "frames/ego/00172.jpg"
     },
     {
-      "time": 180.31,
+      "time": 179.71,
       "world": "frames/world/00173.jpg",
       "ego": "frames/ego/00173.jpg"
     },
     {
-      "time": 181.41,
+      "time": 180.71,
       "world": "frames/world/00174.jpg",
       "ego": "frames/ego/00174.jpg"
     },
     {
-      "time": 182.53,
+      "time": 181.71,
       "world": "frames/world/00175.jpg",
       "ego": "frames/ego/00175.jpg"
     },
     {
-      "time": 183.53,
+      "time": 182.71,
       "world": "frames/world/00176.jpg",
       "ego": "frames/ego/00176.jpg"
     },
     {
-      "time": 184.48,
+      "time": 183.58,
       "world": "frames/world/00177.jpg",
       "ego": "frames/ego/00177.jpg"
     },
     {
-      "time": 185.4,
+      "time": 184.71,
       "world": "frames/world/00178.jpg",
       "ego": "frames/ego/00178.jpg"
     },
     {
-      "time": 186.53,
+      "time": 185.73,
       "world": "frames/world/00179.jpg",
       "ego": "frames/ego/00179.jpg"
     },
     {
-      "time": 187.47,
+      "time": 186.73,
       "world": "frames/world/00180.jpg",
       "ego": "frames/ego/00180.jpg"
     },
     {
-      "time": 188.57,
+      "time": 187.73,
       "world": "frames/world/00181.jpg",
       "ego": "frames/ego/00181.jpg"
     },
     {
-      "time": 189.4,
+      "time": 188.54,
       "world": "frames/world/00182.jpg",
       "ego": "frames/ego/00182.jpg"
     },
     {
-      "time": 190.24,
+      "time": 189.77,
       "world": "frames/world/00183.jpg",
       "ego": "frames/ego/00183.jpg"
     },
     {
-      "time": 191.07,
+      "time": 190.74,
       "world": "frames/world/00184.jpg",
       "ego": "frames/ego/00184.jpg"
     },
     {
-      "time": 191.9,
+      "time": 191.95,
       "world": "frames/world/00185.jpg",
       "ego": "frames/ego/00185.jpg"
     },
     {
-      "time": 193.07,
+      "time": 192.77,
       "world": "frames/world/00186.jpg",
       "ego": "frames/ego/00186.jpg"
     },
     {
-      "time": 194.1,
+      "time": 193.77,
       "world": "frames/world/00187.jpg",
       "ego": "frames/ego/00187.jpg"
     },
     {
-      "time": 194.93,
+      "time": 194.77,
       "world": "frames/world/00188.jpg",
       "ego": "frames/ego/00188.jpg"
     },
     {
-      "time": 196.1,
+      "time": 195.6,
       "world": "frames/world/00189.jpg",
       "ego": "frames/ego/00189.jpg"
     },
     {
-      "time": 197.1,
+      "time": 196.77,
       "world": "frames/world/00190.jpg",
       "ego": "frames/ego/00190.jpg"
     },
     {
-      "time": 198.1,
+      "time": 197.77,
       "world": "frames/world/00191.jpg",
       "ego": "frames/ego/00191.jpg"
     },
     {
-      "time": 199.1,
+      "time": 198.77,
       "world": "frames/world/00192.jpg",
       "ego": "frames/ego/00192.jpg"
     },
     {
-      "time": 200.1,
+      "time": 199.66,
       "world": "frames/world/00193.jpg",
       "ego": "frames/ego/00193.jpg"
     },
     {
-      "time": 201.0,
+      "time": 200.77,
       "world": "frames/world/00194.jpg",
       "ego": "frames/ego/00194.jpg"
     },
     {
-      "time": 202.1,
+      "time": 201.77,
       "world": "frames/world/00195.jpg",
       "ego": "frames/ego/00195.jpg"
     },
     {
-      "time": 202.65,
+      "time": 202.77,
       "world": "frames/world/00196.jpg",
       "ego": "frames/ego/00196.jpg"
     },
     {
-      "time": 202.7,
+      "time": 203.77,
       "world": "frames/world/00197.jpg",
       "ego": "frames/ego/00197.jpg"
+    },
+    {
+      "time": 204.77,
+      "world": "frames/world/00198.jpg",
+      "ego": "frames/ego/00198.jpg"
+    },
+    {
+      "time": 205.77,
+      "world": "frames/world/00199.jpg",
+      "ego": "frames/ego/00199.jpg"
+    },
+    {
+      "time": 206.77,
+      "world": "frames/world/00200.jpg",
+      "ego": "frames/ego/00200.jpg"
+    },
+    {
+      "time": 207.77,
+      "world": "frames/world/00201.jpg",
+      "ego": "frames/ego/00201.jpg"
+    },
+    {
+      "time": 208.77,
+      "world": "frames/world/00202.jpg",
+      "ego": "frames/ego/00202.jpg"
+    },
+    {
+      "time": 209.77,
+      "world": "frames/world/00203.jpg",
+      "ego": "frames/ego/00203.jpg"
+    },
+    {
+      "time": 210.77,
+      "world": "frames/world/00204.jpg",
+      "ego": "frames/ego/00204.jpg"
+    },
+    {
+      "time": 211.77,
+      "world": "frames/world/00205.jpg",
+      "ego": "frames/ego/00205.jpg"
+    },
+    {
+      "time": 212.63,
+      "world": "frames/world/00206.jpg",
+      "ego": "frames/ego/00206.jpg"
+    },
+    {
+      "time": 213.56,
+      "world": "frames/world/00207.jpg",
+      "ego": "frames/ego/00207.jpg"
+    },
+    {
+      "time": 214.79,
+      "world": "frames/world/00208.jpg",
+      "ego": "frames/ego/00208.jpg"
+    },
+    {
+      "time": 215.8,
+      "world": "frames/world/00209.jpg",
+      "ego": "frames/ego/00209.jpg"
+    },
+    {
+      "time": 216.79,
+      "world": "frames/world/00210.jpg",
+      "ego": "frames/ego/00210.jpg"
+    },
+    {
+      "time": 217.59,
+      "world": "frames/world/00211.jpg",
+      "ego": "frames/ego/00211.jpg"
+    },
+    {
+      "time": 218.44,
+      "world": "frames/world/00212.jpg",
+      "ego": "frames/ego/00212.jpg"
+    },
+    {
+      "time": 219.79,
+      "world": "frames/world/00213.jpg",
+      "ego": "frames/ego/00213.jpg"
+    },
+    {
+      "time": 220.79,
+      "world": "frames/world/00214.jpg",
+      "ego": "frames/ego/00214.jpg"
+    },
+    {
+      "time": 221.69,
+      "world": "frames/world/00215.jpg",
+      "ego": "frames/ego/00215.jpg"
+    },
+    {
+      "time": 222.79,
+      "world": "frames/world/00216.jpg",
+      "ego": "frames/ego/00216.jpg"
+    },
+    {
+      "time": 223.79,
+      "world": "frames/world/00217.jpg",
+      "ego": "frames/ego/00217.jpg"
+    },
+    {
+      "time": 225.29,
+      "world": "frames/world/00218.jpg",
+      "ego": "frames/ego/00218.jpg"
+    },
+    {
+      "time": 226.29,
+      "world": "frames/world/00219.jpg",
+      "ego": "frames/ego/00219.jpg"
+    },
+    {
+      "time": 227.29,
+      "world": "frames/world/00220.jpg",
+      "ego": "frames/ego/00220.jpg"
+    },
+    {
+      "time": 228.21,
+      "world": "frames/world/00221.jpg",
+      "ego": "frames/ego/00221.jpg"
+    },
+    {
+      "time": 229.34,
+      "world": "frames/world/00222.jpg",
+      "ego": "frames/ego/00222.jpg"
+    },
+    {
+      "time": 230.29,
+      "world": "frames/world/00223.jpg",
+      "ego": "frames/ego/00223.jpg"
+    },
+    {
+      "time": 231.29,
+      "world": "frames/world/00224.jpg",
+      "ego": "frames/ego/00224.jpg"
+    },
+    {
+      "time": 232.49,
+      "world": "frames/world/00225.jpg",
+      "ego": "frames/ego/00225.jpg"
+    },
+    {
+      "time": 233.3,
+      "world": "frames/world/00226.jpg",
+      "ego": "frames/ego/00226.jpg"
+    },
+    {
+      "time": 234.29,
+      "world": "frames/world/00227.jpg",
+      "ego": "frames/ego/00227.jpg"
+    },
+    {
+      "time": 235.29,
+      "world": "frames/world/00228.jpg",
+      "ego": "frames/ego/00228.jpg"
+    },
+    {
+      "time": 236.29,
+      "world": "frames/world/00229.jpg",
+      "ego": "frames/ego/00229.jpg"
+    },
+    {
+      "time": 237.29,
+      "world": "frames/world/00230.jpg",
+      "ego": "frames/ego/00230.jpg"
+    },
+    {
+      "time": 238.32,
+      "world": "frames/world/00231.jpg",
+      "ego": "frames/ego/00231.jpg"
+    },
+    {
+      "time": 239.32,
+      "world": "frames/world/00232.jpg",
+      "ego": "frames/ego/00232.jpg"
+    },
+    {
+      "time": 240.42,
+      "world": "frames/world/00233.jpg",
+      "ego": "frames/ego/00233.jpg"
+    },
+    {
+      "time": 241.28,
+      "world": "frames/world/00234.jpg",
+      "ego": "frames/ego/00234.jpg"
+    },
+    {
+      "time": 242.53,
+      "world": "frames/world/00235.jpg",
+      "ego": "frames/ego/00235.jpg"
+    },
+    {
+      "time": 243.33,
+      "world": "frames/world/00236.jpg",
+      "ego": "frames/ego/00236.jpg"
+    },
+    {
+      "time": 244.18,
+      "world": "frames/world/00237.jpg",
+      "ego": "frames/ego/00237.jpg"
+    },
+    {
+      "time": 245.03,
+      "world": "frames/world/00238.jpg",
+      "ego": "frames/ego/00238.jpg"
+    },
+    {
+      "time": 246.13,
+      "world": "frames/world/00239.jpg",
+      "ego": "frames/ego/00239.jpg"
+    },
+    {
+      "time": 246.99,
+      "world": "frames/world/00240.jpg",
+      "ego": "frames/ego/00240.jpg"
+    },
+    {
+      "time": 248.23,
+      "world": "frames/world/00241.jpg",
+      "ego": "frames/ego/00241.jpg"
+    },
+    {
+      "time": 249.23,
+      "world": "frames/world/00242.jpg",
+      "ego": "frames/ego/00242.jpg"
+    },
+    {
+      "time": 250.29,
+      "world": "frames/world/00243.jpg",
+      "ego": "frames/ego/00243.jpg"
+    },
+    {
+      "time": 251.25,
+      "world": "frames/world/00244.jpg",
+      "ego": "frames/ego/00244.jpg"
+    },
+    {
+      "time": 252.08,
+      "world": "frames/world/00245.jpg",
+      "ego": "frames/ego/00245.jpg"
+    },
+    {
+      "time": 253.16,
+      "world": "frames/world/00246.jpg",
+      "ego": "frames/ego/00246.jpg"
+    },
+    {
+      "time": 254.44,
+      "world": "frames/world/00247.jpg",
+      "ego": "frames/ego/00247.jpg"
+    },
+    {
+      "time": 255.25,
+      "world": "frames/world/00248.jpg",
+      "ego": "frames/ego/00248.jpg"
+    },
+    {
+      "time": 256.2,
+      "world": "frames/world/00249.jpg",
+      "ego": "frames/ego/00249.jpg"
+    },
+    {
+      "time": 257.16,
+      "world": "frames/world/00250.jpg",
+      "ego": "frames/ego/00250.jpg"
+    },
+    {
+      "time": 258.25,
+      "world": "frames/world/00251.jpg",
+      "ego": "frames/ego/00251.jpg"
+    },
+    {
+      "time": 259.25,
+      "world": "frames/world/00252.jpg",
+      "ego": "frames/ego/00252.jpg"
+    },
+    {
+      "time": 260.25,
+      "world": "frames/world/00253.jpg",
+      "ego": "frames/ego/00253.jpg"
+    },
+    {
+      "time": 261.25,
+      "world": "frames/world/00254.jpg",
+      "ego": "frames/ego/00254.jpg"
+    },
+    {
+      "time": 262.25,
+      "world": "frames/world/00255.jpg",
+      "ego": "frames/ego/00255.jpg"
+    },
+    {
+      "time": 263.28,
+      "world": "frames/world/00256.jpg",
+      "ego": "frames/ego/00256.jpg"
+    },
+    {
+      "time": 264.25,
+      "world": "frames/world/00257.jpg",
+      "ego": "frames/ego/00257.jpg"
+    },
+    {
+      "time": 265.25,
+      "world": "frames/world/00258.jpg",
+      "ego": "frames/ego/00258.jpg"
+    },
+    {
+      "time": 266.25,
+      "world": "frames/world/00259.jpg",
+      "ego": "frames/ego/00259.jpg"
+    },
+    {
+      "time": 267.25,
+      "world": "frames/world/00260.jpg",
+      "ego": "frames/ego/00260.jpg"
+    },
+    {
+      "time": 268.25,
+      "world": "frames/world/00261.jpg",
+      "ego": "frames/ego/00261.jpg"
+    },
+    {
+      "time": 269.2,
+      "world": "frames/world/00262.jpg",
+      "ego": "frames/ego/00262.jpg"
+    },
+    {
+      "time": 269.25,
+      "world": "frames/world/00263.jpg",
+      "ego": "frames/ego/00263.jpg"
+    },
+    {
+      "time": 269.75,
+      "world": "frames/world/00264.jpg",
+      "ego": "frames/ego/00264.jpg"
     }
   ],
   "stages": [
     {
-      "time": 0,
+      "time": 0.0,
       "status": "待处理",
       "stage": null,
       "picked": {
@@ -1011,7 +1351,7 @@
       }
     },
     {
-      "time": 0,
+      "time": 0.0,
       "status": "处理中",
       "stage": null,
       "picked": {
@@ -1024,7 +1364,7 @@
       }
     },
     {
-      "time": 6.15,
+      "time": 3.8,
       "status": "处理中",
       "stage": "查库存",
       "picked": {
@@ -1037,7 +1377,7 @@
       }
     },
     {
-      "time": 20.55,
+      "time": 16.7,
       "status": "处理中",
       "stage": "拣选",
       "picked": {
@@ -1050,7 +1390,7 @@
       }
     },
     {
-      "time": 76.11,
+      "time": 112.59,
       "status": "处理中",
       "stage": "拣选",
       "picked": {
@@ -1063,7 +1403,7 @@
       }
     },
     {
-      "time": 143.21,
+      "time": 216.79,
       "status": "处理中",
       "stage": "拣选",
       "picked": {
@@ -1076,7 +1416,7 @@
       }
     },
     {
-      "time": 144.91,
+      "time": 219.79,
       "status": "处理中",
       "stage": "交付",
       "picked": {
@@ -1089,7 +1429,7 @@
       }
     },
     {
-      "time": 202.1,
+      "time": 269.2,
       "status": "已完成",
       "stage": "交付",
       "picked": {
@@ -1106,39 +1446,34 @@
     {
       "image": "observations/rack-and-basket.jpg",
       "label": "货架与拣料篮 · 蓝色零件近景",
-      "time": 0
+      "time": 0.0
     },
     {
       "image": "observations/basket-before-delivery.jpg",
       "label": "提篮前 · 两种零件齐套",
-      "time": 144.91
+      "time": 219.79
     },
     {
       "image": "observations/delivery-result.jpg",
       "label": "D01 交付近景 · 蓝色、黄色零件均在篮内",
-      "time": 202.7
+      "time": 269.75
     }
   ],
   "business_calls": [
     {
       "service": "orders",
       "method": "GET",
-      "path": "/orders/O-e3bcd61314424a17",
+      "path": "/orders/O-4082524c56714d83",
       "status": 200,
-      "time": 0.75
-    },
-    {
-      "service": "orders",
-      "method": "GET",
-      "path": "/orders/O-e3bcd61314424a17",
-      "status": 200,
+      "purpose": "读取订单清单",
       "time": null
     },
     {
       "service": "orders",
       "method": "PATCH",
-      "path": "/orders/O-e3bcd61314424a17/execution",
+      "path": "/orders/O-4082524c56714d83/execution",
       "status": 200,
+      "purpose": "切换到查库存阶段",
       "time": null
     },
     {
@@ -1146,77 +1481,88 @@
       "method": "GET",
       "path": "/stock?material_code=M01",
       "status": 200,
-      "time": null
+      "purpose": "核对 M01 可用库存",
+      "time": 4.65
     },
     {
       "service": "inventory",
       "method": "GET",
       "path": "/stock?material_code=M02",
       "status": 200,
-      "time": null
+      "purpose": "核对 M02 可用库存",
+      "time": 4.7
     },
     {
       "service": "orders",
       "method": "PATCH",
-      "path": "/orders/O-e3bcd61314424a17/execution",
+      "path": "/orders/O-4082524c56714d83/execution",
       "status": 200,
-      "time": 20.65
+      "purpose": "切换到拣选阶段",
+      "time": null
     },
     {
       "service": "inventory",
       "method": "PUT",
-      "path": "/picks/pk-O-e3bcd61314424a17-L1-01",
+      "path": "/picks/P-4082524c-L1-01",
       "status": 200,
-      "time": null
+      "purpose": "确认入篮并扣减 M01 × 1",
+      "time": 111.74
     },
     {
       "service": "orders",
       "method": "PUT",
-      "path": "/orders/O-e3bcd61314424a17/lines/L1/completion",
+      "path": "/orders/O-4082524c56714d83/lines/L1/completion",
       "status": 200,
-      "time": null
+      "purpose": "回写 L1 拣选完成",
+      "time": 111.79
     },
     {
       "service": "orders",
       "method": "PATCH",
-      "path": "/orders/O-e3bcd61314424a17/execution",
+      "path": "/orders/O-4082524c56714d83/execution",
       "status": 200,
-      "time": 78.16
+      "purpose": "切换到拣选阶段",
+      "time": 112.94
     },
     {
       "service": "inventory",
       "method": "PUT",
-      "path": "/picks/pk-O-e3bcd61314424a17-L2-01",
+      "path": "/picks/P-4082524c-L2-01",
       "status": 200,
-      "time": 143.51
+      "purpose": "确认入篮并扣减 M02 × 1",
+      "time": 216.99
     },
     {
       "service": "orders",
       "method": "PUT",
-      "path": "/orders/O-e3bcd61314424a17/lines/L2/completion",
+      "path": "/orders/O-4082524c56714d83/lines/L2/completion",
       "status": 200,
-      "time": 143.61
-    },
-    {
-      "service": "orders",
-      "method": "PATCH",
-      "path": "/orders/O-e3bcd61314424a17/execution",
-      "status": 200,
-      "time": null
-    },
-    {
-      "service": "orders",
-      "method": "PUT",
-      "path": "/orders/O-e3bcd61314424a17/result",
-      "status": 200,
-      "time": null
+      "purpose": "回写 L2 拣选完成",
+      "time": 216.99
     },
     {
       "service": "inventory",
       "method": "GET",
-      "path": "/picks?order_id=O-e3bcd61314424a17",
+      "path": "/picks?order_id=O-4082524c56714d83",
       "status": 200,
+      "purpose": "核对本单扣减记录",
       "time": null
+    },
+    {
+      "service": "orders",
+      "method": "PATCH",
+      "path": "/orders/O-4082524c56714d83/execution",
+      "status": 200,
+      "purpose": "切换到交付阶段",
+      "time": 218.89
+    },
+    {
+      "service": "orders",
+      "method": "PUT",
+      "path": "/orders/O-4082524c56714d83/result",
+      "status": 200,
+      "purpose": "回写交付完成",
+      "time": 267.9
     }
   ],
   "verdict": {
@@ -1227,7 +1573,7 @@
     },
     "contents": [
       "w:R01-L01-P01-1",
-      "w:R01-L02-P01-1"
+      "w:R01-L02-P01-2"
     ],
     "closing_stock": {
       "M01": 2,
@@ -1235,22 +1581,22 @@
     },
     "order_picks": [
       {
-        "pick_id": "pk-O-e3bcd61314424a17-L1-01",
-        "order_id": "O-e3bcd61314424a17",
+        "pick_id": "P-4082524c-L1-01",
+        "order_id": "O-4082524c56714d83",
         "line_id": "L1",
         "material_code": "M01",
         "location_code": "R01-L01-P01",
         "quantity": 1,
-        "recorded_at": "2026-12-11T07:08:33.058+00:00"
+        "recorded_at": "2026-12-11T09:09:07.936+00:00"
       },
       {
-        "pick_id": "pk-O-e3bcd61314424a17-L2-01",
-        "order_id": "O-e3bcd61314424a17",
+        "pick_id": "P-4082524c-L2-01",
+        "order_id": "O-4082524c56714d83",
         "line_id": "L2",
         "material_code": "M02",
         "location_code": "R01-L02-P01",
         "quantity": 1,
-        "recorded_at": "2026-12-11T07:13:14.906+00:00"
+        "recorded_at": "2026-12-11T09:16:17.995+00:00"
       }
     ],
     "checks": [
@@ -1260,41 +1606,7 @@
       "篮子由 D01 交付台支撑",
       "夹爪已松开",
       "整单结果已回写"
-    ],
-    "evidence": {
-      "support_relations": [
-        {
-          "type": "supported-by",
-          "a": {
-            "entity": "w:order-basket"
-          },
-          "b": {
-            "entity": "w:delivery-table"
-          },
-          "derived": true
-        },
-        {
-          "type": "supported-by",
-          "a": {
-            "entity": "w:R01-L01-P01-1"
-          },
-          "b": {
-            "entity": "w:order-basket"
-          },
-          "derived": true
-        },
-        {
-          "type": "supported-by",
-          "a": {
-            "entity": "w:R01-L02-P01-1"
-          },
-          "b": {
-            "entity": "w:order-basket"
-          },
-          "derived": true
-        }
-      ],
-      "grippers_empty": true
-    }
-  }
+    ]
+  },
+  "recorded_from": "3197a4b7889d8b9b26cd2e9e96592fa1ea69bbbd"
 }
