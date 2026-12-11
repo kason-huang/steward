@@ -26,7 +26,7 @@
 
 仿真视图始终显示当前场景。打开历史订单时，结果和执行记录仍按该单会话展示。场景加载中或连接失败时，面板显示状态，待处理订单保持原状态。Ego 尚未发布观测时，Ego State 面板显示「等待机器人观测」。
 
-World State 供操作员观察。Ego Harness 继续依据 Ego 观测确认入篮与交付，Console 依据业务服务回执更新数量和状态。视图接入可复用 [Steward Console 页面](../../../src/steward/world/console.html)、[World 侧接口](../../../src/steward/world/server.py)及 [Harness 会话查询能力](../../../../docs/subsystems/session-query.md)。
+World State 供操作员观察。Ego Harness 继续依据 Ego 观测确认入篮与交付，Console 依据业务服务回执更新数量和状态。工厂订单详情维护独立的 [页面模板](../factory/workspace.html)，通过共享的 [World 侧接口](../../../src/steward/world/server.py)读取仿真状态。会话记录沿用 [Harness 会话查询能力](../../../../docs/subsystems/session-query.md)。
 
 ## 2. 服务与接口
 

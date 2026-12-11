@@ -1,11 +1,13 @@
-"""Serve the shared Steward workspace with factory order controls."""
+"""Serve the factory workspace and relay its Steward inspection requests."""
 
 from html import escape
+from pathlib import Path
 from urllib.parse import urlencode
 
 from steward.net import Binary, NO_CONTENT, call, fetch
-from steward.world.console import CONSOLE_HTML
 
+
+WORKSPACE_HTML = Path(__file__).with_name("workspace.html")
 
 READ_JSON = {
     ("console", "state"),
@@ -18,12 +20,8 @@ VIEW = ("console", "view")
 
 
 def workspace_page(order_id):
-    page = CONSOLE_HTML.read_text(encoding="utf-8")
-    page = page.replace('<html lang="zh-CN">',
-                        f'<html lang="zh-CN" data-observer-only data-order="{escape(order_id, quote=True)}">', 1)
-    page = page.replace("<title>Steward 控制台</title>", "<title>工厂拣料 · 订单详情</title>", 1)
-    page = page.replace("</head>", '<link rel="stylesheet" href="/workspace.css">\n</head>', 1)
-    page = page.replace("</body>", '<script type="module" src="/workspace.js"></script>\n</body>', 1)
+    page = WORKSPACE_HTML.read_text(encoding="utf-8")
+    page = page.replace("__FACTORY_ORDER_ID__", escape(order_id, quote=True), 1)
     return Binary(page.encode(), "text/html; charset=utf-8")
 
 

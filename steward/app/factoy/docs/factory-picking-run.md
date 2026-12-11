@@ -2,6 +2,8 @@
 
 在订单页选物料并创建订单。打开详情后查看当前场景的 World State 和 Ego State。待场景就绪，点击「启动任务」。订单详情复用原版 Steward 的可操作仿真视图和下方诊断面板。右栏显示逐项进度、取料记录及本单只读的 Ego Harness 执行记录。视角和渲染帧率与原版 Console 共用。本单执行期间，原版 Console 的场景、仿真控制和对话操作暂时锁定。库存页按物料名称或编码查询当前库存。
 
+工厂订单详情的独立模板是 [workspace.html](../factory/workspace.html)。工厂界面的样式和订单交互可以分别在 [workspace.css](../factory/workspace.css) 和 [workspace.js](../factory/workspace.js) 中调整。
+
 ## 启动
 
 从仓库内的 `steward/` 目录运行。首次运行先按 Steward 的说明安装 Python 依赖和 `ego` profile，并配置模型凭据。 [Steward 启动说明](../../../README.zh.md#与-deepseek-harness-一起运行)
