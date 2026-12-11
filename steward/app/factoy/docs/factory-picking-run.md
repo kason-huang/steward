@@ -1,6 +1,6 @@
 # 工厂拣料 Console
 
-在订单页选物料并创建订单。打开详情后查看当前场景的 World State 和 Ego State。待场景就绪，点击「启动任务」。订单详情复用原版 Steward 的可操作仿真视图和下方诊断面板。右栏显示逐项进度、取料记录及本单只读的 Ego Harness 执行记录。Ego State 下方的机器人活动框显示下单系统和库存系统的实际 HTTP 调用及状态。视角和渲染帧率与原版 Console 共用。本单执行期间，原版 Console 的场景、仿真控制和对话操作暂时锁定。库存页按物料名称或编码查询当前库存。
+在订单页选物料并创建订单。打开详情后查看当前场景的 World State 和 Ego State。待场景就绪，点击「启动任务」。订单详情复用原版 Steward 的可操作仿真视图和下方诊断面板。右栏显示逐项进度、取料记录及本单只读的 Ego Harness 执行记录。Ego State 下方的机器人活动框显示下单系统和库存系统的实际 HTTP 调用及状态。订单详情可切换拣料全景、料框与篮内近景、D01 交付近景，视角和渲染帧率与原版 Console 共用。本单执行期间，原版 Console 的场景、仿真控制和对话操作暂时锁定。库存页按物料名称或编码查询当前库存。
 
 工厂订单详情的独立模板是 [workspace.html](../factory/workspace.html)。工厂界面的样式和订单交互可以分别在 [workspace.css](../factory/workspace.css) 和 [workspace.js](../factory/workspace.js) 中调整。
 
@@ -35,3 +35,5 @@
 每张订单复用当前场景。上一单交付后需要再次准备空篮。可在没有进行中任务时按上面的命令，用当前库存余额重建并重新加载场景。这保留订单、库存余额和会话记录。
 
 [需求规格](factory-picking-requirements.md) · [应用设计](factory-picking-design.md)
+
+查看 [工厂拣料成功案例的离线回放](../replay/README.md)。

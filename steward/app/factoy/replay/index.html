@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工厂拣料回放</title>
+  <link rel="stylesheet" href="player.css">
+  <script src="player.js" type="module"></script>
+</head>
+<body>
+  <header><h1>工厂拣料回放</h1><span id="order"></span><output id="verdict"></output></header>
+  <main>
+    <section class="workspace" aria-label="工厂订单仿真回放">
+      <div class="card">
+        <div class="views">
+          <figure><figcaption><i></i> World State</figcaption><img id="world" alt="工厂仿真的世界视图"></figure>
+          <figure><figcaption><i></i> Ego State</figcaption><img id="ego" alt="Cobot Magic 的感知视图"></figure>
+        </div>
+        <div class="controls">
+          <button id="play" disabled>播放</button>
+          <button id="restart" disabled>回到开头</button>
+          <label>倍速 <select id="speed"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label>
+          <input id="seek" aria-label="播放进度" type="range" min="0" max="0" step="any" value="0" disabled>
+          <output id="clock">0:00 / 0:00</output>
+        </div>
+        <nav id="chapters" aria-label="跳到订单阶段"></nav>
+      </div>
+      <aside class="card">
+        <h2>订单进度</h2><p id="stage"></p>
+        <table><thead><tr><th>物料</th><th>已拣 / 需求</th><th>库存</th></tr></thead><tbody id="stock"></tbody></table>
+        <h2>业务调用</h2><ol id="calls"></ol>
+        <section id="checks" hidden><h2>交付验收</h2><ul></ul></section>
+      </aside>
+    </section>
+    <section class="card">
+      <h2>近景</h2>
+      <nav id="photos" aria-label="证据近景"></nav>
+      <figure id="observation" hidden><img alt="选中的实物近景"><figcaption></figcaption></figure>
+    </section>
+    <p id="error" role="alert" hidden></p>
+  </main>
+</body>
+</html>

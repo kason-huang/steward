@@ -81,6 +81,14 @@ class Console:
                 return self.diagnostics(order_id, query.get("activity", "0"))
             case "GET", ("api", "scene"):
                 return self.scene()
+            case "GET", ("console", "state"):
+                state = world_resource(self.world, method, path, query, body)
+                presets = {}
+                if state.get("scenario") == self.config["name"]:
+                    if "view" in self.config:
+                        presets["factory-overview"] = self.config["view"]
+                    presets.update({name: camera for name, camera in self.config.get("view_presets", {}).items()})
+                return state | {"factoryViews": presets}
             case "GET", ("api", "frame", "world" | "ego" as view):
                 params = {"view": view, "robot": self.config["robot"]}
                 if "after" in query:
@@ -163,7 +171,7 @@ class Console:
                 raise HttpError(503, "工厂场景的机器人尚未就绪")
             if not state.get("viewSettings") and not self.view_configured:
                 call("POST", self.world + "/console/view", {
-                    "camera": state["view"], "fps": 3, "width": 480, "height": 360,
+                    "camera": self.config.get("view", state["view"]), "fps": 3, "width": 480, "height": 360,
                 }, timeout=8)
                 self.view_configured = True
             return {"name": state["scenario"], "ready": not state.get("paused"), "robot": self.config["robot"]}

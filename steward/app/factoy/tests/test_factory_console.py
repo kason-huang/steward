@@ -96,6 +96,10 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
                 call("POST", console.url + route, {})
             assert unavailable.value.status == 404
         assert call("GET", console.url + "/api/scene")["ready"]
+        world_state = call("GET", console.url + "/console/state")
+        assert world_state["factoryViews"]["factory-overview"] == config["view"]
+        assert world_state["factoryViews"]["basket"] == config["view_presets"]["basket"]
+        assert world_state["factoryViews"]["delivery"] == config["view_presets"]["delivery"]
         status, _, headers = fetch(console.url + "/api/frame/world")
         assert status == 200
         assert headers["X-Frame-Index"] == "9"

@@ -183,6 +183,9 @@
     <h2>
       斜视主视图（两个面板共用同一相机）
       <span class="spacer"></span>
+      <button data-view="factory-overview" data-factory-view hidden>拣料全景</button>
+      <button data-view="basket" data-factory-view hidden>料框与篮内</button>
+      <button data-view="delivery" data-factory-view hidden>D01 近景</button>
       <button data-view="south" class="on">斜上方·南</button>
       <button data-view="southeast">斜上方·东南</button>
       <button data-view="southwest">斜上方·西南</button>
@@ -399,7 +402,10 @@ function showError(e) { setText($('error'), e ? String(e.message || e) : ''); }
 const rad = (d) => d * Math.PI / 180;
 function presetView(name) {
   const base = state.view;
+  const factory = state.factoryViews?.[name];
+  if (factory) return { ...base, ...factory };
   const preset = { south: [90, -50], southeast: [135, -45], southwest: [45, -45], top: [90, -89] }[name];
+  if (!preset) return null;
   return { ...base, azimuth: preset[0], elevation: preset[1], distance: name === 'top' ? base.distance * 1.05 : base.distance };
 }
 function cameraFrame(cam) {
@@ -689,8 +695,10 @@ for (const id of ['vpWorld', 'vpEgo']) {
 }
 document.querySelectorAll('[data-view]').forEach(btn => btn.onclick = () => {
   if (!state || !state.loaded) return;
+  const preset = presetView(btn.dataset.view);
+  if (!preset) return;
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b === btn));
-  setView(presetView(btn.dataset.view));
+  setView(preset);
 });
 
 // ------------------------------------------------------------------ refresh
@@ -753,7 +761,7 @@ function syncSharedView(epoch) {
   if (epoch !== viewEpoch || viewPosting || navigationFrame !== null || document.querySelector('.viewport.dragging')) return;
   const shared = state.viewSettings;
   if (!shared) {
-    view = presetView('south');
+    view = presetView('factory-overview') || presetView('south');
     postView();
     return;
   }
@@ -767,7 +775,8 @@ function syncSharedView(epoch) {
   view = { ...shared.camera, fovy: state.view.fovy };
   document.querySelectorAll('[data-view]').forEach(button => {
     const preset = presetView(button.dataset.view);
-    const matches = view.azimuth === preset.azimuth && view.elevation === preset.elevation
+    if (button.hasAttribute('data-factory-view')) button.hidden = !preset;
+    const matches = preset && view.azimuth === preset.azimuth && view.elevation === preset.elevation
       && view.distance === preset.distance && view.lookat.every((position, i) => position === preset.lookat[i]);
     button.classList.toggle('on', matches);
   });
