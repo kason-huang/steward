@@ -1,0 +1,249 @@
+"""Factory Console routes and one-turn Ego Harness dispatch."""
+
+import json
+import logging
+import re
+from collections import Counter
+from pathlib import Path
+from threading import Lock, Thread
+from time import sleep
+from urllib.parse import quote, urlencode
+
+from steward.factory.orders import ACTIVE, PENDING, REVIEW
+from steward.net import Binary, HttpError, NO_CONTENT, call, fetch
+
+
+class Console:
+    def __init__(self, orders, materials, world, config, records):
+        self.orders = orders.rstrip("/")
+        self.materials = materials.rstrip("/")
+        self.world = world.rstrip("/")
+        self.config = config
+        self.records = records
+        records.mkdir(parents=True, exist_ok=True)
+        self.lock = Lock()
+        self.running = None
+        self.view_configured = False
+
+    def dispatch(self, method, path, query, body):
+        try:
+            return self.route(method, path, query, body)
+        except OSError as exc:
+            if path == ("api", "scene"):
+                self.view_configured = False
+            raise HttpError(503, f"服务暂时不可用：{exc}") from exc
+
+    def route(self, method, path, query, body):
+        match method, path:
+            case "GET", ():
+                return self.asset("console.html", "text/html")
+            case "GET", ("console.js",):
+                return self.asset("console.js", "text/javascript")
+            case "GET", ("console.css",):
+                return self.asset("console.css", "text/css")
+            case "GET" | "POST", ("api", "orders"):
+                return call(method, self.orders + "/orders", body if method == "POST" else None)
+            case "GET", ("api", "stock"):
+                return call("GET", self.materials + "/stock?" + urlencode({"q": query.get("q", "")}))
+            case "GET", ("api", "orders", order_id):
+                return self.detail(order_id)
+            case "POST", ("api", "orders", order_id, "start"):
+                return self.start(order_id)
+            case "GET", ("api", "orders", order_id, "events"):
+                order = self.get_order(order_id)
+                saved = self.record(order_id)
+                return saved if saved.get("session_id") == order["session_id"] else {"events": []}
+            case "GET", ("api", "scene"):
+                return self.scene()
+            case "GET", ("api", "frame", "world" | "ego" as view):
+                params = {"view": view, "robot": self.config["robot"]}
+                if "after" in query:
+                    params["after"] = query["after"]
+                status, content, headers = fetch(self.world + "/console/frame?" + urlencode(params), timeout=3)
+                if status == 204:
+                    return NO_CONTENT
+                extra = {key: value for key, value in headers.items() if key.lower() == "x-frame-index"}
+                return Binary(content, headers.get("Content-Type", "image/jpeg"), extra)
+            case _:
+                raise HttpError(404, "找不到工厂页面或接口")
+
+    @staticmethod
+    def asset(name, media_type):
+        return Binary(Path(__file__).with_name(name).read_bytes(), media_type + "; charset=utf-8")
+
+    def get_order(self, order_id):
+        return call("GET", self.orders + "/orders/" + quote(order_id, safe=""))
+
+    def picks(self, order_id):
+        return call("GET", self.materials + "/picks?" + urlencode({"order_id": order_id}))
+
+    def detail(self, order_id):
+        order = self.get_order(order_id)
+        if order["status"] == ACTIVE:
+            with self.lock:
+                if self.running is None:
+                    order = self.recover(order_id)
+        try:
+            picks = self.picks(order_id)
+        except (HttpError, OSError):
+            picks = None
+        if picks is not None:
+            totals = Counter()
+            for pick in picks:
+                totals[pick["line_id"]] += pick["quantity"]
+            for line in order["lines"]:
+                line["confirmed_quantity"] = totals[line["line_id"]]
+        return order | {"picks": picks}
+
+    def recover(self, order_id):
+        order = self.get_order(order_id)
+        if order["status"] != ACTIVE:
+            return order
+        try:
+            # An app restart can leave a Harness turn running. Wait for its confirmed idle state.
+            chat = call("GET", self.world + "/console/chat", timeout=4)
+        except (HttpError, OSError):
+            return order
+        robot = chat["agents"].get("robot")
+        if robot is not None and robot.get("busy") is False:
+            url = self.orders + "/orders/" + quote(order_id, safe="")
+            self.review(url, "任务跟踪已中断，Ego 会话已空闲，请核对当前篮子和库存。")
+            return self.get_order(order_id)
+        return order
+
+    def scene(self):
+        with self.lock:
+            state = call("GET", self.world + "/console/state", timeout=5)
+            if not state.get("loaded"):
+                call("POST", self.world + "/wca/episode", {"action": "load", "scenario": self.config["name"]}, timeout=30)
+                state = call("GET", self.world + "/console/state", timeout=5)
+                self.view_configured = False
+            if state.get("scenario") != self.config["name"]:
+                raise HttpError(409, f"Steward 正在展示其他场景，请载入 {self.config['name']}")
+            if self.config["robot"] not in state.get("robots", {}):
+                raise HttpError(503, "工厂场景的机器人尚未就绪")
+            if not self.view_configured:
+                call("POST", self.world + "/console/view", {
+                    "camera": state["view"], "fps": 3, "width": 480, "height": 360,
+                }, timeout=8)
+                self.view_configured = True
+            return {"name": state["scenario"], "ready": not state.get("paused"), "robot": self.config["robot"]}
+
+    def start(self, order_id):
+        with self.lock:
+            order = self.get_order(order_id)
+            if order["status"] != PENDING:
+                return {"claimed": False, "order": order}
+            state = call("GET", self.world + "/console/state", timeout=3)
+            if state.get("scenario") != self.config["name"] or state.get("paused"):
+                raise HttpError(409, "请先等待工厂仿真就绪")
+            chat = call("GET", self.world + "/console/chat", timeout=5)
+            robot = chat["agents"].get("robot", {})
+            if robot.get("busy") or self.running is not None:
+                raise HttpError(409, "机器人正忙")
+            if not robot.get("available"):
+                raise HttpError(503, robot.get("reason") or "Ego Harness 尚未就绪")
+            url = self.orders + "/orders/" + quote(order_id, safe="")
+            claim = call("POST", url + "/claim")
+            if claim["claimed"]:
+                self.running = order_id
+                Thread(target=self.run, args=(order_id, url), name="factory-order", daemon=True).start()
+            return claim
+
+    def record_path(self, order_id):
+        if not re.fullmatch(r"O-[a-f0-9]{16}", order_id):
+            raise HttpError(404, "找不到运行记录")
+        return self.records / (order_id + ".json")
+
+    def record(self, order_id):
+        try:
+            return json.loads(self.record_path(order_id).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {"events": []}
+
+    def save_record(self, order_id, session, events):
+        path = self.record_path(order_id)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"session_id": session, "events": events}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
+
+    def run(self, order_id, url):
+        try:
+            call("POST", self.world + "/console/chat/reset", {"agent": "robot"})
+            accepted = call("POST", self.world + "/console/chat", {
+                "agent": "robot", "message": self.prompt(order_id),
+            })
+            cursor = int(accepted["id"]) - 1
+            session = None
+            while True:
+                chat = self.read_transcript(cursor)
+                robot = chat["agents"]["robot"]
+                new_session = robot.get("sessionId")
+                if session and session != new_session:
+                    raise RuntimeError("Ego 会话发生变化")
+                if not session and new_session:
+                    call("PATCH", url + "/execution", {"session_id": new_session})
+                    session = new_session
+                events = [event for event in chat["messages"] if event["agent"] == "robot"]
+                self.save_record(order_id, session, events)
+                if not robot["busy"]:
+                    break
+                sleep(0.8)
+            if self.get_order(order_id)["status"] == ACTIVE:
+                reason = next((
+                    event["text"] for event in reversed(events)
+                    if event["role"] == "error"
+                    or (event["role"] == "system" and any(hint in event["text"] for hint in ("回合预算", "已停止")))
+                ), "Ego Harness 已结束，订单结果尚未确认")
+                self.review(url, reason)
+        except (HttpError, OSError, RuntimeError) as exc:
+            self.review(url, str(exc))
+        finally:
+            with self.lock:
+                self.running = None
+
+    def read_transcript(self, cursor):
+        endpoint = self.world + "/console/chat?" + urlencode({"since": cursor})
+        for attempt in range(3):
+            try:
+                return call("GET", endpoint, timeout=5)
+            except (HttpError, OSError):
+                if attempt == 2:
+                    raise
+                sleep(0.8)
+
+    def review(self, url, reason):
+        try:
+            call("PUT", url + "/result", {"status": REVIEW, "reason": reason})
+        except (HttpError, OSError):
+            logging.exception("Unable to record the unresolved factory execution")
+
+    def prompt(self, order_id):
+        slots = "\n".join(f"- {row['location_code']}：{row['label']}，{row['name']}" for row in self.config["slots"])
+        basket = self.config["basket"]["label"]
+        destination = self.config["delivery"]
+        return f"""执行工厂订单 {order_id}。下单服务 {self.orders}，物料服务 {self.materials}。
+用 run_code 中的 fetch 访问这两个 HTTP/JSON 服务，写请求设 Content-Type: application/json。
+每次检查 response.ok，非成功响应按错误处理。run_code 会保留顶层变量，请用单次块作用域或异步函数避免重复声明。机器人感知和动作只走 Ego 工具。
+先 GET /orders/{order_id} 读取正式清单和交付点。本站交付点是 {destination['code']}（{destination['label']}）。
+订单的交付点编码不匹配时，停止并回写待人工核对。本单使用 {basket}。
+可通过以下标识查找库位，请用 Ego 观测确认具体取料物体与篮子。
+{slots}
+
+1. PATCH 下单服务 /orders/{order_id}/execution，传 {{"stage":"查库存"}}。
+   GET 物料服务 /stock?material_code=物料编码，按物料汇总全单需求与可用量。
+   短缺时 PUT 下单服务 /orders/{order_id}/result，传
+   {{"status":"缺货","shortages":[{{"material_code":"物料编码","missing_quantity":1}}],"picked":[]}}，结束任务。
+2. 库存充足后先用 Ego 观察和查询定位篮子与料框，视线受挡时再环视或导航。按 line_no 逐项拣选。进入一项时 PATCH /orders/{order_id}/execution，传 {{"stage":"拣选","line_id":"清单项ID"}}。
+   先用 Ego 当前的观察或查询查看候选物，规划需要的导航与取放动作。按实际库位观察、抓取并放到本单篮子。识别出开放货架后，在第一次取料预测前用 ego_annotate 确认其标签为 shelf，affordances 为 support-surface 和 receptacle。先预测在当前站位取料，可行时直接取料。需要导航时，只执行已确认可行的预测回执。确认实际来源、实际入篮并松手后，为这一笔生成唯一 pick_id。
+   PUT 物料服务 /picks/该ID，传 order_id、line_id、material_code、location_code、quantity。
+   同一笔回执丢失时复用原 pick_id 和原请求。必要时 GET /picks?order_id={order_id} 核对。
+3. 当前项拣足且对应扣减全部确认后，PUT 下单服务 /orders/{order_id}/lines/清单项ID/completion，
+   传 {{"picked_quantity":实拣件数}}，回写成功后再开始下一项。
+4. 清单都完成后，确认篮内物料齐套，PATCH /orders/{order_id}/execution 传 {{"stage":"交付"}}。
+   将整个篮子送到固定交付点。观测确认位置及释放后，PUT /orders/{order_id}/result，
+   传 {{"status":"已完成","delivery_point":"{destination['code']}","released":true}}。
+5. 执行中发现实物不足时，保留已扣减的库存，回写「缺货」、已拣件数与短缺数量，保持篮子原处。
+   无法确认入篮、扣减或交付时停止动作，PUT /orders/{order_id}/result，
+   传 {{"status":"待人工核对","reason":"中断环节及未知事项"}}。避免重做状态未知的动作。
+"""

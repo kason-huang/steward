@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工厂拣料 Console</title>
+  <link rel="stylesheet" href="/console.css">
+  <script type="module" src="/console.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#orders">工厂拣料 <span>Console</span></a>
+    <nav aria-label="主导航"><a id="nav-orders" href="#orders">订单</a><a id="nav-stock" href="#stock">库存</a></nav>
+  </header>
+  <main id="main"></main>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <template id="order-list">
+    <div class="heading"><h1>订单</h1><button id="new-order" class="primary">新建订单</button></div>
+    <section id="orders-table" class="card"></section>
+    <dialog id="order-form-dialog">
+      <form id="order-form">
+        <div class="heading"><h2>新建订单</h2><button id="cancel-form" type="button">取消</button></div>
+        <div id="form-lines"></div>
+        <button id="add-line" type="button">添加物料</button>
+        <p id="form-error" class="error" role="alert"></p>
+        <button class="primary" type="submit">创建订单</button>
+      </form>
+    </dialog>
+  </template>
+  <template id="order-detail">
+    <a class="back" href="#orders">← 返回订单</a>
+    <div class="heading"><h1 id="order-title"></h1><button id="start" class="primary" disabled>启动任务</button></div>
+    <div class="order-grid">
+      <section class="card"><h2>订单进度</h2><div id="order-summary"></div><div id="line-progress"></div><div id="result"></div></section>
+      <section class="card"><h2>取料记录</h2><div id="picks"></div></section>
+    </div>
+    <div class="heading"><h2>仿真场景</h2><span id="scene-status" role="status">正在连接 Steward…</span></div>
+    <div class="view-grid">
+      <figure><figcaption>World State <span>世界真实状态</span></figcaption><div class="viewport"><img id="world-frame" alt="World State 仿真全景" hidden><p id="world-placeholder">等待仿真画面</p></div></figure>
+      <figure><figcaption>Ego State <span>机器人感知</span></figcaption><div class="viewport"><img id="ego-frame" alt="Ego State 机器人感知" hidden><p id="ego-placeholder">等待机器人观测</p></div></figure>
+    </div>
+    <details class="card"><summary>查看执行记录</summary><p id="session"></p><ol id="events"></ol></details>
+  </template>
+  <template id="inventory">
+    <div class="heading"><h1>库存</h1><label>搜索物料 <input id="search" placeholder="输入名称或编码"></label></div>
+    <section id="stock-table" class="card"></section>
+  </template>
+</body>
+</html>

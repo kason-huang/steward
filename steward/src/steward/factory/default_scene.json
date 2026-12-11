@@ -1,0 +1,219 @@
+{
+  "name": "factory-picking",
+  "robot": "w:cobot-1",
+  "view": {
+    "lookat": [
+      0.38,
+      0,
+      0.65
+    ],
+    "distance": 2.8,
+    "azimuth": 115,
+    "elevation": -30
+  },
+  "delivery": {
+    "code": "D01",
+    "label": "右前方的空交付台",
+    "entity": "w:delivery-table"
+  },
+  "basket": {
+    "entity": "w:order-basket",
+    "label": "左前方备料台上的橙色拣料篮"
+  },
+  "assets": {
+    "room": {
+      "generator": "building",
+      "params": {
+        "width": 5,
+        "depth": 5,
+        "height": 2.6
+      }
+    },
+    "robot": {
+      "generator": "cobot_magic"
+    },
+    "rack": {
+      "shelves": [
+        0.63,
+        1.02
+      ],
+      "width": 0.42,
+      "depth": 1
+    },
+    "bin": {
+      "generator": "open_box",
+      "params": {
+        "width": 0.28,
+        "depth": 0.31,
+        "height": 0.044
+      }
+    },
+    "blue": {
+      "generator": "printed_board",
+      "params": {
+        "width": 0.044,
+        "depth": 0.055,
+        "thickness": 0.022,
+        "category": "block",
+        "back": [
+          0.12,
+          0.4,
+          0.92,
+          1
+        ],
+        "mass": 0.03
+      }
+    },
+    "yellow": {
+      "generator": "printed_board",
+      "params": {
+        "width": 0.045,
+        "depth": 0.051,
+        "thickness": 0.022,
+        "category": "block",
+        "back": [
+          0.95,
+          0.77,
+          0.14,
+          1
+        ],
+        "mass": 0.03
+      }
+    },
+    "bench": {
+      "generator": "dining_table",
+      "params": {
+        "width": 0.3,
+        "depth": 0.31,
+        "height": 0.69
+      }
+    },
+    "basket": {
+      "generator": "open_box",
+      "params": {
+        "width": 0.23,
+        "depth": 0.25,
+        "height": 0.067,
+        "mass": 0.1,
+        "color": [
+          0.92,
+          0.39,
+          0.09,
+          1
+        ]
+      }
+    }
+  },
+  "placements": [
+    {
+      "id": "w:room",
+      "asset": "room",
+      "at": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "w:cobot-1",
+      "asset": "robot",
+      "at": {
+        "x": -0.24,
+        "y": 0
+      }
+    },
+    {
+      "id": "w:rack",
+      "asset": "rack",
+      "at": {
+        "x": 0.71,
+        "y": 0
+      }
+    },
+    {
+      "id": "w:basket-table",
+      "asset": "bench",
+      "at": {
+        "x": 0.34,
+        "y": 0.42
+      }
+    },
+    {
+      "id": "w:delivery-table",
+      "asset": "bench",
+      "at": {
+        "x": 0.34,
+        "y": -0.42
+      }
+    },
+    {
+      "id": "w:order-basket",
+      "asset": "basket",
+      "on": "w:basket-table"
+    }
+  ],
+  "slots": [
+    {
+      "location_code": "R01-L01-P01",
+      "material_code": "M01",
+      "name": "蓝色零件",
+      "label": "货架下层左侧料框",
+      "quantity": 3,
+      "container": {
+        "id": "w:bin-lower",
+        "asset": "bin",
+        "at": {
+          "x": 0.65,
+          "y": 0.25,
+          "z": 0.631
+        }
+      },
+      "asset": "blue",
+      "offsets": [
+        [
+          -0.068,
+          -0.088
+        ],
+        [
+          -0.068,
+          0
+        ],
+        [
+          -0.068,
+          0.088
+        ]
+      ]
+    },
+    {
+      "location_code": "R01-L02-P01",
+      "material_code": "M02",
+      "name": "黄色零件",
+      "label": "货架上层右侧料框",
+      "quantity": 3,
+      "container": {
+        "id": "w:bin-upper",
+        "asset": "bin",
+        "at": {
+          "x": 0.65,
+          "y": -0.25,
+          "z": 1.021
+        }
+      },
+      "asset": "yellow",
+      "offsets": [
+        [
+          -0.068,
+          -0.088
+        ],
+        [
+          -0.068,
+          0
+        ],
+        [
+          -0.068,
+          0.088
+        ]
+      ]
+    }
+  ],
+  "phase": "phase0"
+}
