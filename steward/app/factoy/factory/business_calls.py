@@ -5,15 +5,62 @@ import logging
 from collections import deque
 from threading import Lock
 from time import time
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 from steward.net import HttpError, call
+
+
+def call_purpose(service, method, target, body=None):
+    """Describe the business operation using the request route and known fields."""
+    url = urlsplit(target)
+    path = tuple(unquote(part) for part in url.path.split("/") if part)
+    body = body or {}
+    match service, method, path:
+        case "orders", "GET", ("orders", _):
+            return "读取订单清单"
+        case "orders", "PATCH", ("orders", _, "execution"):
+            match body.get("stage"):
+                case "查库存":
+                    return "切换到查库存阶段"
+                case "拣选":
+                    return "切换到拣选阶段"
+                case "交付":
+                    return "切换到交付阶段"
+            if isinstance(body.get("session_id"), str):
+                return "绑定 Ego 会话"
+            return "更新订单执行进度"
+        case "orders", "PUT", ("orders", _, "lines", line_id, "completion"):
+            return f"回写 {line_id} 拣选完成"
+        case "orders", "PUT", ("orders", _, "result"):
+            match body.get("status"):
+                case "已完成":
+                    return "回写交付完成"
+                case "缺货":
+                    return "回写缺货结果"
+                case "待人工核对":
+                    return "回写待人工核对"
+            return "回写整单结果"
+        case "inventory", "GET", ("stock",):
+            code = parse_qs(url.query).get("material_code", [None])[0]
+            return f"核对 {code} 可用库存" if code else "查询可用库存"
+        case "inventory", "GET", ("picks",):
+            return "核对本单扣减记录"
+        case "inventory", "PUT", ("picks", _):
+            code, quantity = body.get("material_code"), body.get("quantity")
+            if isinstance(code, str) and type(quantity) is int and quantity > 0:
+                return f"确认入篮并扣减 {code} × {quantity}"
+            return "确认入篮并扣减库存"
+    return None
 
 
 def read_calls(path):
     try:
         with path.open(encoding="utf-8") as stream:
-            return [json.loads(line) for line in deque(stream, maxlen=300) if line.endswith("\n")]
+            entries = [json.loads(line) for line in deque(stream, maxlen=300) if line.endswith("\n")]
+        for entry in entries:
+            if "purpose" not in entry:
+                entry["purpose"] = call_purpose(entry["service"], entry["method"], entry["path"])
+        return entries
     except FileNotFoundError:
         return []
 
@@ -64,9 +111,9 @@ class BusinessCalls:
             status = 503
             raise HttpError(status, "业务服务暂时不可用") from exc
         finally:
-            self.record(service, method, target, status)
+            self.record(service, method, target, status, call_purpose(service, method, target, body))
 
-    def record(self, service, method, target, status):
+    def record(self, service, method, target, status, purpose):
         epoch = time()
         try:
             sim_time = call("GET", self.world + "/wca/status", timeout=0.4).get("t")
@@ -76,7 +123,7 @@ class BusinessCalls:
             with self.lock:
                 self.last_id += 1
                 event = {"id": self.last_id, "service": service, "method": method, "path": target,
-                         "status": status, "sim_time": sim_time, "epoch": epoch}
+                         "status": status, "purpose": purpose, "sim_time": sim_time, "epoch": epoch}
                 with self.log.open("a", encoding="utf-8") as stream:
                     stream.write(json.dumps(event, ensure_ascii=False) + "\n")
         except OSError:

@@ -1228,6 +1228,7 @@ function renderRobotStatus(chat) {
       time: entry.sim_time,
       sortTime: nextCallTime,
       epoch: entry.epoch,
+      purpose: entry.purpose,
       text: `${entry.method} ${entry.path} · HTTP ${entry.status}`,
     };
   }).reverse();
@@ -1238,10 +1239,11 @@ function renderRobotStatus(chat) {
   ];
   const sortTime = entry => entry.sortTime ?? entry.time ?? currentTime;
   entries.sort((a, b) => sortTime(a) - sortTime(b));
-  const row = ({ kind, label, time, epoch, text }) => {
+  const row = ({ kind, label, time, epoch, purpose, text }) => {
     const stamp = typeof time === 'number' ? `t=${time.toFixed(0)}s` : new Date(epoch * 1000).toLocaleTimeString('zh-CN', { hour12: false });
+    const content = purpose ? `<strong class="call-purpose">${esc(purpose)}</strong> <span class="call-http">${esc(text)}</span>` : esc(text);
     return `<div class="row ${esc(kind)}"><span class="t">${esc(stamp)}</span>`
-      + `<span class="k">${esc(label || ACTIVITY_KINDS[kind] || kind)}</span><span class="x">${esc(text)}</span></div>`;
+      + `<span class="k">${esc(label || ACTIVITY_KINDS[kind] || kind)}</span><span class="x">${content}</span></div>`;
   };
   box.insertAdjacentHTML('beforeend', entries.map(row).join(''));
   while (box.children.length > 300) box.firstChild.remove();

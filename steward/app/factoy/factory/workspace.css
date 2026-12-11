@@ -46,3 +46,7 @@ html[data-observer-only] .chat .record-raw { margin-top: 4px; }
 html[data-observer-only] .chat .record-raw:not([open]) > :not(summary) { display: none; }
 html[data-observer-only] .chat .record-raw summary { color: var(--muted); font-size: 12px; cursor: pointer; }
 html[data-observer-only] .chat .record-raw pre { margin: 2px 0 6px; }
+
+.rs-history .call-purpose { font-weight: 600; }
+.rs-history .call-http { color: var(--muted); }
+.rs-history .business-call.failed .call-http { color: #ff9d9d; }

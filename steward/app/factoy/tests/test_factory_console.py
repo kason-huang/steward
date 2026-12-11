@@ -1,8 +1,10 @@
+import json
 import re
 import time
 
 import pytest
 
+from steward.factory.business_calls import call_purpose, read_calls
 from steward.factory.console import Console
 from steward.factory.http import serve
 from steward.factory.materials import Materials
@@ -130,6 +132,10 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
             ("inventory", "PUT", 200), ("inventory", "PUT", 409), ("inventory", "GET", 200),
         ]
         assert business[1]["path"] == "/stock?material_code=M01"
+        assert [row["purpose"] for row in business] == [
+            "读取订单清单", "核对 M01 可用库存", "切换到拣选阶段",
+            "确认入篮并扣减 M01 × 1", "确认入篮并扣减 M01 × 2", "核对本单扣减记录",
+        ]
         assert all(row["sim_time"] == 42.0 for row in business)
         assert call("GET", console.url + "/api/stock?q=M01")[0]["available_quantity"] == 2
 
@@ -144,3 +150,18 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         world.stop()
         orders.stop()
         materials.stop()
+
+
+def test_business_purpose_for_order_progress_and_legacy_calls(tmp_path):
+    path = "/orders/O-0123456789abcdef"
+    assert call_purpose("orders", "PATCH", path + "/execution", {"stage": "查库存"}) == "切换到查库存阶段"
+    assert call_purpose("orders", "PATCH", path + "/execution", {"stage": "交付"}) == "切换到交付阶段"
+    assert call_purpose("orders", "PUT", path + "/result", {"status": "缺货"}) == "回写缺货结果"
+    assert call_purpose("orders", "PUT", path + "/result", {"status": "已完成"}) == "回写交付完成"
+    assert call_purpose("orders", "PUT", path + "/lines/L2/completion") == "回写 L2 拣选完成"
+
+    log = tmp_path / "legacy.calls.jsonl"
+    legacy = {"id": 1, "service": "orders", "method": "PATCH", "path": path + "/execution", "status": 200}
+    log.write_text(json.dumps(legacy) + "\n")
+    assert read_calls(log) == [legacy | {"purpose": "更新订单执行进度"}]
+    assert "purpose" not in json.loads(log.read_text())
