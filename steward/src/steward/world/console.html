@@ -170,6 +170,7 @@
     <option value="25">25 fps</option><option value="10">10 fps</option><option value="5">5 fps</option>
     <option value="3">3 fps</option><option value="1">1 fps</option>
   </select>
+  <span class="pill" id="factoryLock" hidden></span>
   <span class="pill" id="clock">t = –</span>
   <span class="task" id="task"></span>
   <span class="spacer"></span>
@@ -290,6 +291,7 @@
 </div>
 <script>
 const $ = (id) => document.getElementById(id);
+const observerOrder = document.documentElement.dataset.order;
 // Text stays selectable and copyable while the console refreshes: a box is rewritten only when its
 // content changes, and not while the pointer is held in it or a selection touches it, because a
 // rewrite drops the selection.
@@ -575,11 +577,12 @@ async function pullFrame(name) {
     pane.busy = false;
   }
 }
-let viewPosting = false, viewDirty = false;
+let viewPosting = false, viewDirty = false, viewEpoch = 0;
 async function postView() {
   // Both renderers follow one set of view settings; while a post is in flight, only the newest
   // camera is sent after it.
   if (!view) return;
+  viewEpoch += 1;
   if (viewPosting) { viewDirty = true; return; }
   viewPosting = true;
   try {
@@ -739,15 +742,53 @@ $('thinkBody').addEventListener('click', async (event) => {
   }
 });
 
+function syncSharedView(epoch) {
+  const key = `${state.scenario}|${state.view.lookat}|${state.view.distance}`;
+  if (key !== viewKey) {
+    stopNavigation(false);
+    viewKey = key;
+    panes.world.rendered = panes.ego.rendered = null;
+  }
+  if (epoch !== viewEpoch || viewPosting || navigationFrame !== null || document.querySelector('.viewport.dragging')) return;
+  const shared = state.viewSettings;
+  if (!shared) {
+    view = presetView('south');
+    postView();
+    return;
+  }
+  if (fps !== shared.fps) {
+    fps = shared.fps;
+    const select = $('fps');
+    if (![...select.options].some(option => Number(option.value) === fps)) select.add(new Option(`${fps} fps`, fps));
+    select.value = String(fps);
+    panes.world.index = panes.ego.index = null;
+  }
+  view = { ...shared.camera, fovy: state.view.fovy };
+  document.querySelectorAll('[data-view]').forEach(button => {
+    const preset = presetView(button.dataset.view);
+    const matches = view.azimuth === preset.azimuth && view.elevation === preset.elevation
+      && view.distance === preset.distance && view.lookat.every((position, i) => position === preset.lookat[i]);
+    button.classList.toggle('on', matches);
+  });
+}
+
+function syncOrderControls() {
+  const order = state.factoryOrder;
+  for (const id of ['body', 'scenario', 'load', 'reset', 'pause', 'speed', 'phase', 'egoAlertAck']) $(id).disabled = Boolean(order);
+  $('factoryLock').hidden = !order;
+  setText($('factoryLock'), order ? `工厂订单 ${order} 执行中` : '');
+  if (!observerOrder) renderStatus();
+}
+
 async function refresh() {
+  const epoch = viewEpoch;
   try {
     state = await api('GET', '/console/state');
     showError(null);
+    syncOrderControls();
     if (!state.loaded) { stopNavigation(false); setText($('clock'), '未加载 Episode'); return; }
     robotId = robotId && state.robots[robotId] ? robotId : Object.keys(state.robots)[0];
-    const key = `${state.scenario}|${state.view.lookat}|${state.view.distance}`;
-    if (key !== viewKey) { stopNavigation(false); viewKey = key; view = presetView('south'); panes.world.rendered = panes.ego.rendered = null;
-      postView(); document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === 'south')); }
+    syncSharedView(epoch);
     setText($('clock'), `t = ${state.t.toFixed(1)} s`);
     perceptionAlerts = state.perceptionAlerts || [];
     renderAlerts();
@@ -1030,14 +1071,18 @@ function renderTarget() {
   renderStatus();
 }
 function renderStatus() {
+  const locked = Boolean(state?.factoryOrder);
+  $('chatInput').readOnly = locked;
+  $('chatReset').disabled = locked;
+  $('chatChips').querySelectorAll('button').forEach(button => { button.disabled = locked; });
   const a = chatState && chatState.agents[chatTarget];
   if (!a) { setText($('chatStatus'), ''); return; }
   const robot = chatState.agents.robot;
   const control = robot && robot.control ? `　机器人由 ${robot.control} 接管` : '';
   setText($('chatStatus'), (!a.available ? '不可用' : a.busy ? '处理中' : a.sessionId ? '会话进行中' : '新会话') + control);
   $('chatStatus').title = a.reason || a.sessionId || '';
-  $('chatSend').disabled = a.busy || !a.available;
-  $('chatStop').disabled = !a.busy;
+  $('chatSend').disabled = locked || a.busy || !a.available;
+  $('chatStop').disabled = locked || !a.busy;
   $('chatReset').title = `开始新的 ${a.label} 会话`;
 }
 let shownAlerts = [];
@@ -1173,11 +1218,13 @@ function renderRobotStatus(chat) {
 }
 async function refreshChat() {
   try {
-    chatState = await api('GET', `/console/chat?activity=${activityLast}`);
+    const endpoint = observerOrder ? `/api/orders/${encodeURIComponent(observerOrder)}/diagnostics` : '/console/chat';
+    chatState = await api('GET', `${endpoint}?activity=${activityLast}`);
     robotAlerts = (chatState.agents.robot && chatState.agents.robot.alerts) || [];
     renderAlerts();
     renderRobotStatus(chatState);
     renderPlan(chatState);
+    if (observerOrder) return;
     renderStatus();
     const sig = JSON.stringify([chatTarget, Object.values(chatState.agents).map(a => a.busy), chatState.messages]);
     if (sig !== chatSig && renderChat(chatState)) chatSig = sig;
@@ -1188,7 +1235,7 @@ async function refreshChat() {
 async function sendChat() {
   const text = $('chatInput').value.trim();
   const a = chatState && chatState.agents[chatTarget];
-  if (!text || (a && a.busy)) return;
+  if (!text || state?.factoryOrder || (a && a.busy)) return;
   try {
     await api('POST', '/console/chat', { agent: chatTarget, message: text });
     $('chatInput').value = '';
@@ -1426,12 +1473,11 @@ $('fps').onchange = () => {
   panes.world.index = panes.ego.index = null;  // tick numbers restart at a new rate
   postView();
 };
-refresh().then(loadScenarios);
+refresh().then(() => { if (!observerOrder) loadScenarios(); });
 paced(refresh, () => Math.min(fps, 5));
 paced(refreshLocalization, () => 5);
 ticked(() => pullFrame('world'));
 ticked(() => pullFrame('ego'));
-setInterval(postView, 5000);
 paced(refreshRobotCamera, () => fps);
 paced(refreshSegmentation, () => 1);
 refreshChat();

@@ -1,5 +1,7 @@
 import time
 
+import pytest
+
 from steward.factory.console import Console
 from steward.factory.http import serve
 from steward.factory.materials import Materials
@@ -26,14 +28,23 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
             case "POST", ("console", "view"):
                 return {}
             case "GET", ("console", "frame"):
-                return Binary(b"frame", "image/jpeg", {"X-Frame-Index": "9"})
-            case "POST", ("console", "chat", "reset"):
-                state["resets"] += 1
-                return {}
-            case "POST", ("console", "chat"):
-                state["dispatches"] += 1
-                state["message"] = body["message"]
-                return {"accepted": True, "id": 8}
+                return Binary(b"frame", "image/jpeg", {
+                    "X-Frame-Index": "9", "X-Frame-Camera": '{"azimuth": 90}', "X-Render-Fps": "5",
+                })
+            case "POST", ("console", "factory", "order"):
+                if body["action"] == "reserve":
+                    assert body["scenario"] == config["name"]
+                    state["token"] = body["token"]
+                    return {"reserved": True}
+                assert body["token"] == state["token"]
+                if body["action"] == "run":
+                    state["resets"] += 1
+                    state["dispatches"] += 1
+                    state["message"] = body["message"]
+                    return {"accepted": True, "id": 8}
+                assert body["action"] == "release"
+                state["released"] = True
+                return {"released": True}
             case "GET", ("console", "chat"):
                 agent = {"available": True, "busy": False, "sessionId": None}
                 events = [{"id": 7, "agent": "robot", "role": "assistant", "text": "previous order"}]
@@ -55,25 +66,38 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         order = call("POST", console.url + "/api/orders", {"lines": [{"material_code": "M01", "quantity": 1}]})
         url = console.url + "/api/orders/" + order["order_id"]
         assert call("GET", url)["status"] == "待处理"
+        view = call("GET", console.url + "/workspace?order=" + order["order_id"]).decode()
+        assert 'data-observer-only' in view and '/workspace.js' in view
+        assert all(panel in view for panel in ("World State", "Ego State", "SAM 分割结果", "Observer 指标"))
+        for route in ("/wca/clock", "/console/chat", "/console/factory/order"):
+            with pytest.raises(HttpError) as unavailable:
+                call("POST", console.url + route, {})
+            assert unavailable.value.status == 404
         assert call("GET", console.url + "/api/scene")["ready"]
         status, _, headers = fetch(console.url + "/api/frame/world")
         assert status == 200
         assert headers["X-Frame-Index"] == "9"
+        status, _, headers = fetch(console.url + "/console/frame?view=world")
+        assert status == 200 and headers["X-Frame-Camera"] == '{"azimuth": 90}'
+        assert headers["X-Render-Fps"] == "5"
         assert call("GET", url)["status"] == "待处理"
         assert state["dispatches"] == 0
         assert call("POST", url + "/start")["claimed"]
         assert not call("POST", url + "/start")["claimed"]
         for _ in range(100):
             order = call("GET", url)
-            if order["status"] == "待人工核对":
+            if order["status"] == "待人工核对" and state.get("released"):
                 break
             time.sleep(0.025)
         assert order["status"] == "待人工核对"
         assert order["session_id"] == "session-factory"
+        assert state["released"]
         assert order["order_id"] in state["message"]
         assert state["resets"] == state["dispatches"] == 1
         record = call("GET", url + "/events")
         assert [event["text"] for event in record["events"]] == ["current order"]
+        diagnostics = call("GET", url + "/diagnostics")
+        assert [event["text"] for event in diagnostics["messages"]] == ["current order"]
 
         orphan = call("POST", console.url + "/api/orders", {"lines": [{"material_code": "M02", "quantity": 1}]})
         assert call("POST", orders.url + "/orders/" + orphan["order_id"] + "/claim")["claimed"]

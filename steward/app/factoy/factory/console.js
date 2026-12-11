@@ -1,18 +1,9 @@
+import { api, element, table } from '/ui.js';
+
 const main = document.querySelector('#main');
 const notice = document.querySelector('#notice');
 let lifetime;
 let noticeTimer;
-
-async function api(path, { method = 'GET', value, signal } = {}) {
-  const response = await fetch(path, {
-    method, signal,
-    headers: value === undefined ? {} : { 'Content-Type': 'application/json' },
-    body: value === undefined ? undefined : JSON.stringify(value),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || '请求失败');
-  return data;
-}
 
 function showError(error) {
   if (error.name === 'AbortError') return;
@@ -22,39 +13,9 @@ function showError(error) {
   noticeTimer = setTimeout(() => { notice.hidden = true; }, 6000);
 }
 
-function element(tag, text) {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function table(target, columns, rows, empty) {
-  if (!rows.length) {
-    target.replaceChildren(element('p', empty));
-    return;
-  }
-  const grid = element('table');
-  const header = grid.createTHead().insertRow();
-  for (const label of columns) {
-    const cell = element('th', label);
-    cell.scope = 'col';
-    header.append(cell);
-  }
-  const body = grid.createTBody();
-  for (const values of rows) {
-    const row = body.insertRow();
-    for (const value of values) {
-      const cell = row.insertCell();
-      if (value instanceof Node) cell.append(value);
-      else cell.textContent = value ?? '—';
-    }
-  }
-  target.replaceChildren(grid);
-}
-
 function orderLink(order) {
   const node = element('a', order.order_id);
-  node.href = '#orders/' + encodeURIComponent(order.order_id);
+  node.href = '/workspace?order=' + encodeURIComponent(order.order_id);
   return node;
 }
 
@@ -136,7 +97,7 @@ async function ordersPage(signal) {
       })) };
       const order = await api('/api/orders', { method: 'POST', value, signal });
       dialog.close();
-      location.hash = orderLink(order).hash;
+      location.assign(orderLink(order).href);
     } catch (failure) {
       error.textContent = failure.message;
     } finally {
@@ -147,128 +108,6 @@ async function ordersPage(signal) {
   table(board, ['订单号', '状态', '阶段', '交付点', '创建时间'], orders.map(order => [
     orderLink(order), order.status, order.stage, order.delivery_point, new Date(order.created_at).toLocaleString(),
   ]), '暂无订单');
-}
-
-function detailPage(orderId, signal) {
-  page('order-detail', 'orders');
-  const get = id => document.getElementById(id);
-  const orderUrl = '/api/orders/' + encodeURIComponent(orderId);
-  const start = get('start');
-  const sceneStatus = get('scene-status');
-  get('order-title').textContent = orderId;
-  let order;
-  let scene;
-  let launching = false;
-  let detailSignature;
-  let eventSignature;
-  const views = new Map(['world', 'ego'].map(name => [name, {
-    image: get(name + '-frame'), placeholder: get(name + '-placeholder'), url: null, index: null,
-  }]));
-
-  function syncStart() {
-    start.hidden = Boolean(order && order.status !== '待处理');
-    start.disabled = launching || !scene?.ready || !order || order.status !== '待处理';
-  }
-
-  function renderOrder() {
-    const signature = JSON.stringify(order);
-    if (signature === detailSignature) return;
-    detailSignature = signature;
-    get('order-summary').textContent = [order.status, order.stage, '交付点 ' + order.delivery_point].filter(Boolean).join(' · ');
-    table(get('line-progress'), ['物料', '已拣 / 需求', '进度'], order.lines.map(line => [
-      line.material_code, (line.confirmed_quantity ?? line.picked_quantity ?? '—') + ' / ' + line.quantity,
-      line.picked_quantity !== null ? '已完成' : (
-        order.status === '处理中' && order.current_line_id === line.line_id ? '拣选中' : '未完成'
-      ),
-    ]), '暂无物料');
-    table(get('picks'), ['物料', '库位', '数量'], (order.picks || []).map(pick => [
-      pick.material_code, pick.location_code, pick.quantity,
-    ]), order.picks === null ? '取料记录暂时不可用' : '暂无取料记录');
-    const result = order.result;
-    const shortages = (result?.shortages || []).map(row => row.material_code + ' 缺 ' + row.missing_quantity + ' 件');
-    get('result').textContent = result?.reason || shortages.join('、') || (
-      result?.released ? '篮子已放置并释放' : ''
-    );
-    get('session').textContent = order.session_id || (order.status === '待处理' ? '任务尚未开始' : '等待会话记录');
-    syncStart();
-  }
-
-  async function refresh() {
-    order = await api(orderUrl, { signal });
-    renderOrder();
-    if (order.status === '待处理') return;
-    const { events } = await api(orderUrl + '/events', { signal });
-    const signature = JSON.stringify(events);
-    if (signature === eventSignature) return;
-    eventSignature = signature;
-    const items = events.map(event => {
-      const item = element('li');
-      item.append(element('strong', [event.tool || event.role, event.status].filter(Boolean).join(' · ')));
-      if (event.input) item.append(element('pre', JSON.stringify(event.input, null, 2)));
-      if (event.text) item.append(element('p', event.text));
-      return item;
-    });
-    get('events').replaceChildren(...items);
-  }
-
-  start.onclick = async () => {
-    launching = true;
-    syncStart();
-    try {
-      const result = await api(orderUrl + '/start', { method: 'POST', signal });
-      order = result.order;
-      renderOrder();
-    } catch (error) {
-      showError(error);
-    } finally {
-      launching = false;
-      syncStart();
-    }
-  };
-
-  repeat(refresh, 1100, signal);
-  repeat(async () => {
-    if (scene?.ready) return;
-    try {
-      scene = await api('/api/scene', { signal });
-      sceneStatus.textContent = scene.ready ? '当前场景 · 实时' : '仿真已暂停';
-    } catch (error) {
-      if (signal.aborted) return;
-      sceneStatus.textContent = error.message;
-    }
-    syncStart();
-  }, 1500, signal);
-
-  for (const [name, view] of views) {
-    repeat(async () => {
-      if (!scene) return;
-      const suffix = view.index === null ? '' : '?after=' + encodeURIComponent(view.index);
-      try {
-        const response = await fetch('/api/frame/' + name + suffix, { signal });
-        if (response.status === 204) return;
-        if (!response.ok) throw new Error((await response.json()).error || '画面不可用');
-        const blob = await response.blob();
-        if (signal.aborted) return;
-        if (view.url) URL.revokeObjectURL(view.url);
-        view.url = URL.createObjectURL(blob);
-        view.image.src = view.url;
-        view.image.hidden = false;
-        view.placeholder.hidden = true;
-        view.index = response.headers.get('X-Frame-Index');
-      } catch (error) {
-        if (signal.aborted) return;
-        view.image.hidden = true;
-        view.placeholder.hidden = false;
-        view.placeholder.textContent = error.message;
-        view.index = null;
-        scene = null;
-        syncStart();
-      }
-    }, 220, signal);
-  }
-  signal.addEventListener('abort', () => {
-    for (const view of views.values()) if (view.url) URL.revokeObjectURL(view.url);
-  }, { once: true });
 }
 
 function stockPage(signal) {
@@ -294,7 +133,7 @@ function route() {
   const { signal } = lifetime;
   const hash = location.hash.slice(1);
   if (hash === 'stock') stockPage(signal);
-  else if (/^orders\/O-[a-f0-9]{16}$/.test(hash)) detailPage(hash.slice('orders/'.length), signal);
+  else if (/^orders\/O-[a-f0-9]{16}$/.test(hash)) location.replace('/workspace?order=' + encodeURIComponent(hash.slice('orders/'.length)));
   else void ordersPage(signal).catch(showError);
 }
 

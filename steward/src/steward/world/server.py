@@ -31,6 +31,7 @@ import mujoco
 from steward.authoring.service import AuthoringError, AuthoringService
 from steward.ego.identity import EgoIdentity, EgoTarget
 from steward.embodiments import EMBODIMENTS, embodiment_catalog, scenario_embodiments, with_body
+from steward.factory.order_controls import OrderControls
 from steward.glrender import IMAGE_FORMATS
 from steward.net import NO_CONTENT, Binary, HttpError, JsonServer, call, fetch
 from steward.observer.observer import Observer
@@ -123,6 +124,7 @@ class StewardHost:
         self._paused_by_monitor = False
         self._alert_lock = threading.Lock()
         self.bind_wait_s = bind_wait_s
+        self.order_controls = OrderControls(self)
         self.wca = JsonServer(self._wca_routes(), port=wca_port, name="wca", bind_wait_s=bind_wait_s)
         self._robot_port_config = robot_ports or {}
         self.robot_servers: dict[str, JsonServer] = {}
@@ -501,10 +503,19 @@ class StewardHost:
                 return NO_CONTENT
             return self._relay_ego_frame(q.get("robot") or next(iter(self.ego_apis), None), after)
 
+        def state(q, b):
+            view = self.view_settings
+            return console_state(self) | {
+                "viewSettings": view.to_dict() if view else None,
+                "factoryOrder": self.order_controls.active_order(),
+            }
+
+        operator = self.order_controls.operator
         return {
             ("GET", "/"): console_page,
             ("GET", "/console"): console_page,
-            ("GET", "/console/state"): guard(lambda q, b: console_state(self)),
+            ("GET", "/console/state"): guard(state),
+            ("POST", "/console/factory/order"): guard(lambda q, b: self.order_controls.request(b)),
             ("GET", "/console/thinking"): guard(lambda q, b: console_thinking_text(self, q.get("robot", ""), q.get("entry", ""))),
             ("GET", "/console/frame"): guard(frame),
             ("GET", "/console/segmentation"): guard(lambda q, b: self._relay_segmentation(q)),
@@ -515,8 +526,8 @@ class StewardHost:
                                                         **(self.sim.status() if self.sim else {"loaded": False})}),
             ("GET", "/wca/scene"): guard(lambda q, b: self._require_sim().world_state()),
             ("GET", "/wca/goal"): guard(lambda q, b: {"goal": self.goal_progress()}),
-            ("POST", "/wca/clock"): guard(clock),
-            ("POST", "/wca/episode"): guard(episode),
+            ("POST", "/wca/clock"): guard(operator(clock)),
+            ("POST", "/wca/episode"): guard(operator(episode)),
             ("GET", "/wca/render"): guard(render),
             ("GET", "/observer/latest"): guard(lambda q, b: self.observer.latest),
             ("GET", "/observer/report"): guard(
@@ -540,12 +551,12 @@ class StewardHost:
             ("POST", "/scenarios/save"): guard(lambda q, b: a.save_scenario(b)),
             ("POST", "/wca/edit"): guard(lambda q, b: self.edit(b)),
             ("GET", "/wca/phase"): guard(lambda q, b: self.phase_state()),
-            ("POST", "/wca/phase"): guard(lambda q, b: self._set_phase_request(b)),
+            ("POST", "/wca/phase"): guard(operator(lambda q, b: self._set_phase_request(b))),
             ("GET", "/console/chat"): guard(lambda q, b: self.chat.state(int(q.get("since", 0)), int(q.get("activity", 0)))),
-            ("POST", "/console/chat"): guard(lambda q, b: self.chat.send(b.get("agent", "world"), b.get("message", ""))),
-            ("POST", "/console/chat/reset"): guard(lambda q, b: self.chat.reset(b.get("agent", "world"))),
-            ("POST", "/console/chat/stop"): guard(lambda q, b: self.chat.cancel(b.get("agent", "world"))),
-            ("POST", "/console/alerts/ack"): guard(lambda q, b: self.acknowledge_alerts()),
+            ("POST", "/console/chat"): guard(operator(lambda q, b: self.chat.send(b.get("agent", "world"), b.get("message", "")))),
+            ("POST", "/console/chat/reset"): guard(operator(lambda q, b: self.chat.reset(b.get("agent", "world")))),
+            ("POST", "/console/chat/stop"): guard(operator(lambda q, b: self.chat.cancel(b.get("agent", "world")))),
+            ("POST", "/console/alerts/ack"): guard(operator(lambda q, b: self.acknowledge_alerts())),
         }
 
     # ------------------------------------------------- perception fault monitor
