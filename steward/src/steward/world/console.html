@@ -774,9 +774,10 @@ function syncSharedView(epoch) {
 
 function syncOrderControls() {
   const order = state.factoryOrder;
-  for (const id of ['body', 'scenario', 'load', 'reset', 'pause', 'speed', 'phase', 'egoAlertAck']) $(id).disabled = Boolean(order);
-  $('factoryLock').hidden = !order;
-  setText($('factoryLock'), order ? `工厂订单 ${order} 执行中` : '');
+  const locked = Boolean(order || state.factoryReset);
+  for (const id of ['body', 'scenario', 'load', 'reset', 'pause', 'speed', 'phase', 'egoAlertAck']) $(id).disabled = locked;
+  $('factoryLock').hidden = !locked;
+  setText($('factoryLock'), state.factoryReset ? '案例重置中' : (order ? `工厂订单 ${order} 执行中` : ''));
   if (!observerOrder) renderStatus();
 }
 
@@ -1071,7 +1072,7 @@ function renderTarget() {
   renderStatus();
 }
 function renderStatus() {
-  const locked = Boolean(state?.factoryOrder);
+  const locked = Boolean(state?.factoryOrder || state?.factoryReset);
   $('chatInput').readOnly = locked;
   $('chatReset').disabled = locked;
   $('chatChips').querySelectorAll('button').forEach(button => { button.disabled = locked; });
@@ -1235,7 +1236,7 @@ async function refreshChat() {
 async function sendChat() {
   const text = $('chatInput').value.trim();
   const a = chatState && chatState.agents[chatTarget];
-  if (!text || state?.factoryOrder || (a && a.busy)) return;
+  if (!text || state?.factoryOrder || state?.factoryReset || (a && a.busy)) return;
   try {
     await api('POST', '/console/chat', { agent: chatTarget, message: text });
     $('chatInput').value = '';

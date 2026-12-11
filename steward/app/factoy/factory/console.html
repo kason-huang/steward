@@ -51,6 +51,19 @@
     </form>
     <p id="init-feedback" role="status"></p>
     <section id="init-result"></section>
+    <section class="card">
+      <div class="heading"><h2>案例重置</h2><button id="case-reset" type="button">案例重置</button></div>
+      <p>清空当前订单和取料记录，把仿真恢复到初始场景，每种物料恢复为 3 件。</p>
+      <p id="case-reset-feedback" role="status"></p>
+    </section>
+    <dialog id="case-reset-dialog" aria-labelledby="case-reset-title">
+      <form method="dialog">
+        <h2 id="case-reset-title">重置当前案例？</h2>
+        <p>旧数据会归档。重置后订单列表为空，篮子清空，库存恢复每种 3 件。</p>
+        <button value="cancel" autofocus>取消</button>
+        <button id="confirm-case-reset" class="danger" type="button">确认重置</button>
+      </form>
+    </dialog>
   </template>
   <template id="init-order-card">
     <fieldset class="init-order">

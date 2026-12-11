@@ -11,6 +11,7 @@ from time import sleep
 from urllib.parse import quote, urlencode
 
 from steward.factory.business_calls import BusinessCalls, read_calls
+from steward.factory.case_reset import CaseReset, reset_id
 from steward.factory.http import serve
 from steward.factory.initialization import initialize
 from steward.factory.orders import ACTIVE, PENDING, REVIEW
@@ -27,7 +28,7 @@ class Console:
         self.records = records
         records.mkdir(parents=True, exist_ok=True)
         self.lock = Lock()
-        self.initialization_lock = Lock()
+        self.case_reset = CaseReset(records / "case-reset.json")
         self.running = None
         self.view_configured = False
 
@@ -56,8 +57,12 @@ class Console:
                 self.record_path(order_id)
                 self.get_order(order_id)
                 return workspace_page(order_id)
-            case "GET" | "POST", ("api", "orders"):
-                return call(method, self.orders + "/orders", body if method == "POST" else None)
+            case "GET", ("api", "orders"):
+                return call("GET", self.orders + "/orders")
+            case "POST", ("api", "orders"):
+                with self.lock:
+                    self.case_reset.ensure_available()
+                    return call("POST", self.orders + "/orders", body)
             case "GET", ("api", "stock"):
                 return call("GET", self.materials + "/stock?" + urlencode({"q": query.get("q", "")}))
             case "GET", ("api", "data-init", "template"):
@@ -67,8 +72,12 @@ class Console:
                     {"material_code": row["material_code"], "quantity": 1} for row in slots
                 ]}]}
             case "POST", ("api", "data-init"):
-                with self.initialization_lock:
+                with self.lock:
+                    self.case_reset.ensure_available()
                     return initialize(self.orders, self.materials, body)
+            case "POST", ("api", "case-reset"):
+                with self.lock:
+                    return self.case_reset.execute(self, reset_id(body.get("reset_id")))
             case "GET", ("api", "orders", order_id):
                 return self.detail(order_id)
             case "POST", ("api", "orders", order_id, "start"):
@@ -160,6 +169,7 @@ class Console:
 
     def scene(self):
         with self.lock:
+            self.case_reset.ensure_available()
             state = call("GET", self.world + "/console/state", timeout=5)
             if not state.get("loaded"):
                 call("POST", self.world + "/wca/episode", {"action": "load", "scenario": self.config["name"]}, timeout=30)
@@ -178,6 +188,7 @@ class Console:
 
     def start(self, order_id):
         with self.lock:
+            self.case_reset.ensure_available()
             order = self.get_order(order_id)
             if order["status"] != PENDING:
                 return {"claimed": False, "order": order}

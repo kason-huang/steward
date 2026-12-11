@@ -5,6 +5,7 @@ from collections import Counter
 from urllib.parse import urlencode
 from uuid import uuid4
 
+from steward.factory.case_reset import reset_database, reset_id
 from steward.factory.http import database, now, quantity, required_text
 from steward.factory.initialization import batch_id, order_lines, order_rows, validate_catalogue
 from steward.net import HttpError, call
@@ -42,6 +43,8 @@ class Orders:
 
     def dispatch(self, method, path, query, body):
         match method, path:
+            case "PUT", ("case-resets", key):
+                return self.reset(reset_id(key))
             case "PUT", ("initializations", key):
                 return self.initialize(batch_id(key), body)
             case "GET", ("initializations", key):
@@ -67,6 +70,15 @@ class Orders:
                 return self.finish(order_id, body)
             case _:
                 raise HttpError(404, "找不到订单接口")
+
+    def reset(self, key):
+        with reset_database(self.path, key) as db:
+            if db is not None:
+                if db.execute("SELECT 1 FROM orders WHERE status = ?", (ACTIVE,)).fetchone():
+                    raise HttpError(409, "有订单正在执行，完成后才能重置")
+                for table in ("order_lines", "orders", "order_initializations"):
+                    db.execute(f"DELETE FROM {table}")
+        return {"reset_id": key}
 
     def catalogue(self):
         return {row["material_code"] for row in call("GET", self.material_url + "/stock")}

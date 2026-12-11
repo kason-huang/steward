@@ -37,11 +37,15 @@ function readRows(target) {
   ])));
 }
 
+function newId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 function sameBatch(data) {
   const signature = JSON.stringify(data);
   const cached = JSON.parse(sessionStorage.getItem('factory.data-init') || 'null');
   if (cached?.signature === signature) return cached.id;
-  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+  const id = newId();
   sessionStorage.setItem('factory.data-init', JSON.stringify({ signature, id }));
   return id;
 }
@@ -56,6 +60,34 @@ export function dataInitPage(signal) {
   const result = get('init-result');
   const codes = get('init-material-codes');
   const submit = get('init-submit');
+  const reset = get('case-reset');
+  const resetDialog = get('case-reset-dialog');
+  const resetFeedback = get('case-reset-feedback');
+  const resetKey = 'factory.case-reset';
+
+  reset.onclick = () => resetDialog.showModal();
+  get('confirm-case-reset').onclick = async () => {
+    resetDialog.close();
+    reset.disabled = loadTemplate.disabled = true;
+    form.inert = true;
+    resetFeedback.textContent = '正在重置案例并启动仿真…';
+    const id = sessionStorage.getItem(resetKey) || newId();
+    sessionStorage.setItem(resetKey, id);
+    try {
+      const initialized = await api('/api/case-reset', { method: 'POST', value: { reset_id: id }, signal });
+      sessionStorage.removeItem(resetKey);
+      sessionStorage.removeItem('factory.data-init');
+      for (const field of [materialBody, orderList, result, codes]) field.replaceChildren();
+      feedback.textContent = '';
+      for (const item of initialized.materials) codes.append(new Option(item.material_code, item.material_code));
+      resetFeedback.textContent = '案例已重置。仿真已加载，订单为空，每种物料 3 件。';
+    } catch (error) {
+      if (!signal.aborted) resetFeedback.textContent = error.message;
+    } finally {
+      form.inert = false;
+      reset.disabled = loadTemplate.disabled = false;
+    }
+  };
 
   function addOrder(values = { lines: [{}] }) {
     const section = get('init-order-card').content.firstElementChild.cloneNode(true);
@@ -69,7 +101,7 @@ export function dataInitPage(signal) {
   get('init-add-material').onclick = () => addRow(materialBody, materials);
   get('init-add-order').onclick = () => addOrder();
   loadTemplate.onclick = async () => {
-    loadTemplate.disabled = true;
+    loadTemplate.disabled = reset.disabled = true;
     try {
       const example = await api('/api/data-init/template', { signal });
       materialBody.replaceChildren();
@@ -81,13 +113,13 @@ export function dataInitPage(signal) {
     } catch (error) {
       if (!signal.aborted) feedback.textContent = error.message;
     } finally {
-      loadTemplate.disabled = false;
+      loadTemplate.disabled = reset.disabled = false;
     }
   };
 
   form.onsubmit = async event => {
     event.preventDefault();
-    submit.disabled = true;
+    submit.disabled = reset.disabled = true;
     feedback.textContent = '';
     result.replaceChildren();
     try {
@@ -105,7 +137,7 @@ export function dataInitPage(signal) {
     } catch (error) {
       if (!signal.aborted) feedback.textContent = error.message;
     } finally {
-      submit.disabled = false;
+      submit.disabled = reset.disabled = false;
     }
   };
 

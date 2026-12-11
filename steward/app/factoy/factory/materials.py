@@ -1,5 +1,6 @@
 """Warehouse catalogue, inventory balances and idempotent confirmed picks."""
 
+from steward.factory.case_reset import reset_database, reset_id
 from steward.factory.http import database, now, quantity, required_text
 from steward.factory.initialization import material_rows
 from urllib.parse import quote
@@ -34,6 +35,8 @@ class Materials:
                     raise ValueError(f"库位 {location} 已有库存账目，请为新场景准备独立库存库")
 
     def dispatch(self, method, path, query, body):
+        if method == "PUT" and len(path) == 2 and path[0] == "case-resets":
+            return self.reset(reset_id(path[1]), body)
         if method == "POST" and path == ("initialization",):
             return self.initialize(body)
         if method == "GET" and path == ("stock",):
@@ -56,6 +59,20 @@ class Materials:
                     raise HttpError(404, "找不到库位")
                 return dict(current)
         raise HttpError(404, "找不到物料接口")
+
+    def reset(self, key, body):
+        materials = material_rows(body.get("materials"))
+        if not materials or any(row["quantity"] != 3 for row in materials):
+            raise HttpError(400, "案例库存须为每种物料 3 件")
+        with reset_database(self.path, key) as db:
+            if db is not None:
+                for table in ("picks", "stock", "materials"):
+                    db.execute(f"DELETE FROM {table}")
+                for row in materials:
+                    code = row["material_code"]
+                    db.execute("INSERT INTO materials VALUES (?, ?)", (code, row["name"]))
+                    db.execute("INSERT INTO stock VALUES (?, ?, ?)", (row["location_code"], code, row["quantity"]))
+        return {"reset_id": key}
 
     def initialize(self, body):
         added = []

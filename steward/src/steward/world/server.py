@@ -507,7 +507,7 @@ class StewardHost:
             view = self.view_settings
             return console_state(self) | {
                 "viewSettings": view.to_dict() if view else None,
-                "factoryOrder": self.order_controls.active_order(),
+                **self.order_controls.status(),
             }
 
         operator = self.order_controls.operator
@@ -516,6 +516,7 @@ class StewardHost:
             ("GET", "/console"): console_page,
             ("GET", "/console/state"): guard(state),
             ("POST", "/console/factory/order"): guard(lambda q, b: self.order_controls.request(b)),
+            ("POST", "/console/factory/case-reset"): guard(lambda q, b: self.order_controls.reset_case(b, episode)),
             ("GET", "/console/thinking"): guard(lambda q, b: console_thinking_text(self, q.get("robot", ""), q.get("entry", ""))),
             ("GET", "/console/frame"): guard(frame),
             ("GET", "/console/segmentation"): guard(lambda q, b: self._relay_segmentation(q)),
