@@ -1,6 +1,7 @@
 """Warehouse catalogue, inventory balances and idempotent confirmed picks."""
 
 from steward.factory.http import database, now, quantity, required_text
+from steward.factory.initialization import material_rows
 from urllib.parse import quote
 
 from steward.net import HttpError, call
@@ -33,6 +34,8 @@ class Materials:
                     raise ValueError(f"库位 {location} 已有库存账目，请为新场景准备独立库存库")
 
     def dispatch(self, method, path, query, body):
+        if method == "POST" and path == ("initialization",):
+            return self.initialize(body)
         if method == "GET" and path == ("stock",):
             return self.stock(query)
         if method == "GET" and path == ("picks",):
@@ -53,6 +56,23 @@ class Materials:
                     raise HttpError(404, "找不到库位")
                 return dict(current)
         raise HttpError(404, "找不到物料接口")
+
+    def initialize(self, body):
+        added = []
+        kept = []
+        with database(self.path, write=True) as db:
+            for row in material_rows(body.get("materials")):
+                code, name, location, count = (row[key] for key in ("material_code", "name", "location_code", "quantity"))
+                db.execute("INSERT OR IGNORE INTO materials VALUES (?, ?)", (code, name))
+                saved_name = db.execute("SELECT name FROM materials WHERE material_code = ?", (code,)).fetchone()["name"]
+                if saved_name != name:
+                    raise HttpError(409, f"物料 {code} 已登记为「{saved_name}」")
+                inserted = db.execute("INSERT OR IGNORE INTO stock VALUES (?, ?, ?)", (location, code, count))
+                saved = db.execute("SELECT * FROM stock WHERE location_code = ?", (location,)).fetchone()
+                if saved["material_code"] != code:
+                    raise HttpError(409, f"库位 {location} 已分配给物料 {saved['material_code']}")
+                (added if inserted.rowcount else kept).append(dict(saved) | {"name": name})
+        return {"added": added, "kept": kept}
 
     def stock(self, query):
         with database(self.path) as db:

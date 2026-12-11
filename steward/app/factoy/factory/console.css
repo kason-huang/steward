@@ -36,3 +36,8 @@ dialog::backdrop { background: #14233488; }
 .form-line { display: grid; grid-template-columns: minmax(8rem, 1fr) 6rem auto; gap: .45rem; align-items: center; margin: .65rem 0; }
 .error { color: #a72829; }
 @media (max-width: 760px) { .topbar { gap: .5rem; } }
+
+.init-table { min-width: 560px; }
+.init-table input { width: 100%; min-width: 6rem; }
+.init-order { min-width: 0; margin: 0 0 1rem; border: 1px solid var(--border); border-radius: .5rem; }
+.init-order > button { margin: .55rem .4rem .15rem 0; }

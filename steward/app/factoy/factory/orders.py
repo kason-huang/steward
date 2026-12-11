@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 from uuid import uuid4
 
 from steward.factory.http import database, now, quantity, required_text
+from steward.factory.initialization import batch_id, order_lines, order_rows, validate_catalogue
 from steward.net import HttpError, call
 
 PENDING = "待处理"
@@ -35,8 +36,19 @@ class Orders:
                 PRIMARY KEY (order_id, line_id), UNIQUE (order_id, line_no)
             )""")
 
+            db.execute("""CREATE TABLE IF NOT EXISTS order_initializations (
+                batch_id TEXT PRIMARY KEY, orders_json TEXT NOT NULL, order_ids_json TEXT NOT NULL
+            )""")
+
     def dispatch(self, method, path, query, body):
         match method, path:
+            case "PUT", ("initializations", key):
+                return self.initialize(batch_id(key), body)
+            case "GET", ("initializations", key):
+                with database(self.path) as db:
+                    saved = db.execute("SELECT orders_json FROM order_initializations WHERE batch_id = ?",
+                                       (batch_id(key),)).fetchone()
+                    return {"orders": json.loads(saved["orders_json"]) if saved else None}
             case "POST", ("orders",):
                 return self.create(body)
             case "GET", ("orders",):
@@ -56,26 +68,39 @@ class Orders:
             case _:
                 raise HttpError(404, "找不到订单接口")
 
+    def catalogue(self):
+        return {row["material_code"] for row in call("GET", self.material_url + "/stock")}
+
     def create(self, body):
-        lines = body.get("lines")
-        if set(body) != {"lines"} or not isinstance(lines, list) or not lines:
-            raise HttpError(400, "建单仅需提交含有物料和数量的清单")
-        entries = []
-        for line in lines:
-            if not isinstance(line, dict):
-                raise HttpError(400, "每个清单项必须为对象")
-            entries.append((required_text(line, "material_code"), quantity(line)))
-        catalogue = {row["material_code"] for row in call("GET", self.material_url + "/stock")}
-        if any(code not in catalogue for code, _ in entries):
-            raise HttpError(400, "订单包含物料服务中不存在的编码")
+        entries = order_lines(body)
+        validate_catalogue([{"lines": entries}], self.catalogue())
+        with database(self.path, write=True) as db:
+            return self.insert(db, entries)
+
+    def insert(self, db, entries):
         order_id = f"O-{uuid4().hex[:16]}"
         t = now()
+        db.execute("""INSERT INTO orders (order_id, delivery_point, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)""", (order_id, self.delivery_point, PENDING, t, t))
+        db.executemany("INSERT INTO order_lines VALUES (?, ?, ?, ?, ?, NULL)",
+                       [(order_id, f"L{i}", i, row["material_code"], row["quantity"])
+                        for i, row in enumerate(entries, 1)])
+        return self.detail(db, order_id)
+
+    def initialize(self, key, body):
+        orders = order_rows(body.get("orders"))
+        encoded = json.dumps(orders, ensure_ascii=False)
+        validate_catalogue(orders, self.catalogue())
         with database(self.path, write=True) as db:
-            db.execute("""INSERT INTO orders (order_id, delivery_point, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?)""", (order_id, self.delivery_point, PENDING, t, t))
-            db.executemany("INSERT INTO order_lines VALUES (?, ?, ?, ?, ?, NULL)",
-                           [(order_id, f"L{i}", i, code, count) for i, (code, count) in enumerate(entries, 1)])
-            return self.detail(db, order_id)
+            saved = db.execute("SELECT * FROM order_initializations WHERE batch_id = ?", (key,)).fetchone()
+            if saved is not None:
+                if saved["orders_json"] != encoded:
+                    raise HttpError(409, "该批次编号已用于不同订单")
+                return {"orders": [self.detail(db, order_id) for order_id in json.loads(saved["order_ids_json"])]}
+            created = [self.insert(db, order["lines"]) for order in orders]
+            ids = [order["order_id"] for order in created]
+            db.execute("INSERT INTO order_initializations VALUES (?, ?, ?)", (key, encoded, json.dumps(ids)))
+            return {"orders": created}
 
     @staticmethod
     def view(row):

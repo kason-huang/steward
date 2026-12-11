@@ -25,7 +25,9 @@ def main():
         service = commands.add_parser(command)
         service.add_argument("--port", type=int, default=port)
         service.add_argument("--host", default="127.0.0.1")
-        if command != "materials":
+        if command == "materials":
+            service.add_argument("--empty", action="store_true", help="Do not seed materials from the scenario configuration")
+        else:
             service.add_argument("--materials", default="http://127.0.0.1:7482")
         if command != "orders":
             service.add_argument("--orders", default="http://127.0.0.1:7481")
@@ -42,7 +44,7 @@ def main():
     args.data.mkdir(parents=True, exist_ok=True)
     match args.command:
         case "materials":
-            service = Materials(args.data / "stock.sqlite3", config["slots"], args.orders)
+            service = Materials(args.data / "stock.sqlite3", [] if args.empty else config["slots"], args.orders)
         case "orders":
             service = Orders(args.data / "orders.sqlite3", config["delivery"]["code"], args.materials)
         case "console":

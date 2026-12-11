@@ -12,6 +12,7 @@ from urllib.parse import quote, urlencode
 
 from steward.factory.business_calls import BusinessCalls, read_calls
 from steward.factory.http import serve
+from steward.factory.initialization import initialize
 from steward.factory.orders import ACTIVE, PENDING, REVIEW
 from steward.factory.workspace import workspace_page, world_resource
 from steward.net import Binary, HttpError, NO_CONTENT, call, fetch
@@ -26,6 +27,7 @@ class Console:
         self.records = records
         records.mkdir(parents=True, exist_ok=True)
         self.lock = Lock()
+        self.initialization_lock = Lock()
         self.running = None
         self.view_configured = False
 
@@ -45,7 +47,7 @@ class Console:
                 return self.asset("console.js", "text/javascript")
             case "GET", ("console.css",):
                 return self.asset("console.css", "text/css")
-            case "GET", ("ui.js" | "workspace.js" as name,):
+            case "GET", ("ui.js" | "workspace.js" | "data-init.js" as name,):
                 return self.asset(name, "text/javascript")
             case "GET", ("workspace.css",):
                 return self.asset("workspace.css", "text/css")
@@ -58,6 +60,15 @@ class Console:
                 return call(method, self.orders + "/orders", body if method == "POST" else None)
             case "GET", ("api", "stock"):
                 return call("GET", self.materials + "/stock?" + urlencode({"q": query.get("q", "")}))
+            case "GET", ("api", "data-init", "template"):
+                slots = [{key: row[key] for key in ("material_code", "name", "location_code", "quantity")}
+                         for row in self.config["slots"]]
+                return {"materials": slots, "orders": [{"lines": [
+                    {"material_code": row["material_code"], "quantity": 1} for row in slots
+                ]}]}
+            case "POST", ("api", "data-init"):
+                with self.initialization_lock:
+                    return initialize(self.orders, self.materials, body)
             case "GET", ("api", "orders", order_id):
                 return self.detail(order_id)
             case "POST", ("api", "orders", order_id, "start"):
