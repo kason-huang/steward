@@ -120,7 +120,11 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         assert order["status"] == "待人工核对"
         assert order["session_id"] == "session-factory"
         assert state["released"]
-        assert order["order_id"] in state["message"]
+        prompt = state["message"]
+        assert order["order_id"] in prompt
+        assert "/stock?material_code=物料编码" in prompt
+        assert all(f"- {slot['location_code']}：{slot['label']}。" in prompt for slot in slots)
+        assert all(slot["name"] not in prompt for slot in slots)
         assert state["resets"] == state["dispatches"] == 1
         record = call("GET", url + "/events")
         assert [event["text"] for event in record["events"]] == ["current order"]
