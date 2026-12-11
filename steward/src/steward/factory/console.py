@@ -219,7 +219,11 @@ class Console:
             logging.exception("Unable to record the unresolved factory execution")
 
     def prompt(self, order_id):
-        slots = "\n".join(f"- {row['location_code']}：{row['label']}，{row['name']}" for row in self.config["slots"])
+        slots = "\n".join(
+            f"- {row['location_code']}：{row['label']}，{row['name']}。"
+            + (f"取料优先使用 {row['preferred_arm']} 臂。" if row.get("preferred_arm") else "")
+            for row in self.config["slots"]
+        )
         basket = self.config["basket"]["label"]
         destination = self.config["delivery"]
         return f"""执行工厂订单 {order_id}。下单服务 {self.orders}，物料服务 {self.materials}。
@@ -235,7 +239,7 @@ class Console:
    短缺时 PUT 下单服务 /orders/{order_id}/result，传
    {{"status":"缺货","shortages":[{{"material_code":"物料编码","missing_quantity":1}}],"picked":[]}}，结束任务。
 2. 库存充足后先用 Ego 观察和查询定位篮子与料框，视线受挡时再环视或导航。按 line_no 逐项拣选。进入一项时 PATCH /orders/{order_id}/execution，传 {{"stage":"拣选","line_id":"清单项ID"}}。
-   先用 Ego 当前的观察或查询查看候选物，规划需要的导航与取放动作。按实际库位观察、抓取并放到本单篮子。识别出开放货架后，在第一次取料预测前用 ego_annotate 确认其标签为 shelf，affordances 为 support-surface 和 receptacle。先预测在当前站位取料，可行时直接取料。需要导航时，只执行已确认可行的预测回执。确认实际来源、实际入篮并松手后，为这一笔生成唯一 pick_id。
+   先用 Ego 当前的观察或查询查看候选物，规划需要的导航与取放动作。按实际库位观察、抓取并放到本单篮子。各层板都是独立的支撑面，请确认预测中的抓取高度与目标物料相符。看到物料和对应层板后直接预测取料。若预测可行，可执行回执中的停靠和抓取，无需另行导航。需要导航时，只执行已确认可行的预测回执。篮子的 Ego 类别沿用 box，放入时用 place 的 on 参数指定该篮。确认实际来源、实际入篮并松手后，为这一笔生成唯一 pick_id。
    PUT 物料服务 /picks/该ID，传 order_id、line_id、material_code、location_code、quantity。
    同一笔回执丢失时复用原 pick_id 和原请求。必要时 GET /picks?order_id={order_id} 核对。
 3. 当前项拣足且对应扣减全部确认后，PUT 下单服务 /orders/{order_id}/lines/清单项ID/completion，

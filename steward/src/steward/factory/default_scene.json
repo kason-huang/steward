@@ -34,8 +34,16 @@
     },
     "rack": {
       "shelves": [
-        0.63,
-        1.02
+        {
+          "height": 0.78,
+          "center_y": 0.27,
+          "depth": 0.48
+        },
+        {
+          "height": 1.07,
+          "center_y": -0.27,
+          "depth": 0.48
+        }
       ],
       "width": 0.42,
       "depth": 1
@@ -53,7 +61,7 @@
       "params": {
         "width": 0.044,
         "depth": 0.055,
-        "thickness": 0.022,
+        "thickness": 0.049,
         "category": "block",
         "back": [
           0.12,
@@ -69,7 +77,7 @@
       "params": {
         "width": 0.045,
         "depth": 0.051,
-        "thickness": 0.022,
+        "thickness": 0.049,
         "category": "block",
         "back": [
           0.95,
@@ -85,7 +93,7 @@
       "params": {
         "width": 0.3,
         "depth": 0.31,
-        "height": 0.69
+        "height": 0.77
       }
     },
     "basket": {
@@ -164,7 +172,7 @@
         "at": {
           "x": 0.65,
           "y": 0.25,
-          "z": 0.631
+          "z": 0.781
         }
       },
       "asset": "blue",
@@ -181,7 +189,8 @@
           -0.068,
           0.088
         ]
-      ]
+      ],
+      "preferred_arm": "L"
     },
     {
       "location_code": "R01-L02-P01",
@@ -195,7 +204,7 @@
         "at": {
           "x": 0.65,
           "y": -0.25,
-          "z": 1.021
+          "z": 1.071
         }
       },
       "asset": "yellow",
@@ -212,7 +221,8 @@
           -0.068,
           0.088
         ]
-      ]
+      ],
+      "preferred_arm": "R"
     }
   ],
   "phase": "phase0"
