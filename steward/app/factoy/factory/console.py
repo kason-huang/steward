@@ -10,6 +10,8 @@ from threading import Lock, Thread
 from time import sleep
 from urllib.parse import quote, urlencode
 
+from steward.factory.business_calls import BusinessCalls, read_calls
+from steward.factory.http import serve
 from steward.factory.orders import ACTIVE, PENDING, REVIEW
 from steward.factory.workspace import workspace_page, world_resource
 from steward.net import Binary, HttpError, NO_CONTENT, call, fetch
@@ -94,7 +96,8 @@ class Console:
         messages = []
         if order["session_id"] and order["session_id"] == robot.get("sessionId"):
             messages = self.record(order_id)["events"]
-        return {"agents": {"robot": robot}, "messages": messages}
+        return {"agents": {"robot": robot}, "messages": messages,
+                "business_calls": read_calls(self.call_log(order_id))}
 
     def get_order(self, order_id):
         return call("GET", self.orders + "/orders/" + quote(order_id, safe=""))
@@ -197,6 +200,9 @@ class Console:
             raise HttpError(404, "找不到运行记录")
         return self.records / (order_id + ".json")
 
+    def call_log(self, order_id):
+        return self.record_path(order_id).with_suffix(".calls.jsonl")
+
     def record(self, order_id):
         try:
             return json.loads(self.record_path(order_id).read_text(encoding="utf-8"))
@@ -210,8 +216,11 @@ class Console:
         tmp.replace(path)
 
     def run(self, order_id, url, token):
+        bridge = None
         try:
-            accepted = self.control("run", order_id, token, message=self.prompt(order_id))
+            traffic = BusinessCalls(order_id, self.orders, self.materials, self.world, self.call_log(order_id))
+            bridge = serve(traffic.dispatch, 0).start()
+            accepted = self.control("run", order_id, token, message=self.prompt(order_id, bridge.url))
             cursor = int(accepted["id"]) - 1
             session = None
             while True:
@@ -239,6 +248,8 @@ class Console:
         except (HttpError, OSError, RuntimeError) as exc:
             self.review(url, str(exc))
         finally:
+            if bridge is not None:
+                bridge.stop()
             self.release(order_id, token)
             with self.lock:
                 self.running = None
@@ -259,7 +270,7 @@ class Console:
         except (HttpError, OSError):
             logging.exception("Unable to record the unresolved factory execution")
 
-    def prompt(self, order_id):
+    def prompt(self, order_id, business_url):
         slots = "\n".join(
             f"- {row['location_code']}：{row['label']}，{row['name']}。"
             + (f"取料优先使用 {row['preferred_arm']} 臂。" if row.get("preferred_arm") else "")
@@ -267,8 +278,8 @@ class Console:
         )
         basket = self.config["basket"]["label"]
         destination = self.config["delivery"]
-        return f"""执行工厂订单 {order_id}。下单服务 {self.orders}，物料服务 {self.materials}。
-用 run_code 中的 fetch 访问这两个 HTTP/JSON 服务，写请求设 Content-Type: application/json。
+        return f"""执行工厂订单 {order_id}。下单服务 {business_url}/order-service，物料服务 {business_url}/inventory-service。
+用 run_code 中的 fetch 调用给出的两个服务地址。把下文的路径拼接在完整服务地址后面，保留 /order-service 和 /inventory-service 前缀。写请求设 Content-Type: application/json。
 每次检查 response.ok，非成功响应按错误处理。run_code 会保留顶层变量，请用单次块作用域或异步函数避免重复声明。机器人感知和动作只走 Ego 工具。
 先 GET /orders/{order_id} 读取正式清单和交付点。本站交付点是 {destination['code']}（{destination['label']}）。
 订单的交付点编码不匹配时，停止并回写待人工核对。本单使用 {basket}。

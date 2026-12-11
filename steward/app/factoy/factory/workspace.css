@@ -35,3 +35,6 @@ html[data-observer-only] .chat .msgs pre { white-space: pre-wrap; overflow-wrap:
 @media (max-width: 1300px) {
   html[data-observer-only] .chat { height: auto; }
 }
+
+.rs-history .business-call .k { color: #91e0d1; white-space: nowrap; }
+.rs-history .business-call.failed .x { color: #ff9d9d; }

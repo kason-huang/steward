@@ -1,3 +1,4 @@
+import re
 import time
 
 import pytest
@@ -27,6 +28,8 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
                 return {}
             case "POST", ("console", "view"):
                 return {}
+            case "GET", ("wca", "status"):
+                return {"t": 42.0}
             case "GET", ("console", "frame"):
                 return Binary(b"frame", "image/jpeg", {
                     "X-Frame-Index": "9", "X-Frame-Camera": '{"azimuth": 90}', "X-Render-Fps": "5",
@@ -41,6 +44,7 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
                     state["resets"] += 1
                     state["dispatches"] += 1
                     state["message"] = body["message"]
+                    call_business_services(body["order_id"], body["message"])
                     return {"accepted": True, "id": 8}
                 assert body["action"] == "release"
                 state["released"] = True
@@ -54,6 +58,24 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
                 return {"agents": {"robot": agent}, "messages": [e for e in events if e["id"] > int(query.get("since", 0))]}
             case _:
                 raise HttpError(404, "unexpected Steward request")
+
+    def call_business_services(order_id, prompt):
+        bridge = re.search(r"http://127\.0\.0\.1:\d+/order-service", prompt).group().removesuffix("/order-service")
+        order_url = bridge + "/order-service/orders/" + order_id
+        inventory = bridge + "/inventory-service"
+        line = call("GET", order_url)["lines"][0]
+        assert call("GET", inventory + "/stock?material_code=M01")[0]["available_quantity"] == 3
+        call("PATCH", order_url + "/execution", {"stage": "拣选", "line_id": line["line_id"]})
+        item = {"order_id": order_id, "line_id": line["line_id"], "material_code": "M01",
+                "quantity": 1, "location_code": slots[0]["location_code"]}
+        call("PUT", inventory + "/picks/confirmed", item)
+        with pytest.raises(HttpError) as conflict:
+            call("PUT", inventory + "/picks/confirmed", item | {"quantity": 2})
+        assert conflict.value.status == 409
+        assert call("GET", inventory + "/picks?order_id=" + order_id)[0]["pick_id"] == "confirmed"
+        with pytest.raises(HttpError) as other:
+            call("GET", bridge + "/order-service/orders/O-ffffffffffffffff")
+        assert other.value.status == 404
 
     materials = serve(lambda *request: stock.dispatch(*request), 0)
     orders = serve(Orders(tmp_path / "orders.sqlite3", "D01", materials.url).dispatch, 0)
@@ -98,11 +120,20 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         assert [event["text"] for event in record["events"]] == ["current order"]
         diagnostics = call("GET", url + "/diagnostics")
         assert [event["text"] for event in diagnostics["messages"]] == ["current order"]
+        business = diagnostics["business_calls"]
+        assert [(row["service"], row["method"], row["status"]) for row in business] == [
+            ("orders", "GET", 200), ("inventory", "GET", 200), ("orders", "PATCH", 200),
+            ("inventory", "PUT", 200), ("inventory", "PUT", 409), ("inventory", "GET", 200),
+        ]
+        assert business[1]["path"] == "/stock?material_code=M01"
+        assert all(row["sim_time"] == 42.0 for row in business)
+        assert call("GET", console.url + "/api/stock?q=M01")[0]["available_quantity"] == 2
 
         orphan = call("POST", console.url + "/api/orders", {"lines": [{"material_code": "M02", "quantity": 1}]})
         assert call("POST", orders.url + "/orders/" + orphan["order_id"] + "/claim")["claimed"]
         recovered = call("GET", console.url + "/api/orders/" + orphan["order_id"])
         assert recovered["status"] == "待人工核对"
+        assert not call("GET", console.url + "/api/orders/" + orphan["order_id"] + "/diagnostics")["business_calls"]
         assert state["dispatches"] == 1
     finally:
         console.stop()

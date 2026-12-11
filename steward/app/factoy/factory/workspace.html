@@ -1171,7 +1171,7 @@ function renderPlan(chat) {
     + (plan.difficulty ? `<div class="plan-trouble ${plan.state === 'waiting-operator' || plan.state === 'escaping' ? 'stuck' : ''}">遇到的困难：${esc(plan.difficulty)}</div>` : ''));
 }
 const ACTIVITY_KINDS = { step: '步骤', skill: '技能', difficulty: '困难', state: '状态', alert: '告警', reflection: '反思', think: '思考' };
-let activityLast = 0, thinkLast = 0, activityBoot = null;
+let activityLast = 0, thinkLast = 0, businessLast = 0, activityBoot = null;
 function renderRobotStatus(chat) {
   // Macro step (phase), micro step (current action) and running skill of the robot, then its
   // activity record (kept by the Ego Runtime, so it survives page reloads), newest at the bottom,
@@ -1193,28 +1193,51 @@ function renderRobotStatus(chat) {
   setHtml($('rsNow'), view ? `<div><span class="label">宏观步骤：</span>${esc(macro)}</div>`
     + `<div><span class="label">微观步骤：</span>${esc(micro)}</div><div><span class="label">技能：</span>${esc(skill)}</div>${wait}`
     : (wait || '机器人尚未发布计划'));
-  if (!view) return;
   const box = $('rsHistory');
-  // A new runtime process (the operator's reset restarts it) or a runtime that rebooted itself: this
-  // view was asked for entries after the old process's last id, so the next poll fetches them all.
-  const booted = activityBoot !== null && view.boot !== activityBoot;
-  activityBoot = view.boot;
-  if ((view.activityLast || 0) < activityLast || booted) {
-    activityLast = 0; thinkLast = 0; box.innerHTML = '';
+  // Read the runtime's activity again if the robot restarts, and keep the order's recorded HTTP calls.
+  const booted = view && activityBoot !== null && view.boot !== activityBoot;
+  if (view) activityBoot = view.boot;
+  if (view && ((view.activityLast || 0) < activityLast || booted)) {
+    activityLast = 0; thinkLast = 0; businessLast = 0; box.innerHTML = '';
     if (booted) return;
   }
-  if (selecting(box)) return;  // the rows not added now come again with the next poll
-  const fresh = (view.activity || []).filter(e => e.id > activityLast);
-  const thoughts = (chat.messages || []).filter(m => m.agent === 'robot' && m.role === 'assistant' && m.id > thinkLast);
-  if (!fresh.length && !thoughts.length) return;
+  if (selecting(box)) return;
+  const fresh = (view?.activity || []).filter(e => e.id > activityLast);
+  const thoughts = view ? (chat.messages || []).filter(m => m.agent === 'robot' && m.role === 'assistant' && m.id > thinkLast) : [];
+  const calls = (chat.business_calls || []).filter(entry => entry.id > businessLast);
+  if (!fresh.length && !thoughts.length && !calls.length) return;
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
-  const row = (kind, t, text) => `<div class="row ${kind}"><span class="t">t=${t.toFixed(0)}s</span>`
-    + `<span class="k">${ACTIVITY_KINDS[kind] || kind}</span><span class="x">${esc(text)}</span></div>`;
-  box.insertAdjacentHTML('beforeend', fresh.map(e => row(e.kind, e.t, e.kind === 'state' ? (PLAN_STATES[e.text] || e.text) : e.text))
-    .concat(thoughts.map(m => row('think', view.t, m.text))).join(''));
+  const currentTime = view?.t ?? state?.t ?? 0;
+  let nextCallTime = currentTime;
+  const callRows = [...calls].reverse().map(entry => {
+    // If the clock read failed, keep the call beside its next recorded neighbour.
+    nextCallTime = entry.sim_time ?? nextCallTime;
+    return {
+      kind: entry.status < 400 ? 'business-call' : 'business-call failed',
+      label: entry.service === 'orders' ? '下单系统' : '库存系统',
+      time: entry.sim_time,
+      sortTime: nextCallTime,
+      epoch: entry.epoch,
+      text: `${entry.method} ${entry.path} · HTTP ${entry.status}`,
+    };
+  }).reverse();
+  const entries = [
+    ...fresh.map(e => ({ kind: e.kind, time: e.t, text: e.kind === 'state' ? (PLAN_STATES[e.text] || e.text) : e.text })),
+    ...thoughts.map(m => ({ kind: 'think', time: view.t, text: m.text })),
+    ...callRows,
+  ];
+  const sortTime = entry => entry.sortTime ?? entry.time ?? currentTime;
+  entries.sort((a, b) => sortTime(a) - sortTime(b));
+  const row = ({ kind, label, time, epoch, text }) => {
+    const stamp = typeof time === 'number' ? `t=${time.toFixed(0)}s` : new Date(epoch * 1000).toLocaleTimeString('zh-CN', { hour12: false });
+    return `<div class="row ${esc(kind)}"><span class="t">${esc(stamp)}</span>`
+      + `<span class="k">${esc(label || ACTIVITY_KINDS[kind] || kind)}</span><span class="x">${esc(text)}</span></div>`;
+  };
+  box.insertAdjacentHTML('beforeend', entries.map(row).join(''));
   while (box.children.length > 300) box.firstChild.remove();
-  if (fresh.length) activityLast = fresh[fresh.length - 1].id;
-  if (thoughts.length) thinkLast = thoughts[thoughts.length - 1].id;
+  if (fresh.length) activityLast = fresh.at(-1).id;
+  if (thoughts.length) thinkLast = thoughts.at(-1).id;
+  if (calls.length) businessLast = calls.at(-1).id;
   if (nearBottom) box.scrollTop = box.scrollHeight;
 }
 async function refreshChat() {
