@@ -33,7 +33,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/steward"]
+exclude = ["src/steward/factory"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"app/factoy/factory" = "steward/factory"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "app/factoy/tests"]
 markers = ["steward_extension: optional Skill, Harness, or experimental integration"]

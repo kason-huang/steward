@@ -24,7 +24,7 @@
 
 双视图标注「当前场景 · 实时」。打开历史订单时，结果和执行记录仍按该单会话展示。场景加载中或连接失败时，面板显示状态，待处理订单保持原状态。Ego 尚未发布观测时，Ego State 面板显示「等待机器人观测」。
 
-World State 供操作员观察。Ego Harness 继续依据 Ego 观测确认入篮与交付，Console 依据业务服务回执更新数量和状态。视图接入可复用 [Steward Console 页面](../../src/steward/world/console.html)、[World 侧接口](../../src/steward/world/server.py)及 [Harness 会话查询能力](../../../docs/subsystems/session-query.md)。
+World State 供操作员观察。Ego Harness 继续依据 Ego 观测确认入篮与交付，Console 依据业务服务回执更新数量和状态。视图接入可复用 [Steward Console 页面](../../../src/steward/world/console.html)、[World 侧接口](../../../src/steward/world/server.py)及 [Harness 会话查询能力](../../../../docs/subsystems/session-query.md)。
 
 ## 2. 服务与接口
 
@@ -59,7 +59,7 @@ World State 供操作员观察。Ego Harness 继续依据 Ego 观测确认入篮
 
 ### 默认场景与替换方式
 
-首个工厂场景使用现有的 [Cobot Magic](../../embodiments/cobot-magic.yaml)、一座多层货架、两种按件拣选的物料和一个篮子。齐套篮送到场景前方的固定交付点。下表是场景配置需要表达的内容。
+首个工厂场景使用现有的 [Cobot Magic](../../../embodiments/cobot-magic.yaml)、一座多层货架、两种按件拣选的物料和一个篮子。齐套篮送到场景前方的固定交付点。下表是场景配置需要表达的内容。
 
 | 配置项 | 默认场景与替换方式 |
 | --- | --- |
