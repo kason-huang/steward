@@ -50,6 +50,11 @@ function render() {
       const service = document.createElement('strong');
       service.textContent = call.service === 'orders' ? '下单系统' : '库存系统';
       row.append(format(call.time) + ' ', service, ' ' + call.method + ' ' + call.path + ' · HTTP ' + call.status);
+      if (call.purpose) {
+        const purpose = document.createElement('div');
+        purpose.textContent = call.purpose;
+        row.append(purpose);
+      }
       list.append(row);
     }
     list.scrollTop = list.scrollHeight;

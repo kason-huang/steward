@@ -166,7 +166,7 @@ def capture(console, world, ego, output, max_seconds):
             assert sum(call["path"].endswith("/completion") for call in success) >= len(codes)
             assert any(call["path"].endswith("/result") for call in success)
             timeline["business_calls"] = [
-                {**{key: entry[key] for key in ("service", "method", "path", "status")},
+                {**{key: entry[key] for key in ("service", "method", "path", "status", "purpose")},
                  "time": round(max(0, entry["sim_time"] - origin), 3) if entry["sim_time"] is not None else None}
                 for entry in calls
             ]
