@@ -38,3 +38,11 @@ html[data-observer-only] .chat .msgs pre { white-space: pre-wrap; overflow-wrap:
 
 .rs-history .business-call .k { color: #91e0d1; white-space: nowrap; }
 .rs-history .business-call.failed .x { color: #ff9d9d; }
+
+html[data-observer-only] .chat .record-title { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+html[data-observer-only] .chat .record-status { color: var(--muted); font-size: 11px; white-space: nowrap; }
+html[data-observer-only] .chat .record-excerpt { margin: 3px 0 0; }
+html[data-observer-only] .chat .record-raw { margin-top: 4px; }
+html[data-observer-only] .chat .record-raw:not([open]) > :not(summary) { display: none; }
+html[data-observer-only] .chat .record-raw summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+html[data-observer-only] .chat .record-raw pre { margin: 2px 0 6px; }

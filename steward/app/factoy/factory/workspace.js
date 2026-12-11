@@ -82,29 +82,84 @@ function renderOrder() {
   setStart();
 }
 
+function excerpt(text) {
+  const line = text?.trim().split('\n', 1)[0] || '';
+  return line.length > 110 ? line.slice(0, 110) + '…' : line;
+}
+
+function skillOutcomes(text) {
+  const jobs = new Map();
+  // The wait result can be truncated after the job header in Harness output.
+  const header = /\{\s*"job"\s*:\s*"(job-[^"]+)"\s*,\s*"skill"\s*:\s*"([^"]+)"\s*,\s*"state"\s*:\s*"([^"]+)"/g;
+  const skills = { pick: '抓取', place: '放置', navigate: '导航', open: '打开', close: '关闭' };
+  const states = { succeeded: '成功', failed: '失败', stopped: '已停止', running: '执行中' };
+  for (const [, id, skill, state] of (text || '').matchAll(header)) {
+    if (Object.hasOwn(states, state)) jobs.set(id, (skills[skill] || skill) + ' · ' + states[state]);
+  }
+  return [...jobs.values()];
+}
+
+function renderEvent(event, key, opened) {
+  const item = element('article');
+  const role = Object.hasOwn(labels, event.role) ? event.role : 'system';
+  item.className = 'msg ' + role;
+  item.dataset.record = key;
+  const title = element('div');
+  title.className = 'record-title';
+  const description = typeof event.input?.description === 'string' ? excerpt(event.input.description) : '';
+  const name = role === 'tool' ? (description || (event.tool === 'run_code' ? '执行工具脚本' : event.tool) || '工具')
+    : (role === 'user' ? '任务已下发' : labels[role]);
+  title.append(element('strong', name));
+  if (event.status) {
+    const states = { running: '执行中', completed: '工具已返回', error: '工具出错', failed: '工具失败',
+      cancelled: '已取消', stopped: '已停止' };
+    const badge = element('span', states[event.status] || event.status);
+    badge.className = 'record-status';
+    title.append(badge);
+  }
+  item.append(title);
+  if (role === 'tool') {
+    const outcomes = skillOutcomes(event.text);
+    if (outcomes.length) {
+      const summary = element('p', outcomes.join('；'));
+      summary.className = 'record-excerpt';
+      item.append(summary);
+    }
+  } else if (role !== 'user' && event.text) {
+    const summary = element('p', excerpt(event.text));
+    summary.className = 'record-excerpt';
+    item.append(summary);
+  }
+  if (event.input || event.text) {
+    const details = element('details');
+    details.open = opened;
+    details.className = 'record-raw';
+    details.append(element('summary', '原始记录'));
+    if (event.tool) details.append(element('div', '工具 ' + event.tool));
+    if (event.input) details.append(element('strong', '输入'), element('pre', JSON.stringify(event.input, null, 2)));
+    if (event.text) details.append(element('strong', '输出'), element('pre', event.text));
+    item.append(details);
+  }
+  return item;
+}
+
 function renderEvents(events) {
   const signature = JSON.stringify([order?.status, events]);
   if (signature === eventSignature) return;
   const selection = getSelection();
   if (selection && !selection.isCollapsed && selection.containsNode(messages, true)) return;
   eventSignature = signature;
-  const atEnd = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 32;
-  const entries = events.map(event => {
-    const item = element('article');
-    item.className = 'msg ' + (event.role in labels ? event.role : 'system');
-    item.append(element('strong', [event.tool || labels[event.role] || event.role, event.status].filter(Boolean).join(' · ')));
-    if (event.input) {
-      const details = element('details');
-      details.append(element('summary', '输入'), element('pre', JSON.stringify(event.input, null, 2)));
-      item.append(details);
-    }
-    if (event.text) item.append(element('div', event.text));
-    return item;
+  const top = messages.scrollTop;
+  const atEnd = messages.scrollHeight - top - messages.clientHeight < 32;
+  const opened = new Set([...messages.querySelectorAll('.record-raw[open]')].map(details => details.parentElement.dataset.record));
+  const entries = events.map((event, index) => {
+    const key = String(event.id ?? index);
+    return renderEvent(event, key, opened.has(key));
   });
   messages.replaceChildren(...(entries.length ? entries : [
     element('p', order?.status === '待处理' ? '任务尚未开始' : '等待本单执行记录'),
   ]));
-  if (atEnd) messages.scrollTop = messages.scrollHeight;
+  messages.scrollTop = atEnd ? messages.scrollHeight : top;
 }
 
 async function refreshOrder() {
