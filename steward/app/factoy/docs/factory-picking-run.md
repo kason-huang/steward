@@ -45,3 +45,5 @@
 [需求规格](factory-picking-requirements.md) · [应用设计](factory-picking-design.md)
 
 查看 [工厂拣料成功案例的离线回放](../replay/README.md)。
+
+[Agent Loop、入篮判断与逐件扣减实例](factory-agent-loop.md)
