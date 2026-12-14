@@ -184,3 +184,57 @@ def test_folded_arm_plans_a_return_to_pre_dock_even_when_already_at_target(monke
     front_edge = 0.3  # half the table depth
     span = planner.tool_offset + planner.reach_max + planner.config.dock_gap
     assert plan["predock"][1] - front_edge >= span - 1e-6
+
+
+@pytest.mark.parametrize("case", ["clear", "short", "still_held", "closed", "missing", "stay_near", "flat"])
+def test_container_exit_checks_height_before_drawing_back(monkeypatch, case):
+    # A 4 cm shortfall can pass the normal joint tolerance with the fingers still inside.
+    state = {"stamp": 0., "joints": {"lift": .9, "reach": .4}, "gripper": {"holding": True}}
+    moves, releases = [], []
+
+    def command(cmd):
+        moves.append((next(iter(cmd)), state["joints"]["lift"]))
+        if "gripper" in cmd:
+            state["gripper"]["holding"] = case == "still_held"
+            if case != "missing":
+                state["gripper"]["state"] = "closed" if case == "closed" else "open"
+        else:
+            state["joints"].update(cmd)
+            if case == "short":
+                state["joints"]["lift"] = min(state["joints"]["lift"], 1.06)
+
+    def tick():
+        state["stamp"] += .05
+        return state
+
+    driver = SkillExecutor(command, lambda: state, lambda eid: eid,
+                           on_release=lambda eid, spot, **kwargs: releases.append(eid))
+    driver.config.joint_tol = .1
+    driver.config.arm_speed = .3
+    monkeypatch.setattr(driver, "_tick", tick)
+    monkeypatch.setattr(driver, "_dock", lambda *args: setattr(driver, "_arm_engaged", True))
+    for name in ("_align_lateral", "_reach_over", "_settle_for_release"):
+        monkeypatch.setattr(driver, name, lambda *args: None)
+    monkeypatch.setattr(driver, "_over_support", lambda plan: True)
+    monkeypatch.setattr(driver, "_backoff", lambda plan: moves.append(("base", 0)))
+    monkeypatch.setattr(driver, "_safe_retract", lambda: moves.append(("recovery", 0)))
+    driver._home_empty = lambda tick: moves.append(("home", 0))
+    plan = {"object": "load", "support": "support", "spot": [.4, 0.], "lift": .9,
+            "stayNear": case == "stay_near"}
+    if case != "flat":
+        plan["approachLift"] = 1.1
+    job = Job("job", "place", "receipt")
+    driver._run(job, "place", {"plan": plan})
+    assert moves[0][0] == "gripper"
+    unconfirmed = case in ("still_held", "closed", "missing")
+    assert releases == ([] if unconfirmed else ["load"])
+    if case == "short" or unconfirmed:
+        assert job.state == "failed"
+        assert all(name == "lift" for name, _ in moves[1:])
+        if unconfirmed:
+            assert len(moves) == 1
+    else:
+        assert job.state == "succeeded", job.message
+        height = next(z for name, z in moves if name == "reach")
+        assert height == pytest.approx(.9 if case == "flat" else 1.1)
+        assert (("base", 0) in moves) == (case != "stay_near")

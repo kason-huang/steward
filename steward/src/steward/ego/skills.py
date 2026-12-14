@@ -2399,21 +2399,40 @@ class SkillExecutor:
                 raise SkillFailed(f"gripper is not over {plan['support']}; keeping {plan['object']}" + detail)
             if self._validate_placement is not None:
                 self._validate_placement(plan)
+            insert_release = bool(plan.get("insert") or plan.get("insertRelease"))
+            over = plan.get("approachLift")
+            clear_rim = over is not None and over > plan["lift"] and not insert_release and "turnLift" not in plan
+            if clear_rim:
+                # A failed release or lift inside a container must not trigger blind recovery.
+                self._arm_engaged = False
             self._command({"gripper": "open"})
+            if clear_rim:
+                self._wait(self.config.release_wait_s)
+                gripper = self._state().get("gripper") or {}
+                if gripper.get("holding") is not False or gripper.get("state") != "open":
+                    raise SkillFailed("gripper release not confirmed inside container; stopped before withdrawal")
             tip = float(plan["wristRoll"]) if "wristRoll" in plan else None
             self._released(plan["object"], plan["spot"], target=plan.get("placementTarget"), tip_roll=tip)
             stamp = self._state().get('stamp')
             if stamp is not None:
                 plan['releasedAt'] = stamp
-            insert_release = bool(plan.get("insert") or plan.get("insertRelease"))
             if insert_release:
                 self._wait(self.config.insert_release_wait_s)
-            else:
+            elif not clear_rim:
                 self._wait(self.config.release_wait_s)
                 # Flip-in-air: let the piece finish falling before any exit motion.
                 if "turnLift" in plan:
                     self._wait(max(0.5, self.config.release_wait_s))
             job.log.append(f"released {plan['object']} on {plan['support']}")
+            if clear_rim:
+                # Reverse the descent before changing reach, wrist or base. The normal
+                # motion tolerance can accept a gripper still several cm below the rim.
+                self._set_joint("lift", over)
+                if self._state()["joints"]["lift"] < over - self.config.release_joint_tol:
+                    self._set_joint("lift", over, ramp=False, tol=self.config.release_joint_tol,
+                                    timeout=self.config.release_settle_s)
+                self._arm_engaged = True
+                job.log.append(f"cleared container at lift {self._state()['joints']['lift']:.3f}")
             if plan.get('stayNear') and 'turnLift' not in plan:
                 # Clear vertically before retracting, but keep the base at this work
                 # station. The next pick still receives its own checked approach.
