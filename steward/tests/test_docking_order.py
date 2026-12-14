@@ -1,10 +1,14 @@
 """Command ordering during docking, without physics stepping or asynchronous workers."""
 
 import json
+import math
 from pathlib import Path
 
 import pytest
 
+from steward.assets.generators import dining_table, steward_bot
+from steward.ego.esim import Esim
+from steward.ego.estimator import EgoEstimator
 from steward.ego.skills import Job, SkillExecutor, SkillFailed, SkillStopped
 
 
@@ -81,3 +85,102 @@ def test_failure_after_arrival_still_allows_arm_recovery(monkeypatch):
     monkeypatch.setattr(executor, "_safe_retract", lambda: recovered.append(True))
     executor._run(job, "pick", {"plan": plan})
     assert job.state == "failed" and recovered == [True]
+
+
+@pytest.mark.parametrize("resting", [True, False])
+def test_pick_unfolds_only_at_pre_dock_before_final_approach(monkeypatch, resting):
+    executor, job, plan, state, commands = _executor(monkeypatch)
+    state["armResting"] = resting
+    if not resting:
+        executor.config.retract_reach = 0.28
+        state["joints"]["reach"] = 0.19
+    monkeypatch.setattr(executor, "_wait", lambda seconds: None)
+    plan.update(lift=executor.config.working_lift, reach=executor.config.working_reach)
+
+    def deploy(tick):
+        assert state["odometry"]["x"] == plan["predock"][0]
+        assert job.log[-2] == "at pre-dock"
+        commands.append({"deploy": True})
+        state["joints"]["reach"] = executor.config.working_reach
+        state["armResting"] = False
+
+    executor._deploy_working = deploy
+    executor._dock(job, plan)
+    assert commands.count({"deploy": True}) == 1
+    assert commands[-1] == {"base": [*plan["dock"], plan["yaw"]]}
+    assert job.log[-1] == "docked"
+
+
+@pytest.mark.parametrize("failure", ["missed", "deploy", "stop"])
+def test_failed_pre_dock_never_advances_to_grasp(monkeypatch, failure):
+    executor, job, plan, state, commands = _executor(monkeypatch)
+
+    def deploy(tick):
+        if failure == "missed":
+            pytest.fail("must verify the pre-dock pose before unfolding")
+        if failure == "deploy":
+            raise SkillFailed("unfold failed")
+        raise SkillStopped()
+
+    executor._deploy_working = deploy
+    if failure == "missed":
+        plan["path"] = [[0.0, 0.0]]
+    with pytest.raises(SkillStopped if failure == "stop" else SkillFailed):
+        executor._dock(job, plan)
+    assert {"base": [*plan["dock"], plan["yaw"]]} not in commands
+    assert "docked" not in job.log
+    assert not executor._arm_engaged
+
+
+@pytest.mark.parametrize("reach, expected", [(0.18, 0.18), (0.45, 0.28)])
+def test_high_pick_approaches_with_the_tip_raised_and_short(monkeypatch, reach, expected):
+    executor, job, plan, state, commands = _executor(monkeypatch)
+    executor.config.retract_reach = 0.28
+    plan.update(lift=1.12, carryLift=1.22, reach=reach)
+    executor._deploy_working = lambda tick: state["joints"].update(lift=0.85, reach=0.40)
+    monkeypatch.setattr(executor, "_wait", lambda seconds: None)
+
+    def ramp(targets, seconds):
+        assert state["odometry"]["x"] == plan["predock"][0]
+        assert targets == {"lift": plan["carryLift"], "reach": expected}
+        state["joints"].update(targets)
+
+    monkeypatch.setattr(executor, "_ramp_joints", ramp)
+    executor._dock(job, plan)
+    assert commands[-1] == {"base": [*plan["dock"], plan["yaw"]]}
+    assert job.log[-2].startswith("pick entry at lift")
+
+
+def test_missed_entry_posture_blocks_final_approach(monkeypatch):
+    executor, job, plan, state, commands = _executor(monkeypatch)
+    plan.update(lift=1.1, approachLift=1.32, carryLift=1.2, reach=0.26)
+    executor._deploy_working = lambda tick: state["joints"].update(lift=0.85, reach=0.40)
+    monkeypatch.setattr(executor, "_wait", lambda seconds: None)
+    monkeypatch.setattr(executor, "_ramp_joints", lambda targets, seconds: None)
+    with pytest.raises(SkillFailed, match="entry posture"):
+        executor._dock(job, plan)
+    assert state["odometry"]["x"] == plan["predock"][0]
+
+
+def test_folded_arm_plans_a_return_to_pre_dock_even_when_already_at_target(monkeypatch):
+    model = steward_bot().to_dict()
+    estimator = EgoEstimator(robot_model=model)
+    estimator.odometry = {"x": 0.0, "y": 1.0, "yaw": -math.pi / 2, "sigma": {"pos": 0.0, "yaw": 0.0}}
+    estimator.joints = {"lift": 0.85, "reach": 0.1, "wrist_yaw": 0.0, "wrist_roll": 0.0}
+    scene = estimator.to_scene()
+    planner = Esim(model)
+    table = dining_table(width=1.0, depth=0.6, height=0.75)
+
+    def approach():
+        return planner._approach(scene, table, (0.0, 0.2), 0.85, set())
+
+    dock = approach()["dock"]
+    scene.entity(scene.self_id).pose.value["p"][:2] = dock
+    assert approach()["path"] == [dock]
+    monkeypatch.setattr(planner.arm, "deploy_working", lambda command, tick: None, raising=False)
+    plan = approach()
+    assert plan["dock"] == dock
+    assert plan["path"][-1] == plan["predock"] != dock
+    front_edge = 0.3  # half the table depth
+    span = planner.tool_offset + planner.reach_max + planner.config.dock_gap
+    assert plan["predock"][1] - front_edge >= span - 1e-6

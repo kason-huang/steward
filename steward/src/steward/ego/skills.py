@@ -32,7 +32,7 @@ import numpy as np
 
 from steward.math3d import wrap_angle
 from steward.ego.motion_errors import OutOfReach, SkillFailed, SkillStopped
-from steward.ego.motion_policy import MotionPolicy, PlanarMotionPolicy
+from steward.ego.motion_policy import MotionPolicy, PlanarMotionPolicy, needs_deployment
 
 if _assembly_enabled():
     from steward.ego.public import public_json
@@ -1303,46 +1303,61 @@ class SkillExecutor:
             while self._tick()["stamp"] - t0 < seconds:
                 pass
 
+    def _dock(self, job: Job, plan: dict, retract: bool = True) -> None:
+        """Navigate folded, unfold empty picking arms at pre-dock, then make the straight approach."""
+        self._arm_engaged = False
+        self._drive(job, plan["path"], plan["yaw"])
+        if self._stop.is_set():
+            raise SkillStopped()
+        state = self._state()
+        early = (job.skill == "pick" and not self.config.fixed_root and self._deploy_working is not None
+                 and not state["gripper"].get("holding") and needs_deployment(state, self.config.retract_reach))
+        if early:
+            self._verify_dock(plan["predock"], plan["yaw"], "pre-dock")
+            job.log.append("at pre-dock")
+            self.motion_policy.prepare_dock(self, job, plan, retract)
+            self._prepare_pick_entry(job, plan)
+            if self._stop.is_set():
+                raise SkillStopped()
+        self._translate_to(*plan["dock"], plan["yaw"], tol=self.config.dock_position_tol)
+        try:
+            self._verify_dock(plan["dock"], plan["yaw"], "docking")
+        except SkillFailed:
+            self._backoff(plan)
+            raise
+        job.log.append("docked")
+        self._arm_engaged = True
+        if not early:
+            self.motion_policy.prepare_dock(self, job, plan, retract)
+
     if _assembly_enabled():
-        @timed("dock")
-        @observation_action('dock', transport=True)
-        def _dock(self, job: Job, plan: dict, retract: bool = True) -> None:
-            """Drive and verify docking with the arm unchanged, then prepare its retracted reach.
-            ``retract=False`` leaves the carrying reach unchanged for floor placement. Failure before
-            docking does not enable Cartesian arm recovery."""
-            self._arm_engaged = False
-            self._drive(job, plan["path"], plan["yaw"])
-            self._translate_to(plan["dock"][0], plan["dock"][1], plan["yaw"], tol=self.config.dock_position_tol)
-            o = self._state()["odometry"]
-            dist = math.hypot(o["x"] - plan["dock"][0], o["y"] - plan["dock"][1])
-            dyaw = abs(wrap_angle(o["yaw"] - plan["yaw"]))
-            if dist > self.config.dock_tol or dyaw > self.config.dock_yaw_tol:
-                self._backoff(plan)
-                raise SkillFailed(f"docking missed the planned pose by {dist:.2f} m / {math.degrees(dyaw):.0f} deg")
-            if self._stop.is_set():
-                raise SkillStopped()
-            job.log.append("docked")
-            self._arm_engaged = True
-            self.motion_policy.prepare_dock(self, job, plan, retract)
-    else:
-        def _dock(self, job: Job, plan: dict, retract: bool = True) -> None:
-            """Drive and verify docking with the arm unchanged, then prepare its retracted reach.
-            ``retract=False`` leaves the carrying reach unchanged for floor placement. Failure before
-            docking does not enable Cartesian arm recovery."""
-            self._arm_engaged = False
-            self._drive(job, plan["path"], plan["yaw"])
-            self._translate_to(plan["dock"][0], plan["dock"][1], plan["yaw"], tol=self.config.dock_position_tol)
-            o = self._state()["odometry"]
-            dist = math.hypot(o["x"] - plan["dock"][0], o["y"] - plan["dock"][1])
-            dyaw = abs(wrap_angle(o["yaw"] - plan["yaw"]))
-            if dist > self.config.dock_tol or dyaw > self.config.dock_yaw_tol:
-                self._backoff(plan)
-                raise SkillFailed(f"docking missed the planned pose by {dist:.2f} m / {math.degrees(dyaw):.0f} deg")
-            if self._stop.is_set():
-                raise SkillStopped()
-            job.log.append("docked")
-            self._arm_engaged = True
-            self.motion_policy.prepare_dock(self, job, plan, retract)
+        _dock = timed("dock")(observation_action("dock", transport=True)(_dock))
+
+    def _prepare_pick_entry(self, job: Job, plan: dict) -> None:
+        """For elevated picks, raise and shorten the working tip before driving toward the load."""
+        if plan["lift"] <= self.config.working_lift:
+            return
+        height = plan.get("approachLift") or plan["carryLift"]
+        reach = min(plan["reach"], self.config.retract_reach)
+        targets = {"lift": height, "reach": reach}
+        joints = self._state()["joints"]
+        distance = max(abs(joints[k] - v) for k, v in targets.items())
+        speed = self.config.gentle_lift_speed if self._gentle else self.config.arm_speed
+        self._ramp_joints(targets, distance / speed if speed else 0.0)
+        self._wait(self.config.settle_s)
+        joints = self._state()["joints"]
+        if any(abs(joints[k] - v) > self.config.position_tol for k, v in targets.items()):
+            raise SkillFailed("pick entry posture not reached at pre-dock")
+        job.log.append(f"pick entry at lift {joints['lift']:.3f}, reach {joints['reach']:.3f}")
+
+    def _verify_dock(self, position, yaw: float, stage: str) -> None:
+        if self._stop.is_set():
+            raise SkillStopped()
+        o = self._state()["odometry"]
+        dist = math.hypot(o["x"] - position[0], o["y"] - position[1])
+        dyaw = abs(wrap_angle(o["yaw"] - yaw))
+        if dist > self.config.dock_tol or dyaw > self.config.dock_yaw_tol:
+            raise SkillFailed(f"{stage} missed the planned pose by {dist:.2f} m / {math.degrees(dyaw):.0f} deg")
 
     def _gripper_xy(self) -> np.ndarray:
         """Gripper position from the robot's own odometry and reach encoder, on the arm's line

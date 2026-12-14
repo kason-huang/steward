@@ -668,6 +668,9 @@ class Esim:
             obstacles_dock = self._floor_obstacles(es, (exclude - {load.id}) | (dock_clear or set()))
         carry = self._carry(es)
         grid = build_grid(obstacles_nav, self._sweep(carry) + cfg.nav_margin, [(rx, ry), target_xy])
+        # A fresh command or arm switch can require unfolding after prediction.
+        # Reserve the space here; use the live encoders at pre-dock to decide whether to unfold.
+        unfold = callable(getattr(self.arm, "deploy_working", None)) and self._held(es) is None
         best, reasons = None, []
         if not (self.lift_min <= height <= self.lift_max):
             raise PredictionError(f"height {height:.2f} m is outside the lift range [{self.lift_min}, {self.lift_max}]")
@@ -696,7 +699,6 @@ class Esim:
                 if not blocked or farther + depth - self.tool_offset > self.reach_max:
                     break
                 standoff, reach = farther, farther + depth - self.tool_offset
-            predock = (dock[0] + nx * cfg.predock_backoff, dock[1] + ny * cfg.predock_backoff)
             if blocked:
                 reasons.append(f"side {normal}: dock pose collides with {blocked}")
                 continue
@@ -725,7 +727,12 @@ class Esim:
                     dock = (ex + nx * standoff, ey + ny * standoff)
                     if self._footprint_blocked(obstacles_dock, dock, yaw, carry):
                         break
-                    predock = (dock[0] + nx * cfg.predock_backoff, dock[1] + ny * cfg.predock_backoff)
+            # Unfolding can sweep beyond the final grasp. Keep the full arm span
+            # and the normal docking gap on this side of the support edge.
+            backoff = cfg.predock_backoff
+            if unfold:
+                backoff = max(backoff, self.tool_offset + self.reach_max + cfg.dock_gap - standoff)
+            predock = (dock[0] + nx * backoff, dock[1] + ny * backoff)
             pitch = self._grasp_pitch(reach, height, lifts or [height], pitches, wrist_yaw, wrist_roll)
             # ``_grasp_pitch`` may still pick the shallow least tilt; bump to a decisive one the
             # stretched dock was sized for, otherwise the servo parks on a neighbouring posture.
@@ -748,7 +755,7 @@ class Esim:
                                f"roll {wrist_roll:.2f}, pitch {pitch:.2f}; try another placement or heading")
                 continue
             ryaw = self._robot_xy_yaw(es)[2]
-            reuse_dock = (abs(wrap_angle(ryaw-yaw)) < .02
+            reuse_dock = (not unfold and abs(wrap_angle(ryaw-yaw)) < .02
                 and math.hypot(dock[0]-rx, dock[1]-ry) <= cfg.predock_backoff
                 and all(self._footprint_blocked(obstacles_dock,
                     (rx+(dock[0]-rx)*t, ry+(dock[1]-ry)*t), yaw, carry) is None

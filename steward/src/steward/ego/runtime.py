@@ -594,7 +594,7 @@ class EgoRuntime:
                                           contents=self._content_ids, content_positions=self._content_positions,
                                           resettle=self._resettle_contents,
                                           home_empty=lambda tick: self.arm.home_empty(self.link.command, tick),
-                                          deploy_working=(lambda tick: self.arm.deploy_working(self.link.command, tick)
+                                          deploy_working=((lambda tick: self.arm.deploy_working(self.link.command, tick))
                                                           if callable(getattr(self.arm, "deploy_working", None))
                                                           else None),
                                           motion_policy=self.arm.motion_policy)
@@ -634,7 +634,7 @@ class EgoRuntime:
                                           contents=self._content_ids, content_positions=self._content_positions,
                                           resettle=self._resettle_contents,
                                           home_empty=lambda tick: self.arm.home_empty(self.link.command, tick),
-                                          deploy_working=(lambda tick: self.arm.deploy_working(self.link.command, tick)
+                                          deploy_working=((lambda tick: self.arm.deploy_working(self.link.command, tick))
                                                           if callable(getattr(self.arm, "deploy_working", None))
                                                           else None),
                                           verify_screw_seat=self._verify_screw_seat,

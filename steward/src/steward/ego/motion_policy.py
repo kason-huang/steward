@@ -52,6 +52,11 @@ class MotionPolicy(Protocol):
     def prepare_carry(self, driver: SkillExecutor, plan: dict) -> None: ...
 
 
+def needs_deployment(state: dict, retract_reach: float) -> bool:
+    """A short measured reach can indicate a folded arm even after a prior IK command."""
+    return bool(state.get("armResting")) or float(state["joints"].get("reach", 0.0)) < retract_reach - 0.04
+
+
 def _bounded(driver: SkillExecutor, name: str, value: float) -> float:
     """``value`` inside the driver's declared arm envelope (``SkillExecutor._bound``), for a setpoint whose settle is
     checked here; unchanged for a driver without one."""
@@ -454,12 +459,13 @@ class PlanarMotionPolicy:
 
 
     def prepare_dock(self, driver: SkillExecutor, job: Job, plan: dict, retract: bool) -> None:
-        """Deploy or retract the arm after the base has verified its docking pose."""
+        """Prepare the arm at the verified pre-dock or final docking pose."""
         # PARK/zero rest cannot one-shot IK to a working tip (servo stalls ~0.21 m); unfold via HOME.
         deployed = False
         if driver._deploy_working is not None:
-            before = float(driver._state()["joints"].get("reach", 0.0))
-            if driver._state().get("armResting") or before < driver.config.retract_reach - 0.04:
+            state = driver._state()
+            if needs_deployment(state, driver.config.retract_reach):
+                before = float(state["joints"].get("reach", 0.0))
                 job.log.append(f"deploying working posture (reach was {before:.3f})")
                 driver._deploy_working(driver._tick)
                 # Re-assert a hole-free planar tip and sync setpoints from the live virtual joints.
@@ -538,9 +544,7 @@ class PlanarMotionPolicy:
                                   f"{live_reach:.2f})")
 
         def _reseed_short() -> None:
-            if driver._deploy_working is not None and (
-                    driver._state().get("armResting")
-                    or float(driver._state()["joints"].get("reach", 0.0)) < driver.config.retract_reach - 0.04):
+            if driver._deploy_working is not None and needs_deployment(driver._state(), driver.config.retract_reach):
                 driver._deploy_working(driver._tick)
             tip = min(short_hi, max(short_lo, float(driver._state()["joints"].get("reach", short_lo))))
             _hold_tip(work_lift, tip, "short-working")
