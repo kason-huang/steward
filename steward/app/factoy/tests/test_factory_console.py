@@ -72,10 +72,14 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         item = {"order_id": order_id, "line_id": line["line_id"], "material_code": "M01",
                 "quantity": 1, "location_code": slots[0]["location_code"]}
         call("PUT", inventory + "/picks/confirmed", item)
+        progress = call("GET", console.url + "/api/orders/" + order_id)["lines"][0]
+        assert (progress["confirmed_quantity"], progress["quantity"], progress["picked_quantity"]) == (1, 2, None)
         with pytest.raises(HttpError) as conflict:
             call("PUT", inventory + "/picks/confirmed", item | {"quantity": 2})
         assert conflict.value.status == 409
         assert call("GET", inventory + "/picks?order_id=" + order_id)[0]["pick_id"] == "confirmed"
+        call("PUT", inventory + "/picks/second", item)
+        assert call("GET", console.url + "/api/orders/" + order_id)["lines"][0]["confirmed_quantity"] == 2
         with pytest.raises(HttpError) as other:
             call("GET", bridge + "/order-service/orders/O-ffffffffffffffff")
         assert other.value.status == 404
@@ -88,7 +92,7 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
     world = serve(steward, 0).start()
     console = serve(Console(orders.url, materials.url, world.url, config, tmp_path / "sessions").dispatch, 0).start()
     try:
-        order = call("POST", console.url + "/api/orders", {"lines": [{"material_code": "M01", "quantity": 1}]})
+        order = call("POST", console.url + "/api/orders", {"lines": [{"material_code": "M01", "quantity": 2}]})
         url = console.url + "/api/orders/" + order["order_id"]
         assert call("GET", url)["status"] == "待处理"
         view = call("GET", console.url + "/workspace?order=" + order["order_id"]).decode()
@@ -124,6 +128,8 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         prompt = state["message"]
         assert order["order_id"] in prompt
         assert "/stock?material_code=物料编码" in prompt
+        assert "确认本件扣减成功后才能抓取下一件" in prompt
+        assert "重试只用原 pick_id 和原请求" in prompt
         assert [line for line in prompt.splitlines() if line.startswith("- ")] == [
             f"- {slot['location_code']}：{slot['label']}。" for slot in slots
         ]
@@ -136,15 +142,15 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         business = diagnostics["business_calls"]
         assert [(row["service"], row["method"], row["status"]) for row in business] == [
             ("orders", "GET", 200), ("orders", "PATCH", 200), ("inventory", "GET", 200), ("orders", "PATCH", 200),
-            ("inventory", "PUT", 200), ("inventory", "PUT", 409), ("inventory", "GET", 200),
+            ("inventory", "PUT", 200), ("inventory", "PUT", 409), ("inventory", "GET", 200), ("inventory", "PUT", 200),
         ]
         assert business[2]["path"] == "/stock?material_code=M01"
         assert [row["purpose"] for row in business] == [
             "读取订单清单", "切换到查库存阶段", "核对 M01 可用库存", "切换到拣选阶段",
-            "确认入篮并扣减 M01 × 1", "确认入篮并扣减 M01 × 2", "核对本单扣减记录",
+            "确认入篮并扣减 M01 × 1", "确认入篮并扣减 M01 × 2", "核对本单扣减记录", "确认入篮并扣减 M01 × 1",
         ]
         assert all(row["sim_time"] == 42.0 for row in business)
-        assert call("GET", console.url + "/api/stock?q=M01")[0]["available_quantity"] == 2
+        assert call("GET", console.url + "/api/stock?q=M01")[0]["available_quantity"] == 1
 
         orphan = call("POST", console.url + "/api/orders", {"lines": [{"material_code": "M02", "quantity": 1}]})
         assert call("POST", orders.url + "/orders/" + orphan["order_id"] + "/claim")["claimed"]
