@@ -249,6 +249,8 @@ def robot_brief(identity: EgoIdentity | None) -> str:
     lines = []
     if body is not None:
         lines.append(f"本体：{body['label']}。{body['description']}。")
+    if identity.embodiment == "agilex-usd":
+        lines.append("升降柱使用 move_lift，deltaM 以米计，正值上升。用编码器确认实际行程。")
     if identity.fixed_base and getattr(identity, "fixed_heading", False):
         lines.append("你的底座固定在原地，既不能移动也不能转动：没有导航；每只手臂只能沿它现在朝向的那条线伸缩工作，"
                      "目标要在某只手臂的这条线上，用 arm 参数选那只手臂；相机固定，没有环视（look_around）；"
@@ -399,6 +401,7 @@ class HarnessChat:
         self._entries: list[_Entry] = []
         self._next_id = 1
         self.agents: dict[str, _Agent] = {}
+        self.robot_reason: str | None = None
         self._seen_alerts: set[int] = set()
         self._robot_target = EgoTarget(config.ego_api, None) if config and config.ego_api else None
         self._robot_suspended = False
@@ -438,6 +441,7 @@ class HarnessChat:
                 raise HttpError(409, "cannot change robot while a turn is running")
             identity = target.identity if target else None
             self._robot_target = target
+            self.robot_reason = None
             agent.label = identity.robot_id.removeprefix("w:") if identity else "机器人"
             agent.brief = robot_brief(identity)
             agent.session_id = None
@@ -459,7 +463,7 @@ class HarnessChat:
             return "the robot is changing episodes"
         target = self._robot_target
         if target is None:
-            return "the robot's Ego API is not known to this host"
+            return self.robot_reason or "the robot's Ego API is not known to this host"
         if target.identity is not None and not target.identity.skills:
             return "the robot's Ego API publishes Ego State but has no task skills"
         return None

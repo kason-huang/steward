@@ -80,7 +80,7 @@ export function dataInitPage(signal) {
       for (const field of [materialBody, orderList, result, codes]) field.replaceChildren();
       feedback.textContent = '';
       for (const item of initialized.materials) codes.append(new Option(item.material_code, item.material_code));
-      resetFeedback.textContent = '案例已重置。仿真已加载，订单为空，每种物料 3 件。';
+      resetFeedback.textContent = '案例已重置。仿真已加载，订单为空，库存恢复为场景初始数量。';
     } catch (error) {
       if (!signal.aborted) resetFeedback.textContent = error.message;
     } finally {

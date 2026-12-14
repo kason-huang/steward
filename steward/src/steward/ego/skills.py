@@ -509,7 +509,10 @@ class SkillExecutor:
             self._release_clock(f"skill/{running.id}")
         st = self._state()
         o = st["odometry"]
-        self._command({"base": [o["x"], o["y"], o["yaw"]]})
+        with self._lock:
+            if running is not None and running.skill == "move_lift" and st.get("columnPosition") is not None:
+                self._command({"columnPosition": st["columnPosition"]})
+            self._command({"base": [o["x"], o["y"], o["yaw"]]})
         return {"stopped": running.id if running else None}
 
     def wait(self, job_id: str, timeout: float) -> Job:
@@ -599,6 +602,8 @@ class SkillExecutor:
                     self._fasten(job, plan)
                 elif skill == "assemble_onto" and self._assemble_onto is not None:
                     self._assemble_onto(job, plan)
+                elif skill == "move_lift":
+                    self._move_lift(job, plan)
                 elif skill == "navigate":
                     self._drive(job, plan["path"], plan["yaw"])
                 elif skill == "pick":
@@ -627,7 +632,7 @@ class SkillExecutor:
                     self._insert_screw_into_hole(job, plan)
                 else:
                     raise SkillFailed(f"unknown skill {skill}")
-                if self._home_empty is not None:
+                if self._home_empty is not None and skill != "move_lift":
                     homing = True
                     if self._home_empty(self._tick):
                         self._setpoints.clear()
@@ -684,6 +689,8 @@ class SkillExecutor:
                     self._fasten(job, plan)
                 elif skill == "assemble_onto" and self._assemble_onto is not None:
                     self._assemble_onto(job, plan)
+                elif skill == "move_lift":
+                    self._move_lift(job, plan)
                 elif skill == "navigate":
                     self._drive(job, plan["path"], plan["yaw"])
                 elif skill == "pick":
@@ -702,7 +709,7 @@ class SkillExecutor:
                     self._wipe(job, plan)
                 else:
                     raise SkillFailed(f"unknown skill {skill}")
-                if self._home_empty is not None and skill != 'complete_assembly':
+                if self._home_empty is not None and skill not in ('complete_assembly', 'move_lift'):
                     homing = True
                     with observation_scope(self, skill, transport=True):
                         if self._home_empty(self._tick):
@@ -873,6 +880,43 @@ class SkillExecutor:
             if now > min(getattr(self, '_primitive_deadline', math.inf), getattr(self, '_job_deadline', math.inf)):
                 raise SkillFailed('motion wall timeout; continue after checked recovery')
             return state
+
+    def _move_lift(self, job: Job, plan: dict) -> None:
+        state = self._tick()
+        start = state.get("columnPosition")
+        if start is None or abs(start - plan["start"]) > 0.005:
+            raise SkillFailed("lift encoder changed since prediction; request a fresh receipt")
+        target = plan["target"]
+        setpoint = start
+        began = state["stamp"]
+        previous = began
+        settled = 0
+        measured = start
+        while state["stamp"] - began < abs(target - start) / self.config.gentle_lift_speed + 5:
+            state = self._tick()
+            measured = state.get("columnPosition")
+            if measured is None:
+                raise SkillFailed("lift encoder unavailable")
+            error = target - measured
+            dt = max(0, min(state["stamp"] - previous, self.config.tick_s))
+            previous = state["stamp"]
+            step = self.config.gentle_lift_speed * dt
+            correction = max(-step, min(step, error * 5 * dt))
+            # Limit the command lead if the carriage encounters an obstacle.
+            setpoint = min(measured + 0.01, max(measured - 0.01, setpoint + correction))
+            setpoint = min(plan["high"], max(plan["low"], setpoint))
+            with self._lock:
+                if self._stop.is_set():
+                    raise SkillStopped()
+                self._command({"columnPosition": setpoint})
+            settled = settled + 1 if abs(error) <= 0.001 else 0
+            if settled >= 4:
+                job.message = f"lift encoder {start:.4f} → {measured:.4f} m (Δ {measured - start:+.4f} m)"
+                return
+        with self._lock:
+            if not self._stop.is_set():
+                self._command({"columnPosition": measured})
+        raise SkillFailed(f"lift encoder {measured:.4f} m did not reach {target:.4f} m")
 
     # ------------------------------------------------------------- primitives
     if _assembly_enabled():

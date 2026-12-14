@@ -18,6 +18,20 @@ A held-driver `drive_screw` plans from the grasp-relative bit endpoint using the
 
 ## Quick start
 
+From `steward/`, run `uv run --frozen steward up --scenario inventory` and open `http://127.0.0.1:7400/console`. On headless Linux set `MUJOCO_GL=egl`. Select **Robot · inventory-robot** in operator chat and ask “把升降柱抬高 5 厘米”. The Ego Harness predicts a signed displacement in metres (`move_lift`), runs its receipt and reports measured encoder travel. **Stop** interrupts an active motion. The warehouse starts without a task and contains 67 loose items. Its registered AgileX dual-Piper body provides a planar base, arm and gripper control, encoders and two head-mounted RGB-D views. Its lift starts at −0.45 m within its calibrated travel. To inspect the imported geometry with its original 28 passive joints, run `steward view-inventory` (on macOS, `mjpython -m steward.cli view-inventory`). The [warehouse](src/steward/inventory/scene.xml) and [passive robot](src/steward/inventory/robot.xml) ship with Steward.
+
+On Linux with an NVIDIA RTX GPU, use a Python environment with Isaac Sim 5.1 installed and set `OMNI_KIT_ACCEPT_EULA=YES` after accepting the NVIDIA license. Select Isaac Sim when starting the inventory episode.
+
+```bash
+uv run --frozen steward up --scenario inventory --simulator isaac-sim --isaac-python /path/to/isaac-env/bin/python
+```
+
+Open the console URL printed at startup. The backend loads the [Steward inventory layer](assets/inventory/scene_inventory_steward.usda) over the [original USD stage](assets/inventory/scene_inventory.usda) from `real2sim_lab`. The layout leaves the aisle between the robot and rack clear, keeps only cable bags in the middle right bin, and keeps only cartons in the bottom right bin. The console and the robot and Ego APIs use the same controls, encoders and RGB-D sensors with RTX rendering and PhysX. Kit runs in a separate Python process and writes its output to `isaac-sim.log` under the run directory. The Isaac Sim selector currently supports the packaged inventory scenario. If Kit reports exhausted GPU memory, free VRAM and reload the inventory episode or restart Steward.
+
+Select **Phase 0 · Ideal perception** or pass `--phase phase0` to expose visible racks, bins and named stock from the USD catalog. Detections are in camera coordinates and can omit occluded stock. If the robot’s Ego Runtime exits, reset or reload the episode to start it again.
+
+For ChatGPT subscription chat, initialize the Steward profiles with `bash scripts/setup-dsh-profiles.sh`. Merge the [ChatGPT profile patch](config/chatgpt.patch.yml) into `var/dsh/robot-1/profiles/ego/cordis.patch.yml` and authorize the `openai-codex` provider through **Sign in with ChatGPT** in a DSH Web profile using the same `DSH_HOME`. The headless Ego profile reads and refreshes the grant there. To use the same subscription for World chat, apply the patch to the `world-task` profile and set its `credentials.config.path` to the absolute path of the Ego home's `.credentials.yaml`.
+
 Use the [robot test scenarios](docs/robot-test-scenarios/README.md) to compare perception, manipulation, and navigation in simulation.
 
 The shared robot Harness session belongs to the scenario’s first robot; thinking previews and full-text reads use that robot’s actual ID. Other robots do not inherit its session.

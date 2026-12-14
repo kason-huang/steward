@@ -1,0 +1,64 @@
+#usda 1.0
+(
+    defaultPrim = "Asset"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def "Asset" (
+    customData = {
+        string asset_source = "locally authored parametric USD; no Gaussian splats or scan mesh"
+    }
+)
+{
+    def Cube "Visual" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GalvanizedSteel>
+        double size = 1
+        float3 xformOp:scale = (3, 0.035, 0.035)
+        double3 xformOp:translate = (0, 0.58, 2.6)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Collision" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        rel material:binding:physics = </Asset/Materials/Contact>
+        double size = 1
+        token visibility = "invisible"
+        float3 xformOp:scale = (3, 0.035, 0.035)
+        double3 xformOp:translate = (0, 0.58, 2.6)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Scope "Materials"
+    {
+        def Material "Contact" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.5
+            float physics:restitution = 0
+            float physics:staticFriction = 0.6
+        }
+
+        def Material "GalvanizedSteel"
+        {
+            token outputs:surface.connect = </Asset/Materials/GalvanizedSteel/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.53, 0.57, 0.57)
+                float inputs:metallic = 0.75
+                float inputs:opacity = 1
+                float inputs:roughness = 0.38
+                token outputs:surface
+            }
+        }
+    }
+}
+

@@ -1,0 +1,208 @@
+#usda 1.0
+(
+    defaultPrim = "Asset"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Asset" (
+    customData = {
+        string asset_source = "locally authored parametric USD; no Gaussian splats or scan mesh"
+    }
+)
+{
+    def Cube "Plate" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.21, 0.025, 0.3)
+        double3 xformOp:translate = (0, 0, 0.06)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib0" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, -0.07)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, -0.051000000000000004)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, -0.03200000000000001)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib3" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, -0.013000000000000012)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib4" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.0059999999999999915)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib5" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.024999999999999994)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib6" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.043999999999999984)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib7" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.063)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib8" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.08199999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib9" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.10099999999999998)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib10" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.12)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib11" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.13899999999999998)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib12" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.15799999999999997)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib13" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.177)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib14" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/BlackTray>
+        double size = 1
+        float3 xformOp:scale = (0.19, 0.008, 0.004)
+        double3 xformOp:translate = (0, -0.018, 0.196)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Scope "Materials"
+    {
+        def Material "BlackTray"
+        {
+            token outputs:surface.connect = </Asset/Materials/BlackTray/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.017, 0.019, 0.019)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.38
+                token outputs:surface
+            }
+        }
+    }
+}
+

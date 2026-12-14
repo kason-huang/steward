@@ -1,0 +1,64 @@
+#usda 1.0
+(
+    defaultPrim = "Asset"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def "Asset" (
+    customData = {
+        string asset_source = "locally authored parametric USD; no Gaussian splats or scan mesh"
+    }
+)
+{
+    def Cube "Visual" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/FloorTile>
+        double size = 1
+        float3 xformOp:scale = (7, 7, 0.06)
+        double3 xformOp:translate = (0, 0, -0.03)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Collision" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        rel material:binding:physics = </Asset/Materials/Contact>
+        double size = 1
+        token visibility = "invisible"
+        float3 xformOp:scale = (7, 7, 0.06)
+        double3 xformOp:translate = (0, 0, -0.03)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Scope "Materials"
+    {
+        def Material "Contact" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.5
+            float physics:restitution = 0
+            float physics:staticFriction = 0.6
+        }
+
+        def Material "FloorTile"
+        {
+            token outputs:surface.connect = </Asset/Materials/FloorTile/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.43, 0.46, 0.41)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.78
+                token outputs:surface
+            }
+        }
+    }
+}
+

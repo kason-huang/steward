@@ -318,6 +318,9 @@ class PiperArm(Arm):
 
     # ----------------------------------------------------------- commanding
     def command(self, cmd: dict) -> dict:
+        if "columnPosition" in cmd:
+            self.invalidate_target()
+            return super().command(cmd)
         out = {k: v for k, v in cmd.items() if k == "base"}
         if "gripper" in cmd:
             grip = cmd["gripper"]

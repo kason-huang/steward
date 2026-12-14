@@ -77,6 +77,12 @@
         ],
         "state": "succeeded"
       },
+      "move_lift": {
+        "dispatch": [
+          "_move_lift"
+        ],
+        "state": "succeeded"
+      },
       "navigate": {
         "dispatch": [
           "_drive"
@@ -143,6 +149,7 @@
       "fasten_onto": true,
       "flip_assembly": true,
       "insert_screw_into_hole": true,
+      "move_lift": true,
       "navigate": true,
       "open": true,
       "pick": true,
@@ -344,6 +351,12 @@
         "dispatch": [],
         "state": "failed"
       },
+      "move_lift": {
+        "dispatch": [
+          "_move_lift"
+        ],
+        "state": "succeeded"
+      },
       "navigate": {
         "dispatch": [
           "_drive"
@@ -412,6 +425,7 @@
       "fasten_onto": true,
       "flip_assembly": true,
       "insert_screw_into_hole": false,
+      "move_lift": true,
       "navigate": true,
       "open": true,
       "pick": true,

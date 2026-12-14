@@ -22,6 +22,8 @@ header nav a:hover { color: var(--gt); }
 #start-order:disabled { opacity: .55; cursor: default; }
 .order-progress { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .order-progress th { padding: 4px 0; text-align: left; font-weight: 500; color: var(--muted); }
+.order-progress td:first-child { white-space: normal; overflow-wrap: anywhere; padding-right: 8px; }
+.order-progress :is(th, td):not(:first-child) { white-space: nowrap; }
 .order-progress th:last-child { text-align: right; }
 .order-delivery { margin: 0 0 7px; color: var(--muted); }
 .order-result { margin: 7px 0; overflow-wrap: anywhere; }

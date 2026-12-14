@@ -15,7 +15,7 @@ import mujoco
 
 from steward.glrender import encode_image
 from steward.net import HttpError
-from steward.world.sensor_cameras import CameraRenderer, _sensor_kinematics
+from steward.world.sensor_cameras import CameraRenderer, _intrinsics, _sensor_kinematics
 
 
 @dataclass(frozen=True)
@@ -47,7 +47,7 @@ class SensorRecording:
         self.deadline = time.monotonic() + config.timeout_s
         with sim.lock:
             self.source, self.epoch = sim.model, sim._epoch
-            self.model = copy.deepcopy(sim.model)
+            self.model = None if sim.renders_live_state else copy.deepcopy(sim.model)
             self.origin, self.first_step = sim.time, sim.step_count
             self.stride = round(1 / (fps * sim.timestep))
             _, sensor = sim.camera_pose(robot)
@@ -87,8 +87,14 @@ class SensorRecording:
                 if self.sim.step_count != expected:
                     self.fail("RGB recording missed its simulation sampling step")
                     return
-                data = mujoco.MjData(self.model)
-                mujoco.mj_copyData(data, self.model, self.sim.data)
+                if self.sim.renders_live_state:
+                    # Kit renders live state, so finish sampling before the next physics step.
+                    intrinsic = _intrinsics(self.intrinsics)
+                    data = intrinsic | {"rgb": self.sim.sensor_rgb(self.robot, "head_camera",
+                                                                   intrinsic["width"], intrinsic["height"])}
+                else:
+                    data = mujoco.MjData(self.model)
+                    mujoco.mj_copyData(data, self.model, self.sim.data)
                 packet = _sensor_kinematics(self.sim, self.robot)
                 packet["odometry"] = self.sim.odometry(self.robot)
                 packet["odometry_frame"] = self.sim.odometry_frame_id
@@ -141,13 +147,17 @@ class SensorRecording:
                     self.fail("RGB recording timed out; stop it after navigation and confirm the simulation is advancing")
                     break
                 try:
-                    renderer.data, packet = self.queue.get(timeout=0.1)
+                    data, packet = self.queue.get(timeout=0.1)
                 except queue.Empty:
                     continue  # no due sample yet; cancellation and timeout remain active
-                batch = renderer.render_data(self.robot, self.camera_ids, {"head_camera": self.intrinsics}, self.epoch)
+                if self.sim.renders_live_state:
+                    views = {"head_camera": data}
+                else:
+                    renderer.data = data
+                    views = renderer.render_data(self.robot, self.camera_ids, {"head_camera": self.intrinsics}, self.epoch)["views"]
                 images = {}
                 for camera in self.camera_ids:
-                    view = batch["views"][camera]
+                    view = views[camera]
                     image = {key: view[key] for key in ("width", "height", "K")}
                     image["image"] = "data:image/jpeg;base64," + base64.b64encode(encode_image(view["rgb"], "jpeg")).decode("ascii")
                     images[camera] = image

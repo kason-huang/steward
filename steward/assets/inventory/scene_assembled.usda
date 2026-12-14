@@ -1,0 +1,976 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "World" (
+    customData = {
+        string representation = "non-Gaussian, reference-composed custom USD assets"
+        string scale_status = "UNCALIBRATED: assumed front-foot distance 1.8 m"
+    }
+)
+{
+    def "Materials"
+    {
+        def Material "GreenPlastic"
+        {
+            token outputs:surface.connect = </World/Materials/GreenPlastic/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.015, 0.42, 0.095)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.38
+                token outputs:surface
+            }
+        }
+
+        def Material "GalvanizedSteel"
+        {
+            token outputs:surface.connect = </World/Materials/GalvanizedSteel/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.53, 0.57, 0.57)
+                float inputs:metallic = 0.75
+                float inputs:opacity = 1
+                float inputs:roughness = 0.38
+                token outputs:surface
+            }
+        }
+
+        def Material "WarmWhiteWall"
+        {
+            token outputs:surface.connect = </World/Materials/WarmWhiteWall/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.73, 0.73, 0.68)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.85
+                token outputs:surface
+            }
+        }
+
+        def Material "FloorTile"
+        {
+            token outputs:surface.connect = </World/Materials/FloorTile/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.43, 0.46, 0.41)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.78
+                token outputs:surface
+            }
+        }
+
+        def Material "TileSeam"
+        {
+            token outputs:surface.connect = </World/Materials/TileSeam/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.23, 0.25, 0.23)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.55
+                token outputs:surface
+            }
+        }
+
+        def Material "BlackTray"
+        {
+            token outputs:surface.connect = </World/Materials/BlackTray/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.017, 0.019, 0.019)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.38
+                token outputs:surface
+            }
+        }
+
+        def Material "PaleTray"
+        {
+            token outputs:surface.connect = </World/Materials/PaleTray/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.63, 0.66, 0.73)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+
+        def Material "Cardboard"
+        {
+            token outputs:surface.connect = </World/Materials/Cardboard/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.46, 0.34, 0.2)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.95
+                token outputs:surface
+            }
+        }
+
+        def Material "BagApproximation"
+        {
+            token outputs:surface.connect = </World/Materials/BagApproximation/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.65, 0.74, 0.7)
+                float inputs:metallic = 0
+                float inputs:opacity = 0.55
+                float inputs:roughness = 0.2
+                token outputs:surface
+            }
+        }
+
+        def Material "Cable"
+        {
+            token outputs:surface.connect = </World/Materials/Cable/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.025, 0.03, 0.03)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.55
+                token outputs:surface
+            }
+        }
+
+        def Material "Contact" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.5
+            float physics:restitution = 0
+            float physics:staticFriction = 0.6
+        }
+    }
+
+    def "Static"
+    {
+        def "FloorSeams"
+        {
+            def Cube "S0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (-3, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S0_1" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (-2.4, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (-1.7999999999999998, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S0_3" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (-1.2, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S0_4" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (-0.6, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S0_5" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (0, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S0_6" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (0.6, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S0_7" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (1.2, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S0_8" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (1.7999999999999998, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S0_9" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (2.4, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S0_10" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (0.002, 6, 0.0005)
+                double3 xformOp:translate = (3, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, -3, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_1" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, -2.4, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, -1.7999999999999998, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_3" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, -1.2, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_4" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, -0.6, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_5" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, 0, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_6" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, 0.6, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_7" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, 1.2, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_8" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, 1.7999999999999998, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_9" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, 2.4, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "S1_10" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Materials/TileSeam>
+                double size = 1
+                float3 xformOp:scale = (6, 0.002, 0.0005)
+                double3 xformOp:translate = (0, 3, 0.0002)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        over "Rack" (
+            prepend references = @objects/rack.usda@
+        )
+        {
+        }
+
+        over "Floor" (
+            prepend references = @objects/floor.usda@
+        )
+        {
+        }
+
+        over "Wall" (
+            prepend references = @objects/wall.usda@
+        )
+        {
+        }
+
+        over "CameraRail" (
+            prepend references = @objects/camera_rail.usda@
+        )
+        {
+        }
+    }
+
+    def "Bins"
+    {
+        over "bottom_0" (
+            prepend references = @objects/bin_bottom.usda@
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (-0.61, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        over "bottom_1" (
+            prepend references = @objects/bin_bottom.usda@
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (0, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        over "bottom_2" (
+            prepend references = @objects/bin_bottom.usda@
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (0.61, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        over "middle_0" (
+            prepend references = @objects/bin_middle.usda@
+        )
+        {
+            float3 xformOp:rotateXYZ = (15, 0, 0)
+            double3 xformOp:translate = (-0.61, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        over "middle_1" (
+            prepend references = @objects/bin_middle.usda@
+        )
+        {
+            float3 xformOp:rotateXYZ = (15, 0, 0)
+            double3 xformOp:translate = (0, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        over "middle_2" (
+            prepend references = @objects/bin_middle.usda@
+        )
+        {
+            float3 xformOp:rotateXYZ = (15, 0, 0)
+            double3 xformOp:translate = (0.61, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        over "top_0" (
+            prepend references = @objects/bin_top.usda@
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (-0.61, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        over "top_1" (
+            prepend references = @objects/bin_top.usda@
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (0, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        over "top_2" (
+            prepend references = @objects/bin_top.usda@
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (0.61, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+    }
+
+    def "Contents"
+    {
+        def Xform "bottom_0" (
+            customData = {
+                string status = "visual approximation, not validated task asset"
+            }
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (-0.61, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+            over "Package0" (
+                prepend references = @objects/content_bottom_0_Package0.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -8, 0)
+                double3 xformOp:translate = (-0.18, -0.08, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package1" (
+                prepend references = @objects/content_bottom_0_Package1.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -4, 7)
+                double3 xformOp:translate = (-0.06499999999999999, 0.03, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package2" (
+                prepend references = @objects/content_bottom_0_Package2.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, 0, 14)
+                double3 xformOp:translate = (0.05000000000000002, -0.08, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package3" (
+                prepend references = @objects/content_bottom_0_Package3.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, 4, 21)
+                double3 xformOp:translate = (0.16500000000000004, 0.03, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+        }
+
+        def Xform "bottom_1" (
+            customData = {
+                string status = "visual approximation, not validated task asset"
+            }
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (0, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+            over "Package0" (
+                prepend references = @objects/content_bottom_1_Package0.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -8, 0)
+                double3 xformOp:translate = (-0.18, -0.08, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package1" (
+                prepend references = @objects/content_bottom_1_Package1.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -4, 7)
+                double3 xformOp:translate = (-0.06499999999999999, 0.03, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package2" (
+                prepend references = @objects/content_bottom_1_Package2.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, 0, 14)
+                double3 xformOp:translate = (0.05000000000000002, -0.08, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package3" (
+                prepend references = @objects/content_bottom_1_Package3.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, 4, 21)
+                double3 xformOp:translate = (0.16500000000000004, 0.03, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Cable0" (
+                prepend references = @objects/content_bottom_1_Cable0.usda@
+            )
+            {
+            }
+
+            over "Cable1" (
+                prepend references = @objects/content_bottom_1_Cable1.usda@
+            )
+            {
+            }
+
+            over "Cable2" (
+                prepend references = @objects/content_bottom_1_Cable2.usda@
+            )
+            {
+            }
+        }
+
+        def Xform "bottom_2" (
+            customData = {
+                string status = "visual approximation, not validated task asset"
+            }
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (0.61, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+            over "BlackTray0" (
+                prepend references = @objects/content_bottom_2_BlackTray0.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -22, 0)
+                double3 xformOp:translate = (-0.12, 0.04, 0.12)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "BlackTray1" (
+                prepend references = @objects/content_bottom_2_BlackTray1.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -22, 0)
+                double3 xformOp:translate = (-0.01999999999999999, 0.04, 0.12)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "BlackTray2" (
+                prepend references = @objects/content_bottom_2_BlackTray2.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -22, 0)
+                double3 xformOp:translate = (0.08000000000000002, 0.04, 0.12)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+        }
+
+        def Xform "middle_0" (
+            customData = {
+                string status = "visual approximation, not validated task asset"
+            }
+        )
+        {
+            float3 xformOp:rotateXYZ = (15, 0, 0)
+            double3 xformOp:translate = (-0.61, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+            over "Package0" (
+                prepend references = @objects/content_middle_0_Package0.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -8, 0)
+                double3 xformOp:translate = (-0.18, -0.08, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package1" (
+                prepend references = @objects/content_middle_0_Package1.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -4, 7)
+                double3 xformOp:translate = (-0.06499999999999999, 0.03, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package2" (
+                prepend references = @objects/content_middle_0_Package2.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, 0, 14)
+                double3 xformOp:translate = (0.05000000000000002, -0.08, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package3" (
+                prepend references = @objects/content_middle_0_Package3.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, 4, 21)
+                double3 xformOp:translate = (0.16500000000000004, 0.03, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+        }
+
+        def Xform "middle_1" (
+            customData = {
+                string status = "visual approximation, not validated task asset"
+            }
+        )
+        {
+            float3 xformOp:rotateXYZ = (15, 0, 0)
+            double3 xformOp:translate = (0, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+            over "Package0" (
+                prepend references = @objects/content_middle_1_Package0.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -8, 0)
+                double3 xformOp:translate = (-0.18, -0.08, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package1" (
+                prepend references = @objects/content_middle_1_Package1.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -4, 7)
+                double3 xformOp:translate = (-0.06499999999999999, 0.03, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package2" (
+                prepend references = @objects/content_middle_1_Package2.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, 0, 14)
+                double3 xformOp:translate = (0.05000000000000002, -0.08, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Package3" (
+                prepend references = @objects/content_middle_1_Package3.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, 4, 21)
+                double3 xformOp:translate = (0.16500000000000004, 0.03, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+        }
+
+        def Xform "middle_2" (
+            customData = {
+                string status = "visual approximation, not validated task asset"
+            }
+        )
+        {
+            float3 xformOp:rotateXYZ = (15, 0, 0)
+            double3 xformOp:translate = (0.61, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+            over "BlackTray0" (
+                prepend references = @objects/content_middle_2_BlackTray0.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -22, 0)
+                double3 xformOp:translate = (-0.12, 0.04, 0.12)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "BlackTray1" (
+                prepend references = @objects/content_middle_2_BlackTray1.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -22, 0)
+                double3 xformOp:translate = (-0.01999999999999999, 0.04, 0.12)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "BlackTray2" (
+                prepend references = @objects/content_middle_2_BlackTray2.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -22, 0)
+                double3 xformOp:translate = (0.08000000000000002, 0.04, 0.12)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+        }
+
+        def Xform "top_0" (
+            customData = {
+                string status = "visual approximation, not validated task asset"
+            }
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (-0.61, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+            over "Tray0" (
+                prepend references = @objects/content_top_0_Tray0.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -20, 0)
+                double3 xformOp:translate = (-0.16, 0.03, 0.15)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Tray1" (
+                prepend references = @objects/content_top_0_Tray1.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -5, 0)
+                double3 xformOp:translate = (0, 0.03, 0.16)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+
+            over "Tray2" (
+                prepend references = @objects/content_top_0_Tray2.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, 10, 0)
+                double3 xformOp:translate = (0.16, 0.03, 0.16999999999999998)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+        }
+
+        def Xform "top_1" (
+            customData = {
+                string status = "visual approximation, not validated task asset"
+            }
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (0, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        def Xform "top_2" (
+            customData = {
+                string status = "visual approximation, not validated task asset"
+            }
+        )
+        {
+            float3 xformOp:rotateXYZ = (17, 0, 0)
+            double3 xformOp:translate = (0.61, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+            over "Tray0" (
+                prepend references = @objects/content_top_2_Tray0.usda@
+            )
+            {
+                float3 xformOp:rotateXYZ = (0, -20, 0)
+                double3 xformOp:translate = (0.12, 0.03, 0.15)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+        }
+    }
+
+    def "Context"
+    {
+        over "Camera0" (
+            prepend references = @objects/context_Camera0.usda@
+        )
+        {
+            float3 xformOp:scale = (0.08, 0.08, 0.1)
+            double3 xformOp:translate = (-0.13, 0.5, 2.78)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        over "CameraMount0" (
+            prepend references = @objects/context_CameraMount0.usda@
+        )
+        {
+            float3 xformOp:scale = (0.025, 0.025, 0.13)
+            double3 xformOp:translate = (-0.13, 0.54, 2.66)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        over "Camera1" (
+            prepend references = @objects/context_Camera1.usda@
+        )
+        {
+            float3 xformOp:scale = (0.08, 0.08, 0.1)
+            double3 xformOp:translate = (0.9, 0.5, 2.78)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        over "CameraMount1" (
+            prepend references = @objects/context_CameraMount1.usda@
+        )
+        {
+            float3 xformOp:scale = (0.025, 0.025, 0.13)
+            double3 xformOp:translate = (0.9, 0.54, 2.66)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def "Lighting"
+    {
+        def DomeLight "Dome"
+        {
+            float inputs:intensity = 700
+        }
+
+        def RectLight "Ceiling"
+        {
+            float inputs:height = 1.8
+            float inputs:intensity = 900
+            float inputs:width = 2.4
+            double3 xformOp:translate = (0, -0.3, 3.1)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def "Cameras"
+    {
+        def Camera "front"
+        {
+            float2 clippingRange = (0.05, 30)
+            float focalLength = 24
+            float horizontalAperture = 19.205818
+            float verticalAperture = 34.16055
+            matrix4d xformOp:transform = ( (0.9996768119670002, -0.025273115380151867, -0.0027461344607460636, 0), (0.002866302463874565, 0.004719778886284609, 0.9999847538825027, 0), (-0.025259768915818548, -0.9996694420288369, 0.004790693903114124, 0), (-0.05735676397627056, -2.484546333769407, 1.4020017440375587, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def Camera "left"
+        {
+            float2 clippingRange = (0.05, 30)
+            float focalLength = 24
+            float horizontalAperture = 19.23634
+            float verticalAperture = 34.214832
+            matrix4d xformOp:transform = ( (0.8419883293121043, -0.5390227546814501, 0.02258590794793374, 0), (0.03587258633204934, 0.09770928237088382, 0.9945682750261119, 0), (-0.5383017841806406, -0.8366046653433079, 0.10160621572399452, 0), (-1.4767932523181706, -1.638274031444192, 1.3716203501731676, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def Camera "right"
+        {
+            float2 clippingRange = (0.05, 30)
+            float focalLength = 24
+            float horizontalAperture = 19.081991
+            float verticalAperture = 33.9403
+            matrix4d xformOp:transform = ( (0.669119236828376, 0.7424764850437204, -0.031750843505862714, 0), (-0.04299215435528257, 0.0813266057041134, 0.9957598394535395, 0), (0.7419104538757377, -0.6649170266745844, 0.08633785999274587, 0), (2.0179326730621696, -1.3022226112510016, 1.3752948592251273, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+    }
+}
+

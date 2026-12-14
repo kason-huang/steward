@@ -1,0 +1,2888 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "World"
+{
+    over "Contents" (
+        active = false
+    )
+    {
+    }
+
+    over "Task"
+    {
+        over "Package" (
+            active = false
+        )
+        {
+        }
+
+        over "InitialSupport" (
+            active = false
+        )
+        {
+        }
+
+        over "AssistedGrasp" (
+            active = false
+        )
+        {
+        }
+    }
+
+    def "InventoryFixtures"
+    {
+        def "Looks"
+        {
+            def Material "SlotGuides"
+            {
+                token outputs:surface.connect = </World/InventoryFixtures/Looks/SlotGuides/Surface.outputs:surface>
+
+                def Shader "Surface"
+                {
+                    uniform token info:id = "UsdPreviewSurface"
+                    color3f inputs:diffuseColor = (0.22, 0.28, 0.25)
+                    float inputs:metallic = 0
+                    float inputs:opacity = 1
+                    float inputs:roughness = 0.7
+                    token outputs:surface
+                }
+            }
+        }
+
+        def Xform "top_0"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (-0.61, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            def Cube "Guide_0_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.14, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.115, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.060000000000000005, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.025, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.023, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.062000000000000006, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.115, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.14, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.14500000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.11, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.062000000000000006, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.023, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.030000000000000006, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.055, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.11, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.14500000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "top_1"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (0, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            def Cube "Guide_0_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.1385, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.0915, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.031, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.031, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.084, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.14600000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.14600000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.084, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.0235, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.0235, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.0915, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.1385, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "top_2"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (0.61, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            def Cube "Guide_0_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.14, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.115, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.062000000000000006, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.023, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.168, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.022, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.168, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.063, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.115, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.14, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "middle_0"
+        {
+            float xformOp:rotateX = 15
+            double3 xformOp:translate = (-0.61, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            def Cube "Guide_0_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.168, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.22450000000000003, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.168, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.1835, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.1635, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.10850000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.08750000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.0485, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.0175, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.0175, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_4_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.168, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.0475, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_4_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.168, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.08850000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_5_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.10850000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_5_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.1635, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_6_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.1845, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_6_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.22350000000000003, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.2315, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.17650000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.15550000000000003, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.1165, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.0855, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.0505, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.168, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.020500000000000004, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.168, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.020500000000000004, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_4_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.0405, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_4_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.0955, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_5_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.1165, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_5_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.15550000000000003, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_6_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.1865, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_6_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.22150000000000003, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "middle_1"
+        {
+            float xformOp:rotateX = 15
+            double3 xformOp:translate = (0, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            def Cube "Guide_0_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.196, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.14900000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.081, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.034, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.026500000000000003, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.0885, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.14150000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.20350000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.20350000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.14150000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.0885, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.026500000000000003, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.034, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.081, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.14900000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.196, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "middle_2"
+        {
+            float xformOp:rotateX = 15
+            double3 xformOp:translate = (0.61, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            def Cube "Guide_0_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.2315, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.17650000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.14850000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.12350000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.0855, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.0505, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.019500000000000003, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.019500000000000003, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_4_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.0405, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_4_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.192, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.0955, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_5_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.12350000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_5_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.14850000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_6_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.1865, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_6_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.22150000000000003, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.20350000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.14150000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.081, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.034, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.034, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.081, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.14150000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.20350000000000001, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "bottom_0"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (-0.61, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+        }
+
+        def Xform "bottom_1"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (0, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            def Cube "Guide_0_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.261, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.199, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.1385, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.0915, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.0235, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.0235, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.084, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.14600000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_4_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.199, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_4_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.261, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.2535, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.20650000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.1385, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.0915, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.031, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.031, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.0915, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.1385, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_4_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.20650000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_4_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.2535, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "bottom_2"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (0.61, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            def Cube "Guide_0_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.2525, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.22749999999999998, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.1795, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.1405, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.0995, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.0605, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, -0.0175, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.0175, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_4_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.0675, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_4_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.148, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.0925, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_5_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.1405, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_5_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.16, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.1795, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_6_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.22049999999999997, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_0_6_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.164, 0.003, 0.085)
+                double3 xformOp:translate = (-0.14, 0.2595, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.261, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.199, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.14600000000000002, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.084, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, -0.0235, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_2_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.0235, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.0915, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_3_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.104, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.1385, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_4_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.199, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Guide_1_4_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/InventoryFixtures/Looks/SlotGuides>
+                custom float physxCollision:contactOffset = 0.001
+                custom float physxCollision:restOffset = 0
+                double size = 1
+                float3 xformOp:scale = (0.136, 0.003, 0.085)
+                double3 xformOp:translate = (0.14, 0.261, 0.0505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+    }
+
+    def "Inventory"
+    {
+        def Xform "top_0"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (-0.61, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            over "Item_0_0" (
+                customData = {
+                    string bin_id = "top_0"
+                }
+                prepend references = @inventory/fiber.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.1275, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_1" (
+                customData = {
+                    string bin_id = "top_0"
+                }
+                prepend references = @inventory/ethernet.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.0425, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_2" (
+                customData = {
+                    string bin_id = "top_0"
+                }
+                prepend references = @inventory/usb_bundle.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.0425, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_3" (
+                customData = {
+                    string bin_id = "top_0"
+                }
+                prepend references = @inventory/fiber.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.1275, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_0" (
+                customData = {
+                    string bin_id = "top_0"
+                }
+                prepend references = @inventory/ethernet.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.1275, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_1" (
+                customData = {
+                    string bin_id = "top_0"
+                }
+                prepend references = @inventory/usb_bundle.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.0425, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_2" (
+                customData = {
+                    string bin_id = "top_0"
+                }
+                prepend references = @inventory/fiber.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.0425, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_3" (
+                customData = {
+                    string bin_id = "top_0"
+                }
+                prepend references = @inventory/ethernet.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.1275, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "top_1"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (0, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            over "Item_0_0" (
+                customData = {
+                    string bin_id = "top_1"
+                }
+                prepend references = @inventory/carton_small_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.115, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_1" (
+                customData = {
+                    string bin_id = "top_1"
+                }
+                prepend references = @inventory/carton_large_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_2" (
+                customData = {
+                    string bin_id = "top_1"
+                }
+                prepend references = @inventory/carton_large_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.115, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_0" (
+                customData = {
+                    string bin_id = "top_1"
+                }
+                prepend references = @inventory/carton_large_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.115, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_1" (
+                customData = {
+                    string bin_id = "top_1"
+                }
+                prepend references = @inventory/carton_small_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_2" (
+                customData = {
+                    string bin_id = "top_1"
+                }
+                prepend references = @inventory/carton_small_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.115, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "top_2"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (0.61, 0.39, 1.56)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            over "Item_0_0" (
+                customData = {
+                    string bin_id = "top_2"
+                }
+                prepend references = @inventory/fiber.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.1275, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_1" (
+                customData = {
+                    string bin_id = "top_2"
+                }
+                prepend references = @inventory/power.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.0425, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_2" (
+                customData = {
+                    string bin_id = "top_2"
+                }
+                prepend references = @inventory/test_leads.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.0425, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_3" (
+                customData = {
+                    string bin_id = "top_2"
+                }
+                prepend references = @inventory/fiber.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.1275, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "middle_0"
+        {
+            float xformOp:rotateX = 15
+            double3 xformOp:translate = (-0.61, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            over "Item_0_0" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/test_leads.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.20400000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_1" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/rf_coax.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.136, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_2" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/power.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.068, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_3" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/ethernet.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_4" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/test_leads.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.068, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_5" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/rf_coax.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.136, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_6" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/power.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.20400000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_0" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/rf_coax.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.20400000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_1" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/power.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.136, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_2" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/ethernet.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.068, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_3" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/test_leads.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_4" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/rf_coax.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.068, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_5" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/power.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.136, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_6" (
+                customData = {
+                    string bin_id = "middle_0"
+                }
+                prepend references = @inventory/ethernet.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.20400000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "middle_1"
+        {
+            float xformOp:rotateX = 15
+            double3 xformOp:translate = (0, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            over "Item_0_0" (
+                customData = {
+                    string bin_id = "middle_1"
+                }
+                prepend references = @inventory/carton_small_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.17250000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_1" (
+                customData = {
+                    string bin_id = "middle_1"
+                }
+                prepend references = @inventory/carton_small_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.0575, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_2" (
+                customData = {
+                    string bin_id = "middle_1"
+                }
+                prepend references = @inventory/carton_large_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.0575, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_3" (
+                customData = {
+                    string bin_id = "middle_1"
+                }
+                prepend references = @inventory/carton_large_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.17250000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_0" (
+                customData = {
+                    string bin_id = "middle_1"
+                }
+                prepend references = @inventory/carton_large_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.17250000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_1" (
+                customData = {
+                    string bin_id = "middle_1"
+                }
+                prepend references = @inventory/carton_large_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.0575, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_2" (
+                customData = {
+                    string bin_id = "middle_1"
+                }
+                prepend references = @inventory/carton_small_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.0575, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_3" (
+                customData = {
+                    string bin_id = "middle_1"
+                }
+                prepend references = @inventory/carton_small_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.17250000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "middle_2"
+        {
+            float xformOp:rotateX = 15
+            double3 xformOp:translate = (0.61, 0.28, 0.99)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            over "Item_0_0" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/rf_coax.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.20400000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_1" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/fiber.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.136, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_2" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/ethernet.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.068, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_3" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/usb_bundle.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_4" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/rf_coax.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.068, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_5" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/fiber.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.136, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_6" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/ethernet.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.20400000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_0" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/carton_large_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.17250000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_1" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/carton_small_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.0575, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_2" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/carton_small_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.0575, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_3" (
+                customData = {
+                    string bin_id = "middle_2"
+                }
+                prepend references = @inventory/carton_large_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.17250000000000001, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "bottom_0"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (-0.61, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+        }
+
+        def Xform "bottom_1"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (0, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            over "Item_0_0" (
+                customData = {
+                    string bin_id = "bottom_1"
+                }
+                prepend references = @inventory/carton_large_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.23, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_1" (
+                customData = {
+                    string bin_id = "bottom_1"
+                }
+                prepend references = @inventory/carton_small_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.115, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_2" (
+                customData = {
+                    string bin_id = "bottom_1"
+                }
+                prepend references = @inventory/carton_small_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_3" (
+                customData = {
+                    string bin_id = "bottom_1"
+                }
+                prepend references = @inventory/carton_large_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.115, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_4" (
+                customData = {
+                    string bin_id = "bottom_1"
+                }
+                prepend references = @inventory/carton_large_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.23, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_0" (
+                customData = {
+                    string bin_id = "bottom_1"
+                }
+                prepend references = @inventory/carton_small_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.23, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_1" (
+                customData = {
+                    string bin_id = "bottom_1"
+                }
+                prepend references = @inventory/carton_small_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.115, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_2" (
+                customData = {
+                    string bin_id = "bottom_1"
+                }
+                prepend references = @inventory/carton_large_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_3" (
+                customData = {
+                    string bin_id = "bottom_1"
+                }
+                prepend references = @inventory/carton_small_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.115, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_4" (
+                customData = {
+                    string bin_id = "bottom_1"
+                }
+                prepend references = @inventory/carton_small_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.23, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "bottom_2"
+        {
+            float xformOp:rotateX = 17
+            double3 xformOp:translate = (0.61, 0.15, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+
+            over "Item_0_0" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/fiber.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.24, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_1" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/usb_bundle.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.16, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_2" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/power.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, -0.08, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_3" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/ethernet.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_4" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/fiber.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.08, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_5" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/usb_bundle.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.16, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_0_6" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/power.usda@
+            )
+            {
+                double3 xformOp:translate = (-0.14, 0.24, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_0" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/carton_large_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.23, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_1" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/carton_large_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, -0.115, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_2" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/carton_small_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_3" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/carton_small_5kg.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.115, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            over "Item_1_4" (
+                customData = {
+                    string bin_id = "bottom_2"
+                }
+                prepend references = @inventory/carton_large_500g.usda@
+            )
+            {
+                double3 xformOp:translate = (0.14, 0.23, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+}
+

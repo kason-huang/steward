@@ -71,7 +71,8 @@ class Console:
                 slots = [{key: row[key] for key in ("material_code", "name", "location_code", "quantity")}
                          for row in self.config["slots"]]
                 return {"materials": slots, "orders": [{"lines": [
-                    {"material_code": row["material_code"], "quantity": 1} for row in slots
+                    {"material_code": code, "quantity": 1}
+                    for code in self.config.get("default_order", [row["material_code"] for row in slots])
                 ]}]}
             case "POST", ("api", "data-init"):
                 with self.lock:
@@ -316,6 +317,8 @@ class Console:
         )
         basket = self.config["basket"]["label"]
         destination = self.config["delivery"]
+        if self.config["name"] == "inventory":
+            slots += "\n左右以面向货架为准。按库存返回的库位选框，框内各件同属该框物料，规格标签不作为物料编码。货架 detection 类别为 storage-rack，框为 storage-bin，物料类别以 -cable-bag 结尾或以 carton- 开头。机器人初始朝向货架。先观察对应层前排的物料，使用双 Piper 的 move_lift 调整高度。中央通道左右各有 table，左台橙色 box 是拣料篮，右侧蓝台为 D01。若当前视野不足，优先转向相应台面再观察。仅使用 Ego 感知与技能和指定的业务工具，禁止检索本地文件或读取仿真真值。"
         return f"""执行工厂订单 {order_id}。下单服务 {business_url}/order-service，物料服务 {business_url}/inventory-service。
 用 run_code 中的 fetch 调用给出的两个服务地址。把下文的路径拼接在完整服务地址后面，保留 /order-service 和 /inventory-service 前缀。写请求设 Content-Type: application/json。
 每次检查 response.ok，非成功响应按错误处理。run_code 会保留顶层变量，请用单次块作用域或异步函数避免重复声明。机器人感知和动作只走 Ego 工具。

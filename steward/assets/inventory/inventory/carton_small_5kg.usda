@@ -1,0 +1,327 @@
+#usda 1.0
+(
+    defaultPrim = "Asset"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Asset" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI"]
+    customData = {
+        dictionary inventory = {
+            double height_m = 0.215
+            string id = "carton_small_5kg"
+            string kind = "carton"
+            double mass_kg = 5
+            double thickness_m = 0.04
+            double width_m = 0.13
+        }
+    }
+)
+{
+    point3f physics:centerOfMass = (0, 0, 0.1075)
+    float3 physics:diagonalInertia = (0.019927083, 0.026302082, 0.0077083334)
+    float physics:mass = 5
+    custom float physxRigidBody:maxDepenetrationVelocity = 0.5
+    custom int physxRigidBody:solverPositionIterationCount = 12
+    custom int physxRigidBody:solverVelocityIterationCount = 4
+
+    def "Looks"
+    {
+        def Material "KraftPaper"
+        {
+            token outputs:surface.connect = </Asset/Looks/KraftPaper/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.5, 0.32, 0.15)
+                color3f inputs:diffuseColor.connect = </Asset/Looks/KraftPaper/Texture.outputs:rgb>
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.95
+                token outputs:surface
+            }
+
+            def Shader "UV"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @textures/kraft.png@
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Asset/Looks/KraftPaper/UV.outputs:result>
+                color3f outputs:rgb
+            }
+        }
+
+        def Material "PackingTape"
+        {
+            token outputs:surface.connect = </Asset/Looks/PackingTape/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.39, 0.25, 0.11)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.34
+                token outputs:surface
+            }
+        }
+
+        def Material "FoldCrease"
+        {
+            token outputs:surface.connect = </Asset/Looks/FoldCrease/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.21, 0.13, 0.065)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 1
+                token outputs:surface
+            }
+        }
+
+        def Material "ShippingLabel"
+        {
+            token outputs:surface.connect = </Asset/Looks/ShippingLabel/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1, 1, 1)
+                color3f inputs:diffuseColor.connect = </Asset/Looks/ShippingLabel/Texture.outputs:rgb>
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.55
+                token outputs:surface
+            }
+
+            def Shader "UV"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @textures/carton_small_5kg.png@
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Asset/Looks/ShippingLabel/UV.outputs:result>
+                color3f outputs:rgb
+            }
+        }
+
+        def Material "Contact" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.6
+            float physics:restitution = 0
+            float physics:staticFriction = 0.7
+        }
+    }
+
+    def "Visual"
+    {
+        def Mesh "Carton" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7, 4, 5, 6, 7, 3, 2, 1, 0]
+            rel material:binding = </Asset/Looks/KraftPaper>
+            point3f[] points = [(-0.065, -0.02, 0), (0.065, -0.02, 0), (0.065, 0.02, 0), (-0.065, 0.02, 0), (-0.065, -0.02, 0.215), (0.065, -0.02, 0.215), (0.065, 0.02, 0.215), (-0.065, 0.02, 0.215)]
+            texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (1, 0), (1, 1), (0, 1)] (
+                interpolation = "faceVarying"
+            )
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Cube "LidSeam" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Looks/FoldCrease>
+            double size = 1
+            float3 xformOp:scale = (0.001, 0.04, 0.0005)
+            double3 xformOp:translate = (0, 0, 0.2152)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "TopTape" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Looks/PackingTape>
+            double size = 1
+            float3 xformOp:scale = (0.028, 0.041, 0.0007)
+            double3 xformOp:translate = (0, 0, 0.2157)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "TapeFlap0" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Looks/PackingTape>
+            double size = 1
+            float3 xformOp:scale = (0.028, 0.0007, 0.05)
+            double3 xformOp:translate = (0, -0.0204, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Crease0_0" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Looks/FoldCrease>
+            double size = 1
+            float3 xformOp:scale = (0.0009, 0.0004, 0.211)
+            double3 xformOp:translate = (-0.063, -0.0202, 0.1075)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Crease0_2" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Looks/FoldCrease>
+            double size = 1
+            float3 xformOp:scale = (0.0009, 0.0004, 0.211)
+            double3 xformOp:translate = (0.063, -0.0202, 0.1075)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "TapeFlap2" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Looks/PackingTape>
+            double size = 1
+            float3 xformOp:scale = (0.028, 0.0007, 0.05)
+            double3 xformOp:translate = (0, 0.0204, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Crease2_0" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Looks/FoldCrease>
+            double size = 1
+            float3 xformOp:scale = (0.0009, 0.0004, 0.211)
+            double3 xformOp:translate = (-0.063, 0.0202, 0.1075)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Crease2_2" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Looks/FoldCrease>
+            double size = 1
+            float3 xformOp:scale = (0.0009, 0.0004, 0.211)
+            double3 xformOp:translate = (0.063, 0.0202, 0.1075)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Mesh "ShippingLabel" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [4]
+            int[] faceVertexIndices = [0, 1, 2, 3]
+            rel material:binding = </Asset/Looks/ShippingLabel>
+            point3f[] points = [(-0.0507, -0.021, 0.141), (0.0507, -0.021, 0.141), (0.0507, -0.021, 0.203), (-0.0507, -0.021, 0.203)]
+            texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+                interpolation = "faceVarying"
+            )
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Cube "ArrowStem0" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Looks/FoldCrease>
+            double size = 1
+            float3 xformOp:scale = (0.003, 0.001, 0.025)
+            double3 xformOp:translate = (-0.025, -0.021, 0.105)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Mesh "ArrowHead0" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [3]
+            int[] faceVertexIndices = [0, 1, 2]
+            rel material:binding = </Asset/Looks/FoldCrease>
+            point3f[] points = [(-0.033, -0.021, 0.115), (-0.017, -0.021, 0.115), (-0.025, -0.021, 0.126)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Cube "ArrowStem1" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Looks/FoldCrease>
+            double size = 1
+            float3 xformOp:scale = (0.003, 0.001, 0.025)
+            double3 xformOp:translate = (0.025, -0.021, 0.105)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Mesh "ArrowHead1" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [3]
+            int[] faceVertexIndices = [0, 1, 2]
+            rel material:binding = </Asset/Looks/FoldCrease>
+            point3f[] points = [(0.017, -0.021, 0.115), (0.033, -0.021, 0.115), (0.025, -0.021, 0.126)]
+            uniform token subdivisionScheme = "none"
+        }
+    }
+
+    def Cube "Collision" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "PhysxCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        rel material:binding:physics = </Asset/Looks/Contact>
+        custom float physxCollision:contactOffset = 0.001
+        custom float physxCollision:restOffset = 0
+        double size = 1
+        token visibility = "invisible"
+        float3 xformOp:scale = (0.13, 0.04, 0.215)
+        double3 xformOp:translate = (0, 0, 0.1075)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Xform "GraspFrame" (
+        customData = {
+            string pinch_axis = "local Y; candidate only, reachability not validated"
+            double width_m = 0.04
+        }
+    )
+    {
+        double3 xformOp:translate = (0, 0, 0.19)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+

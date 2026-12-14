@@ -19,7 +19,8 @@ def validate_config(config):
     if len(locations) != len(set(locations)) or not locations:
         raise ValueError("场景须提供唯一的库位编码")
     for slot in config["slots"]:
-        if type(slot["quantity"]) is not int or not 0 <= slot["quantity"] <= len(slot["offsets"]):
+        if type(slot["quantity"]) is not int or slot["quantity"] < 0 or (
+                config["name"] != "inventory" and slot["quantity"] > len(slot["offsets"])):
             raise ValueError(f"{slot['location_code']} 的摆放位置与库存数量不匹配")
     return config
 
@@ -59,6 +60,8 @@ def publish(service, name, *, asset=None, template=None):
 
 
 def build(config, data_root, balances=None):
+    if config["name"] == "inventory":
+        raise ValueError("Inventory 使用内置场景，请直接启动 inventory --simulator isaac-sim")
     from steward.assets.cobot import cobot_magic
     from steward.assets.generators import GENERATORS
     from steward.authoring.service import AuthoringService

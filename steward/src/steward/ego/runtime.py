@@ -1695,14 +1695,14 @@ class EgoRuntime:
         try:
             live = self.link.sensors()
         except Exception:  # noqa: BLE001 - the belief is still a usable answer when the body cannot be reached
-            return self.arm.virtualize(state)
+            return {**self.arm.virtualize(state), "columnPosition": None}
         # A body from another episode than the objects (a reset race: a clock behind the belief's,
         # or another episode number) is not mixed in: the body and the objects of one answer
         # belong to one episode, so the belief is returned whole.
         if (live.get("stamp") is not None and belief.get("stamp") is not None and live["stamp"] < belief["stamp"] - 1e-6) \
                 or (live.get("episode") is not None and belief.get("episode") is not None
                     and live["episode"] != belief["episode"]) or belief.get("generation") != self._generation:
-            return self.arm.virtualize(state)
+            return {**self.arm.virtualize(state), "columnPosition": None}
         live = self._feedback_header(live)
         if _assembly_enabled():
             memory = getattr(self, "_memory_checkpoint", None)

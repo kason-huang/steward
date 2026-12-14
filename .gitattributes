@@ -16,3 +16,6 @@ docs/persistence-changes/historical-formats/*.schema.json linguist-generated=tru
 
 # Unified patch blank context lines require their leading space.
 patches/*.patch whitespace=-blank-at-eol
+
+# Preserve the reference USD layers byte for byte, including their final blank line.
+steward/assets/inventory/**/*.usda whitespace=-blank-at-eof

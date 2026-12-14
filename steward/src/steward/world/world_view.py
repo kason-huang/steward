@@ -43,6 +43,9 @@ class WorldViewRenderer:
         sim = self._sim()
         if sim is None:
             raise RuntimeError("no episode is loaded")
+        if sim.renders_live_state:
+            with sim.lock:
+                return sim.render(settings.camera, settings.width, settings.height, fmt="jpeg"), "image/jpeg", {"t": round(sim.time, 3)}
         if _assembly_enabled():
             with sim.lock:
                 if self._source is not sim.model:

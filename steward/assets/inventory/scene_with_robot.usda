@@ -1,0 +1,287 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    subLayers = [
+        @scene_assembled.usda@
+    ]
+    upAxis = "Z"
+)
+
+over "World"
+{
+    def Xform "Robot" (
+        customData = {
+            string units_assumption = "Source metersPerUnit=0.01 but numeric geometry and joint distances interpreted as meters; no 0.01 scale applied. Requires real dimensions to calibrate."
+        }
+        prepend references = @robots/robot_source.usd@
+    )
+    {
+        float xformOp:rotateZ = 90
+        double3 xformOp:translate = (0, -1.05, 0.322)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+        over "physicsScene" (
+            active = false
+        )
+        {
+        }
+
+        over "split_aloha_mid_360_with_piper"
+        {
+            over "split_aloha_mid_360_with_piper"
+            {
+                over "root_joint"
+                {
+                    point3f physics:localPos0 = (0, -1.05, 0.322)
+                    point3f physics:localPos1 = (0, 0, 0)
+                    quatf physics:localRot0 = (0.70710677, 0, 0, 0.70710677)
+                    quatf physics:localRot1 = (1, 0, 0, 0)
+                }
+
+                over "box_link"
+                {
+                    over "lifting_joint"
+                    {
+                        float drive:linear:physics:targetPosition = 0
+                    }
+                }
+
+                over "lifting_link"
+                {
+                    over "collisions" (
+                        prepend apiSchemas = ["PhysicsMeshCollisionAPI"]
+                    )
+                    {
+                        uniform token physics:approximation = "convexHull"
+                    }
+                }
+
+                over "fl_steering_wheel_link"
+                {
+                    over "fl_wheel"
+                    {
+                        float drive:angular:physics:targetPosition = 0
+                    }
+                }
+
+                over "fr_steering_wheel_link"
+                {
+                    over "fr_wheel"
+                    {
+                        float drive:angular:physics:targetPosition = 0
+                    }
+                }
+
+                over "rl_steering_wheel_link"
+                {
+                    over "rl_wheel"
+                    {
+                        float drive:angular:physics:targetPosition = 0
+                    }
+                }
+
+                over "rr_steering_wheel_link"
+                {
+                    over "rr_wheel"
+                    {
+                        float drive:angular:physics:targetPosition = 0
+                    }
+                }
+
+                over "base_link"
+                {
+                    over "fl_steering_joint"
+                    {
+                        float drive:angular:physics:targetPosition = 0
+                    }
+
+                    over "fr_steering_joint"
+                    {
+                        float drive:angular:physics:targetPosition = 0
+                    }
+
+                    over "rl_steering_joint"
+                    {
+                        float drive:angular:physics:targetPosition = 0
+                    }
+
+                    over "rr_steering_joint"
+                    {
+                        float drive:angular:physics:targetPosition = 0
+                    }
+                }
+
+                over "fr"
+                {
+                    over "arm_base"
+                    {
+                        over "fr_joint1"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link1"
+                    {
+                        over "fr_joint2"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link2"
+                    {
+                        over "fr_joint3"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link3"
+                    {
+                        over "fr_joint4"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link4"
+                    {
+                        over "fr_joint5"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link5"
+                    {
+                        over "fr_joint6"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link6"
+                    {
+                        over "fr_joint7"
+                        {
+                            float drive:linear:physics:targetPosition = 0
+                        }
+                    }
+                }
+
+                over "fl"
+                {
+                    over "arm_base"
+                    {
+                        over "fl_joint1"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link1"
+                    {
+                        over "fl_joint2"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link2"
+                    {
+                        over "fl_joint3"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link3"
+                    {
+                        over "fl_joint4"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link4"
+                    {
+                        over "fl_joint5"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link5"
+                    {
+                        over "fl_joint6"
+                        {
+                            float drive:angular:physics:targetPosition = 0
+                        }
+                    }
+
+                    over "link6"
+                    {
+                        over "fl_joint7"
+                        {
+                            float drive:linear:physics:targetPosition = 0
+                        }
+                    }
+                }
+
+                over "dummy_base_x" (
+                    prepend apiSchemas = ["PhysicsMassAPI"]
+                )
+                {
+                    point3f physics:centerOfMass = (0, 0, 0)
+                    float3 physics:diagonalInertia = (0.0001, 0.0001, 0.0001)
+                    float physics:mass = 0.01
+                    quatf physics:principalAxes = (1, 0, 0, 0)
+
+                    over "mobile_translate_x"
+                    {
+                        float drive:linear:physics:targetPosition = 0
+                    }
+                }
+
+                over "dummy_base_y" (
+                    prepend apiSchemas = ["PhysicsMassAPI"]
+                )
+                {
+                    point3f physics:centerOfMass = (0, 0, 0)
+                    float3 physics:diagonalInertia = (0.0001, 0.0001, 0.0001)
+                    float physics:mass = 0.01
+                    quatf physics:principalAxes = (1, 0, 0, 0)
+
+                    over "mobile_translate_y"
+                    {
+                        float drive:linear:physics:targetPosition = 0
+                    }
+                }
+
+                over "dummy_base_rotate" (
+                    prepend apiSchemas = ["PhysicsMassAPI"]
+                )
+                {
+                    point3f physics:centerOfMass = (0, 0, 0)
+                    float3 physics:diagonalInertia = (0.0001, 0.0001, 0.0001)
+                    float physics:mass = 0.01
+                    quatf physics:principalAxes = (1, 0, 0, 0)
+
+                    over "mobile_rotate"
+                    {
+                        float drive:angular:physics:targetPosition = 0
+                    }
+                }
+            }
+        }
+    }
+
+    def PhysicsScene "PhysicsScene"
+    {
+        vector3f physics:gravityDirection = (0, 0, -1)
+        float physics:gravityMagnitude = 9.81
+    }
+}
+

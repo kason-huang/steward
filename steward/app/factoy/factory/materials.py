@@ -62,8 +62,8 @@ class Materials:
 
     def reset(self, key, body):
         materials = material_rows(body.get("materials"))
-        if not materials or any(row["quantity"] != 3 for row in materials):
-            raise HttpError(400, "案例库存须为每种物料 3 件")
+        if not materials or len({row["material_code"] for row in materials}) != len(materials):
+            raise HttpError(400, "案例库存不能为空且每种物料须对应一个库位")
         with reset_database(self.path, key) as db:
             if db is not None:
                 for table in ("picks", "stock", "materials"):

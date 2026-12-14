@@ -1,0 +1,15 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    subLayers = [
+        @inventory_layout.usda@,
+        @scene_task.usda@
+    ]
+    upAxis = "Z"
+)
+
+def Xform "World"
+{
+}
+

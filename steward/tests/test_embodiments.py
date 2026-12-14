@@ -131,13 +131,14 @@ def test_the_runtime_keeper_runs_one_process_of_the_right_kind_per_robot(kitchen
             self.url = f"http://ego/{embodiment}/{api_port}"
             robot = call("GET", f"{robot_url}/identity")
             identities[self.url] = EgoIdentity.create(robot["robotId"], embodiment, skills=("pick",))
+            self.status = None
             started.append(self)
 
         def stop(self) -> None:
             stopped.append(self)
 
-        def check(self) -> None:
-            pass
+        def exit_status(self) -> int | None:
+            return self.status
 
     monkeypatch.setattr(cli, "_EgoProcess", FakeProcess)
     monkeypatch.setattr(EgoIdentity, "read", identities.__getitem__)
@@ -184,10 +185,17 @@ def test_the_runtime_keeper_runs_one_process_of_the_right_kind_per_robot(kitchen
         assert order[-2:] == ["retire", "start"]
         assert stopped[-1] is started[2] and len(started) == 4 and started[3].embodiment == "steward-bot"
         assert host.ego_apis == {"w:robot-1": started[3].url}
+
+        started[3].status = 1
+        keeper.check(host)
+        assert host.ego_apis == {}
+        _pump_while(host, lambda: call("POST", f"{host.wca.url}/wca/episode", {"action": "reset"}, timeout=180))
+        assert len(started) == 5 and started[4].embodiment == "steward-bot"
+        assert host.ego_apis == {"w:robot-1": started[4].url}
     finally:
         keeper.stop()
         host.stop()
-    assert set(stopped) == set(started)
+    assert set(stopped) == set(started) - {started[3]}
 
 
 def test_factory_case_reset_retires_ego_before_reloading_same_body(kitchen_root, tmp_path, monkeypatch):

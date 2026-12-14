@@ -1,0 +1,13 @@
+- id: credentials
+  disabled: false
+  config:
+    watch: false
+- id: llm-pi-ai
+  config:
+    providers:
+      openai-codex:
+        transport: sse
+- id: agent-default-model
+  config:
+    provider: openai-codex
+    model: gpt-6.1-sol

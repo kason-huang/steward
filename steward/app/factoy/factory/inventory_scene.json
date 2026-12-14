@@ -1,0 +1,85 @@
+{
+  "name": "inventory",
+  "robot": "w:inventory-robot",
+  "view": {
+    "lookat": [
+      0,
+      -0.3,
+      1
+    ],
+    "distance": 5,
+    "azimuth": 65,
+    "elevation": -20
+  },
+  "basket": {
+    "entity": "w:order-basket",
+    "label": "面向货架左侧备料台上的橙色拣料篮"
+  },
+  "delivery": {
+    "entity": "w:delivery-table",
+    "label": "面向货架右侧的蓝色交付台",
+    "code": "D01"
+  },
+  "slots": [
+    {
+      "material_code": "M01",
+      "name": "线缆袋 A",
+      "location_code": "top_0",
+      "label": "面向货架上层左框",
+      "quantity": 8
+    },
+    {
+      "material_code": "M02",
+      "name": "纸盒 A",
+      "location_code": "top_1",
+      "label": "面向货架上层中框",
+      "quantity": 6
+    },
+    {
+      "material_code": "M03",
+      "name": "线缆袋 B",
+      "location_code": "top_2",
+      "label": "面向货架上层右框",
+      "quantity": 4
+    },
+    {
+      "material_code": "M04",
+      "name": "线缆袋 C",
+      "location_code": "middle_0",
+      "label": "面向货架中层左框",
+      "quantity": 14
+    },
+    {
+      "material_code": "M05",
+      "name": "纸盒 B",
+      "location_code": "middle_1",
+      "label": "面向货架中层中框",
+      "quantity": 8
+    },
+    {
+      "material_code": "M06",
+      "name": "线缆袋 D",
+      "location_code": "middle_2",
+      "label": "面向货架中层右框",
+      "quantity": 7
+    },
+    {
+      "material_code": "M07",
+      "name": "纸盒 C",
+      "location_code": "bottom_1",
+      "label": "面向货架下层中框",
+      "quantity": 10
+    },
+    {
+      "material_code": "M08",
+      "name": "纸盒 D",
+      "location_code": "bottom_2",
+      "label": "面向货架下层右框",
+      "quantity": 10
+    }
+  ],
+  "default_order": [
+    "M04",
+    "M07"
+  ]
+}

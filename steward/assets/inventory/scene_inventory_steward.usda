@@ -1,0 +1,86 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    subLayers = [@scene_inventory.usda@]
+    upAxis = "Z"
+)
+
+over "World"
+{
+    over "Task" (active = false) {}
+
+    over "Inventory"
+    {
+        over "middle_2"
+        {
+            over "Item_1_0" (active = false) {}
+            over "Item_1_1" (active = false) {}
+            over "Item_1_2" (active = false) {}
+            over "Item_1_3" (active = false) {}
+        }
+
+        over "bottom_2"
+        {
+            over "Item_0_0" (references = @inventory/carton_large_5kg.usda@)
+            {
+                double3 xformOp:translate = (-0.14, -0.23, 0.01)
+            }
+
+            over "Item_0_1" (references = @inventory/carton_small_500g.usda@)
+            {
+                double3 xformOp:translate = (-0.14, -0.115, 0.01)
+            }
+
+            over "Item_0_2" (references = @inventory/carton_small_5kg.usda@)
+            {
+                double3 xformOp:translate = (-0.14, 0, 0.01)
+            }
+
+            over "Item_0_3" (references = @inventory/carton_large_500g.usda@)
+            {
+                double3 xformOp:translate = (-0.14, 0.115, 0.01)
+            }
+
+            over "Item_0_4" (references = @inventory/carton_large_5kg.usda@)
+            {
+                double3 xformOp:translate = (-0.14, 0.23, 0.01)
+            }
+
+            over "Item_0_5" (active = false) {}
+            over "Item_0_6" (active = false) {}
+        }
+    }
+
+    over "InventoryFixtures"
+    {
+        over "middle_2"
+        {
+            over "Guide_1_0_0" (active = false) {}
+            over "Guide_1_0_2" (active = false) {}
+            over "Guide_1_1_0" (active = false) {}
+            over "Guide_1_1_2" (active = false) {}
+            over "Guide_1_2_0" (active = false) {}
+            over "Guide_1_2_2" (active = false) {}
+            over "Guide_1_3_0" (active = false) {}
+            over "Guide_1_3_2" (active = false) {}
+        }
+        over "bottom_2"
+        {
+            over "Guide_0_0_0" (active = false) {}
+            over "Guide_0_0_2" (active = false) {}
+            over "Guide_0_1_0" (active = false) {}
+            over "Guide_0_1_2" (active = false) {}
+            over "Guide_0_2_0" (active = false) {}
+            over "Guide_0_2_2" (active = false) {}
+            over "Guide_0_3_0" (active = false) {}
+            over "Guide_0_3_2" (active = false) {}
+            over "Guide_0_4_0" (active = false) {}
+            over "Guide_0_4_2" (active = false) {}
+            over "Guide_0_5_0" (active = false) {}
+            over "Guide_0_5_2" (active = false) {}
+            over "Guide_0_6_0" (active = false) {}
+            over "Guide_0_6_2" (active = false) {}
+        }
+    }
+}

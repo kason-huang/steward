@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 SKILLS = ('complete_assembly', 'regrasp_upright', 'assemble_onto', 'fasten_onto',
           'seat_screw', 'drive_screw', 'flip_assembly', 'insert_screw_into_hole',
-          'navigate', 'pick', 'place', 'pour', 'wipe', 'open', 'close',
+          'move_lift', 'navigate', 'pick', 'place', 'pour', 'wipe', 'open', 'close',
           '_assembly_observe', '_inhand_view', '_pivot_align', '_simple_driver',
           '_fastener_contact', '_fastener_reset', '_stage_screw', '_upright_tool', '__invalid__')
 
@@ -56,7 +56,7 @@ def surface(check_catalog=False):
     executor._begin = lambda *args: None
     executor._state = lambda: {'stamp': 0}
     calls = []
-    for method in ('_fasten', '_assemble_onto', '_drive', '_pick', '_place', '_place_floor',
+    for method in ('_fasten', '_assemble_onto', '_move_lift', '_drive', '_pick', '_place', '_place_floor',
                    '_open', '_close', '_pour', '_wipe', '_drive_screw', '_insert_screw_into_hole'):
         if hasattr(executor, method):
             setattr(executor, method, lambda *args, method=method: calls.append(method))

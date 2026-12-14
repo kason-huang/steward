@@ -79,3 +79,25 @@ done
 在订单页选择物料并创建订单，进入详情页，等场景就绪后点击「启动任务」。操作细节见 [工厂拣料运行说明](docs/factory-picking-run.md)。
 
 确认没有进行中的任务后，在上述前台终端按 4、3、2、1 的顺序分别按 Ctrl+C 停止服务。订单和库存保存在 `var/factory/` 下的 SQLite 文件中。
+
+## Inventory 与 Isaac Sim
+
+在内层 `steward/` 目录启动。使用已配置的 Ego Harness 和 Isaac Sim 5.1 Python 环境。按 [Steward 说明](../../README.zh.md) 设置许可环境变量和 `STEWARD_ISAAC_PYTHON`。下列四条启动命令分别在不同终端运行，各终端先设置相同的配置与目录。
+
+```sh
+cfg=app/factoy/factory/inventory_scene.json
+root="$PWD/var/factory-inventory"
+mkdir -p "$root/robot"
+test -e "$root/robot/profiles" || ln -s "$PWD/var/dsh/robot-1/profiles" "$root/robot/profiles"
+```
+
+```sh
+.venv/bin/python -m steward.factory --config "$cfg" materials --port 7502 --orders http://127.0.0.1:7501
+.venv/bin/python -m steward.factory --config "$cfg" orders --port 7501 --materials http://127.0.0.1:7502
+.venv/bin/python -m steward.cli --root "$root/world" up --scenario inventory --simulator isaac-sim --phase phase0 --wca-port 7490 --robot-port 7491 --api-port 7492 --no-dispatch-task --world-harness "" --robot-harness "$root/robot" --speed max --turn-budget-s 1600
+.venv/bin/python -m steward.factory --config "$cfg" console --port 7500 --orders http://127.0.0.1:7501 --materials http://127.0.0.1:7502 --world http://127.0.0.1:7490 --robot-home "$root/robot"
+```
+
+通过端口转发访问 [Factory Console](http://127.0.0.1:7500/)。Inventory 使用内置场景，跳过原有的 `steward.factory scene` 步骤。若指定其他数据目录，三个业务进程应统一传入 `--data`。两个场景的同名物料编码互相独立。
+
+面向货架，左台是橙色拣料篮，右侧蓝台是 D01。九个框中左下为空，其余八框共 67 件。「数据初始化」载入默认样例后提交，可创建 M04（中左线缆袋）和 M07（下中纸盒）各一件的订单。提交初始化保留已有余额，也不会移动实物。需要归档旧订单并恢复实物和初始库存时，使用「案例重置」。

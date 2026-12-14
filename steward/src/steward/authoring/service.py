@@ -29,6 +29,7 @@ from steward.assets.validator import validate_template
 from steward.authoring.merom import build_merom_house, merom_house_spec
 from steward.authoring.robot_tests import RETIRED_ROBOT_TESTS, ROBOT_TESTS, TEST_ASSETS, RobotTest
 from steward.embodiments import EMBODIMENTS, describe, scenario_embodiments
+from steward.inventory import BODY_ID, BODY_LABEL, ROBOT_ID, SCENARIO_NAME
 from steward.math3d import pose_compose, quat_from_yaw, yaw_from_quat
 from steward.scene.extent import entity_obb
 from steward.scene.mjcf import build_mjcf
@@ -232,6 +233,8 @@ class AuthoringService:
                           if e["asset"] in EMBODIMENTS}
             out[name] = {"name": name, "task": builtin["task"], "mission": builtin.get("mission"),
                          "robots": robots, "built": False}
+        out.setdefault(SCENARIO_NAME, {"name": SCENARIO_NAME, "task": "", "robots": {ROBOT_ID: describe(BODY_ID)}, "built": True,
+                                     "fixedBody": BODY_LABEL})
         return [out[name] for name in sorted(out)]
 
     def ensure_scenario(self, name: str) -> None:

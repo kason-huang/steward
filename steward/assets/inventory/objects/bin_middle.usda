@@ -1,0 +1,404 @@
+#usda 1.0
+(
+    defaultPrim = "Asset"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Asset" (
+    customData = {
+        string asset_role = "independent_open_bin_static_review"
+        string asset_source = "locally authored parametric USD; no Gaussian splats or scan mesh"
+    }
+)
+{
+    def "Bottom"
+    {
+        def Cube "Visual" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </Asset/Materials/GreenPlastic>
+            double size = 1
+            float3 xformOp:scale = (0.559, 0.534, 0.008)
+            double3 xformOp:translate = (0, 0, 0.004)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            rel material:binding:physics = </Asset/Materials/Contact>
+            double size = 1
+            token visibility = "invisible"
+            float3 xformOp:scale = (0.559, 0.534, 0.008)
+            double3 xformOp:translate = (0, 0, 0.004)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def "Wall0"
+    {
+        def Mesh "Visual" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]
+            rel material:binding = </Asset/Materials/GreenPlastic>
+            point3f[] points = [(-0.2795, -0.26301986, 0.00039801488), (0.2795, -0.26301986, 0.00039801488), (0.2975, -0.28101984, 0.18039802), (-0.2975, -0.28101984, 0.18039802), (-0.2795, -0.27098015, -0.00039801488), (0.2795, -0.27098015, -0.00039801488), (0.2975, -0.28898016, 0.17960198), (-0.2975, -0.28898016, 0.17960198)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "Collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]
+            rel material:binding:physics = </Asset/Materials/Contact>
+            uniform token physics:approximation = "convexHull"
+            point3f[] points = [(-0.2795, -0.26301986, 0.00039801488), (0.2795, -0.26301986, 0.00039801488), (0.2975, -0.28101984, 0.18039802), (-0.2975, -0.28101984, 0.18039802), (-0.2795, -0.27098015, -0.00039801488), (0.2795, -0.27098015, -0.00039801488), (0.2975, -0.28898016, 0.17960198), (-0.2975, -0.28898016, 0.17960198)]
+            uniform token subdivisionScheme = "none"
+            token visibility = "invisible"
+        }
+    }
+
+    def "Wall1"
+    {
+        def Mesh "Visual" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]
+            rel material:binding = </Asset/Materials/GreenPlastic>
+            point3f[] points = [(0.27551985, -0.267, 0.00039801488), (0.27551985, 0.267, 0.00039801488), (0.29351985, 0.285, 0.18039802), (0.29351985, -0.285, 0.18039802), (0.28348014, -0.267, -0.00039801488), (0.28348014, 0.267, -0.00039801488), (0.30148014, 0.285, 0.17960198), (0.30148014, -0.285, 0.17960198)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "Collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]
+            rel material:binding:physics = </Asset/Materials/Contact>
+            uniform token physics:approximation = "convexHull"
+            point3f[] points = [(0.27551985, -0.267, 0.00039801488), (0.27551985, 0.267, 0.00039801488), (0.29351985, 0.285, 0.18039802), (0.29351985, -0.285, 0.18039802), (0.28348014, -0.267, -0.00039801488), (0.28348014, 0.267, -0.00039801488), (0.30148014, 0.285, 0.17960198), (0.30148014, -0.285, 0.17960198)]
+            uniform token subdivisionScheme = "none"
+            token visibility = "invisible"
+        }
+    }
+
+    def "Wall2"
+    {
+        def Mesh "Visual" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]
+            rel material:binding = </Asset/Materials/GreenPlastic>
+            point3f[] points = [(0.2795, 0.26301986, 0.00039801488), (-0.2795, 0.26301986, 0.00039801488), (-0.2975, 0.28101984, 0.18039802), (0.2975, 0.28101984, 0.18039802), (0.2795, 0.27098015, -0.00039801488), (-0.2795, 0.27098015, -0.00039801488), (-0.2975, 0.28898016, 0.17960198), (0.2975, 0.28898016, 0.17960198)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "Collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]
+            rel material:binding:physics = </Asset/Materials/Contact>
+            uniform token physics:approximation = "convexHull"
+            point3f[] points = [(0.2795, 0.26301986, 0.00039801488), (-0.2795, 0.26301986, 0.00039801488), (-0.2975, 0.28101984, 0.18039802), (0.2975, 0.28101984, 0.18039802), (0.2795, 0.27098015, -0.00039801488), (-0.2795, 0.27098015, -0.00039801488), (-0.2975, 0.28898016, 0.17960198), (0.2975, 0.28898016, 0.17960198)]
+            uniform token subdivisionScheme = "none"
+            token visibility = "invisible"
+        }
+    }
+
+    def "Wall3"
+    {
+        def Mesh "Visual" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]
+            rel material:binding = </Asset/Materials/GreenPlastic>
+            point3f[] points = [(-0.27551985, 0.267, 0.00039801488), (-0.27551985, -0.267, 0.00039801488), (-0.29351985, -0.285, 0.18039802), (-0.29351985, 0.285, 0.18039802), (-0.28348014, 0.267, -0.00039801488), (-0.28348014, -0.267, -0.00039801488), (-0.30148014, -0.285, 0.17960198), (-0.30148014, 0.285, 0.17960198)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "Collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]
+            rel material:binding:physics = </Asset/Materials/Contact>
+            uniform token physics:approximation = "convexHull"
+            point3f[] points = [(-0.27551985, 0.267, 0.00039801488), (-0.27551985, -0.267, 0.00039801488), (-0.29351985, -0.285, 0.18039802), (-0.29351985, 0.285, 0.18039802), (-0.28348014, 0.267, -0.00039801488), (-0.28348014, -0.267, -0.00039801488), (-0.30148014, -0.285, 0.17960198), (-0.30148014, 0.285, 0.17960198)]
+            uniform token subdivisionScheme = "none"
+            token visibility = "invisible"
+        }
+    }
+
+    def Cube "Rim0_180" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.607, 0.012, 0.012)
+        double3 xformOp:translate = (0, -0.285, 0.18)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rim0_140" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.607, 0.012, 0.012)
+        double3 xformOp:translate = (0, -0.285, 0.1404)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib0_0" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (-0.2975, -0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib0_1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (-0.1983333333333333, -0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib0_2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (-0.09916666666666665, -0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib0_3" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (0, -0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib0_4" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (0.09916666666666668, -0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib0_5" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (0.19833333333333336, -0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib0_6" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (0.2975, -0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rim2_180" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.607, 0.012, 0.012)
+        double3 xformOp:translate = (0, 0.285, 0.18)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rim2_140" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.607, 0.012, 0.012)
+        double3 xformOp:translate = (0, 0.285, 0.1404)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib2_0" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (-0.2975, 0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib2_1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (-0.1983333333333333, 0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib2_2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (-0.09916666666666665, 0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib2_3" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (0, 0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib2_4" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (0.09916666666666668, 0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib2_5" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (0.19833333333333336, 0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Rib2_6" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.009, 0.012, 0.18)
+        double3 xformOp:translate = (0.2975, 0.27899999999999997, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "SideRim0" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.014, 0.57, 0.012)
+        double3 xformOp:translate = (-0.2975, 0, 0.18)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "SideRim2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Asset/Materials/GreenPlastic>
+        double size = 1
+        float3 xformOp:scale = (0.014, 0.57, 0.012)
+        double3 xformOp:translate = (0.2975, 0, 0.18)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Scope "Materials"
+    {
+        def Material "Contact" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.5
+            float physics:restitution = 0
+            float physics:staticFriction = 0.6
+        }
+
+        def Material "GreenPlastic"
+        {
+            token outputs:surface.connect = </Asset/Materials/GreenPlastic/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.015, 0.42, 0.095)
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.38
+                token outputs:surface
+            }
+        }
+    }
+}
+

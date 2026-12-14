@@ -99,6 +99,8 @@ def describe(embodiment_id: str | None, body_id: str | None = None) -> dict:
 
 def scenario_embodiments(scenario: dict) -> dict[str, dict]:
     """Robot id -> :func:`describe` entry for every robot a loaded scenario lists."""
+    if not scenario["robots"]:
+        return {}
     entities = {e["id"]: e for e in scenario["sceneState"]["entities"]}
     out = {}
     for rid in scenario["robots"]:

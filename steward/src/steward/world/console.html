@@ -151,6 +151,11 @@
   .thinking-conclusion { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line);
                          color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .pill.running { color: #8fe0b8; } .pill.recovering, .pill.escaping { color: #ffd27a; } .pill.waiting-operator { color: #ff8a8a; }
+  .model-only .with-runtime { display: none; }
+  .model-only .top, .model-only .panes, .model-only .grid3 { grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 960px) {
+    .model-only .wrap { grid-template-columns: minmax(0, 2.4fr) minmax(240px, 1fr); align-items: start; }
+  }
 </style>
 </head>
 <body>
@@ -165,7 +170,7 @@
     <option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option>
     <option value="4">4×</option><option value="8">8×</option><option value="max">最快</option>
   </select>
-  <select id="phase" title="功能级别：系统各模块运行在哪个 Phase 的实现上；运行中可切换，用于对比与调试"></select>
+  <select class="with-runtime" id="phase" title="功能级别：系统各模块运行在哪个 Phase 的实现上；运行中可切换，用于对比与调试"></select>
   <select id="fps" title="渲染帧率：世界视图（主机渲染线程）与自我态视图（机器人端渲染线程）按同一帧时钟以此帧率渲染；机器人相机按此帧率请求；控制台状态刷新最多每秒 5 次">
     <option value="25">25 fps</option><option value="10">10 fps</option><option value="5">5 fps</option>
     <option value="3">3 fps</option><option value="1">1 fps</option>
@@ -180,7 +185,7 @@
   <div class="top">
   <section class="card">
     <h2>
-      斜视主视图（两个面板共用同一相机）
+      <span>斜视主视图<span class="with-runtime">（两个面板共用同一相机）</span></span>
       <span class="spacer"></span>
       <button data-view="south" class="on">斜上方·南</button>
       <button data-view="southeast">斜上方·东南</button>
@@ -198,7 +203,7 @@
           <div class="hint" id="worldViewHint">点击后 WASD 移动 · Shift 加速 · 拖动原地转头 · 滚轮缩放</div>
         </div>
       </div>
-      <div>
+      <div class="with-runtime">
         <div class="pane-title"><span class="dot" style="background:var(--ego)"></span>Ego State
           <span class="sub" id="egoSub">机器人自我态（同一转换器渲染）</span>
           <button id="showLocalization" type="button" aria-pressed="false">定位建图</button></div>
@@ -228,12 +233,12 @@
     </div>
     <div class="legend">
       <label><input type="checkbox" id="showGtLabels">World：物体标签</label>
-      <label><input type="checkbox" id="showEgoLabels">Ego：物体标签</label>
-      <label><input type="checkbox" id="showSigma" checked>Ego：2σ 不确定度</label>
-      <label><input type="checkbox" id="showError" checked>Ego：到真实位置的误差线</label>
+      <label class="with-runtime"><input type="checkbox" id="showEgoLabels">Ego：物体标签</label>
+      <label class="with-runtime"><input type="checkbox" id="showSigma" checked>Ego：2σ 不确定度</label>
+      <label class="with-runtime"><input type="checkbox" id="showError" checked>Ego：到真实位置的误差线</label>
     </div>
   </section>
-  <section class="card chat">
+  <section class="card chat with-runtime">
     <h2>操作员对话 <span class="pill" id="chatStatus"></span>
       <span class="spacer"></span><button id="egoAlertAck" class="alert-ack" hidden title="确认当前告警：Ego State 窗口停止闪烁，被监测暂停的仿真继续">解除告警</button><button id="chatStop" title="停止当前目标的本轮任务">停止</button><button id="chatReset">新会话</button></h2>
     <div class="targets">
@@ -249,7 +254,7 @@
   </section>
   </div>
   <div class="grid3">
-    <section class="card">
+    <section class="card with-runtime">
       <h2 id="robotCamLabel">机器人相机</h2>
       <div id="robotCamList">
         <div class="cam" data-sensor="head_camera"><p class="caption" id="camCaption-head_camera">头部相机 · 顶部/前方主视角（垂直视野 60°，俯 30°）</p>
@@ -271,18 +276,18 @@
         <div class="caption" id="samLabels-wide_camera"></div></div>
     </section>
     <section class="card">
-      <h2>俯视地图（蓝：真实状态　橙：自我态）</h2>
+      <h2>俯视地图<span class="with-runtime">（蓝：真实状态　橙：自我态）</span></h2>
       <canvas class="plain" id="map" width="700" height="560"></canvas>
     </section>
     <section class="card">
-      <h2>Observer 指标</h2>
-      <table id="metrics"></table>
-      <canvas class="plain" id="chart" width="700" height="150" style="margin-top:10px"></canvas>
+      <h2 class="with-runtime">Observer 指标</h2>
+      <table class="with-runtime" id="metrics"></table>
+      <canvas class="plain with-runtime" id="chart" width="700" height="150" style="margin-top:10px"></canvas>
       <h2 style="margin-top:12px">事件</h2>
       <ol class="events" id="events"></ol>
     </section>
   </div>
-  <section class="card" id="planCard">
+  <section class="card with-runtime" id="planCard">
     <h2>机器人计划 <span class="pill" id="planState"></span><span class="sub" id="planMeta"></span></h2>
     <div id="planBody" class="task">机器人尚未发布计划</div>
     <h2 style="margin-top:14px">当前思考 <span class="sub" id="thinkMeta"></span></h2>
@@ -785,6 +790,7 @@ async function refresh() {
   const epoch = viewEpoch;
   try {
     state = await api('GET', '/console/state');
+    document.body.classList.toggle('model-only', !!state.fixedBody && !Object.keys(state.robots || {}).length);
     showError(null);
     syncOrderControls();
     if (!state.loaded) { stopNavigation(false); setText($('clock'), '未加载 Episode'); return; }
@@ -1067,7 +1073,8 @@ function renderTarget() {
   const t = TARGETS[chatTarget];
   document.querySelectorAll('[data-target]').forEach(b => b.classList.toggle('on', b.dataset.target === chatTarget));
   $('chatInput').placeholder = t.placeholder;
-  $('chatChips').innerHTML = t.chips.map(c => `<button>${esc(c)}</button>`).join('');
+  const chips = state?.chatExamples?.[chatTarget] || t.chips;
+  $('chatChips').innerHTML = chips.map(c => `<button>${esc(c)}</button>`).join('');
   $('chatChips').querySelectorAll('button').forEach(b => b.onclick = () => { $('chatInput').value = b.textContent; $('chatInput').focus(); });
   renderStatus();
 }
@@ -1218,6 +1225,7 @@ function renderRobotStatus(chat) {
   if (nearBottom) box.scrollTop = box.scrollHeight;
 }
 async function refreshChat() {
+  if (document.body.classList.contains('model-only')) return;
   try {
     const endpoint = observerOrder ? `/api/orders/${encodeURIComponent(observerOrder)}/diagnostics` : '/console/chat';
     chatState = await api('GET', `${endpoint}?activity=${activityLast}`);
@@ -1384,7 +1392,7 @@ function fillScenarios(preferred) {
   sel.innerHTML = catalog.map(s => {
     const opt = document.createElement('option');
     opt.value = s.name;
-    const own = bodyLabel(s.robots);
+    const own = s.fixedBody || bodyLabel(s.robots);
     opt.textContent = (s.built ? s.name : `${s.name} · 首次加载时构建`);
     opt.title = `${s.task || ''}${own ? `\n场景建模时的本体：${own}` : ''}`;
     return opt.outerHTML;
@@ -1404,13 +1412,21 @@ function renderBodies() {
     if (want && bodies.some(b => b.id === want)) sel.value = want;
   }
   const body = bodies.find(b => b.id === sel.value) || {};
-  const running = state && state.embodiments ? bodyLabel(state.embodiments) : null;
+  const running = state?.fixedBody || (state && state.embodiments ? bodyLabel(state.embodiments) : null);
   sel.title = `${body.label || '本体'}${body.description ? '\n' + body.description : ''}`
     + (running ? `\n\n当前运行：${running}` : '');
   updateLoadButton();
 }
 // Say it on the button when loading would mean a different body, so the confirm is no surprise.
 function updateLoadButton() {
+  const fixedBody = catalog.find(s => s.name === $('scenario').value)?.fixedBody;
+  const select = $('body');
+  let fixed = select.querySelector('option[data-fixed]');
+  if (fixedBody) {
+    if (!fixed) { fixed = new Option(fixedBody, ''); fixed.dataset.fixed = ''; select.add(fixed); }
+    fixed.selected = true;
+  } else if (fixed) { fixed.remove(); }
+  select.disabled = !!fixedBody;
   const switching = !!(state && state.loaded && loadedBody() && selectedBody() && loadedBody() !== selectedBody());
   $('load').textContent = switching ? '加载（换本体）' : '加载';
   $('load').title = switching
@@ -1430,7 +1446,9 @@ function renderRobotTarget() {
   TARGETS.robot.placeholder = `给 ${rid ? rid.replace(/^w:/, '') : '机器人'} 下达新任务`
     + '（Ego Harness 执行），Enter 发送，Shift+Enter 换行';
   const skills = (state.robots[rid] || {}).embodiment || {};
-  TARGETS.robot.empty = skills.skills === false
+  TARGETS.robot.empty = !state.task && skills.skills
+    ? '选择一条示例或输入指令。机器人会结合自己的感知执行并报告结果。'
+    : skills.skills === false
     ? '这个本体的 Ego API 目前只发布自我态、没有技能接口，Ego Harness 任务没有可调用的动作。'
     : '给机器人下达新任务；本轮对话期间机器人由操作员接管，后台循环搬运暂停，结束后自动继续。机器人只能依靠自己的感知（Ego State）。';
   if (chatTarget === 'robot') $('chatInput').placeholder = TARGETS.robot.placeholder;
@@ -1453,9 +1471,9 @@ $('load').onclick = async () => {
   const name = $('scenario').value;
   const target = catalog.find(s => s.name === name);
   const body = selectedBody();
-  const now = state && state.loaded ? bodyLabel(state.embodiments) : null;
-  const next = (bodies.find(b => b.id === body) || {}).label;
-  if (now && next && loadedBody() !== body && !confirm(
+  const now = state?.fixedBody || (state && state.loaded ? bodyLabel(state.embodiments) : null);
+  const next = target?.fixedBody || (bodies.find(b => b.id === body) || {}).label;
+  if (now && next && now !== next && !confirm(
     `切换本体：${now} → ${next}\n\n本体编译在世界模型里，这不是热切换：会重开 Episode，停掉当前机器人的运行时，再拉起新本体的运行时。继续？`)) return;
   if (target && !target.built) setText($('clock'), '正在构建场景…');
   try { await api('POST', '/wca/episode', { action: 'load', scenario: name, body }); viewKey = ''; refresh(); loadScenarios(); } catch (e) { showError(e); }

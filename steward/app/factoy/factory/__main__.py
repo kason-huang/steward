@@ -17,7 +17,7 @@ DEFAULT_ROOT = Path("var/factory")
 def main():
     parser = argparse.ArgumentParser(prog="python -m steward.factory")
     parser.add_argument("--config", type=Path, default=DEFAULT_SCENE)
-    parser.add_argument("--data", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--data", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     scene = commands.add_parser("scene")
     scene.add_argument("--world-data", type=Path, required=True)
@@ -43,6 +43,8 @@ def main():
             balances = {row["location_code"]: row["available_quantity"] for row in call("GET", args.materials + "/stock")}
         print(build(config, args.world_data, balances))
         return
+    if args.data is None:
+        args.data = Path("var/factory-inventory") if config["name"] == "inventory" else DEFAULT_ROOT
     args.data.mkdir(parents=True, exist_ok=True)
     match args.command:
         case "materials":

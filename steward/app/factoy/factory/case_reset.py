@@ -17,7 +17,7 @@ def reset_id(value):
 
 
 def case_config(config):
-    slots = [{**slot, "quantity": 3} for slot in config["slots"]]
+    slots = config["slots"]
     if len({slot["material_code"] for slot in slots}) != len(slots):
         raise HttpError(400, "案例重置要求每种物料对应一个库位")
     try:
@@ -56,7 +56,11 @@ def reload_case(host, episode, key, config):
         temp = archive.with_suffix(".tmp")
         temp.write_text(json.dumps(host.sim.world_state(), ensure_ascii=False), encoding="utf-8")
         temp.replace(archive)
-    build(config, host.authoring.root)
+    if config["name"] == "inventory":
+        if not host.isaac_python:
+            raise HttpError(409, "Inventory 拣料需要 Isaac Sim")
+    else:
+        build(config, host.authoring.root)
     # The rebuilt case starts at time zero. Retire the runtime and its waits for the old clock.
     result = episode({}, {"action": "load", "scenario": config["name"], "body": None}, restart_ego=True)
     host.clear_transcripts()

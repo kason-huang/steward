@@ -46,6 +46,13 @@ const lineProgress = progress.querySelector('.order-lines');
 const orderResult = progress.querySelector('.order-result');
 const pickTable = progress.querySelector('.order-picks');
 const labels = { user: '任务', assistant: 'Ego Harness', tool: '工具', system: '系统', error: '错误' };
+const materialNames = new Map();
+
+function materialLabel(code) {
+  const name = materialNames.get(code);
+  return name ? code + ' · ' + name : code;
+}
+
 let order;
 let sceneReady = false;
 let launching = false;
@@ -64,17 +71,17 @@ function renderOrder() {
   phase.textContent = [order.status, order.stage].filter(Boolean).join(' · ');
   orderDelivery.textContent = '交付点 ' + order.delivery_point;
   const materialRows = order.lines.map(line => [
-    line.material_code, (line.confirmed_quantity ?? line.picked_quantity ?? '—') + ' / ' + line.quantity,
+    materialLabel(line.material_code), (line.confirmed_quantity ?? line.picked_quantity ?? '—') + ' / ' + line.quantity,
     line.picked_quantity !== null ? '已完成' : (
       order.status === '处理中' && order.current_line_id === line.line_id ? '拣选中' : '未完成'
     ),
   ]);
   table(lineProgress, ['物料', '已拣 / 需求', '进度'], materialRows, '暂无物料');
   table(pickTable, ['物料', '库位', '数量'], (order.picks || []).map(pick => [
-    pick.material_code, pick.location_code, pick.quantity,
+    materialLabel(pick.material_code), pick.location_code, pick.quantity,
   ]), order.picks === null ? '取料记录暂时不可用' : '暂无取料记录');
   const result = order.result;
-  const shortages = (result?.shortages || []).map(row => row.material_code + ' 缺 ' + row.missing_quantity + ' 件');
+  const shortages = (result?.shortages || []).map(row => materialLabel(row.material_code) + ' 缺 ' + row.missing_quantity + ' 件');
   orderResult.textContent = result?.reason || shortages.join('、') || (
     result?.released ? '篮子已放置并释放' : ''
   );
@@ -211,6 +218,13 @@ start.onclick = async () => {
     setStart();
   }
 };
+
+// Names are stable for the lifetime of an order. Keep progress available if stock is offline.
+api('/api/stock').then(stock => {
+  for (const row of stock) materialNames.set(row.material_code, row.name);
+  orderSignature = undefined;
+  if (order) renderOrder();
+}, () => { /* Fall back to material codes. */ });
 
 poll(refreshOrder, 1100);
 poll(refreshScene, 2500);

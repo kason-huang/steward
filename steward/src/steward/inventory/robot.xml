@@ -1,0 +1,259 @@
+<mujoco model="split_aloha_mid_360_with_piper">
+  <compiler angle="radian" />
+  <asset>
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/base_link/visuals" scale="1000 1000 1000" file="meshes/381ba3c6587e2b6a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/box_link/visuals" scale="1000 1000 1000" file="meshes/e40ddb6887b3186d.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/box_link/collisions" scale="1000 1000 1000" file="meshes/e40ddb6887b3186d.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/front_camera_link/visuals" scale="1000 1000 1000" file="meshes/3ecd199c9d69952b.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/front_camera_link/collisions" scale="1000 1000 1000" file="meshes/3ecd199c9d69952b.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lidar_link/visuals" scale="1000 1000 1000" file="meshes/fd58b3778b2ee21a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lidar_link/collisions" scale="1000 1000 1000" file="meshes/fd58b3778b2ee21a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lifting_link/visuals" scale="1000 1000 1000" file="meshes/00c9a2a0e7f59631.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lifting_link/collisions" scale="1000 1000 1000" file="meshes/00c9a2a0e7f59631.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/top_camera_link/visuals" scale="1000 1000 1000" file="meshes/3223de4dfedecea9.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/top_camera_link/collisions" scale="1000 1000 1000" file="meshes/3223de4dfedecea9.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/arm_base/visuals" file="meshes/d768278daec8808d.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/arm_base/collisions" file="meshes/1fa7dbc9d8787eaa.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link1/visuals" file="meshes/b36d2dcd81e345af.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link1/collisions" scale="1 1 1" file="meshes/7c216429b035b033.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link2/visuals" file="meshes/f8f87b2b855ad35a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link2/collisions" file="meshes/97a832bd3eb91d6d.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link3/visuals" file="meshes/5eaf8ade7c2c3db1.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link3/collisions" file="meshes/a1d95926c0a6843f.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link4/visuals" scale="1 1 1" file="meshes/b739e219bc51d083.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link4/collisions" scale="1 1 1" file="meshes/d779da011b33b7e5.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link5/visuals" file="meshes/6ee34036e51e0447.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link5/collisions" file="meshes/47e503fa1af15f1a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link6/visuals" scale="1 1 1" file="meshes/bb211c41f762ea72.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link6/collisions" scale="1 1 1" file="meshes/bb211c41f762ea72.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link7/visuals" file="meshes/2711586c18fcb78c.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link7/collisions" file="meshes/c1881aa9a2f732db.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link8/visuals" file="meshes/80509bc0ac77c487.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link8/collisions" file="meshes/c1881aa9a2f732db.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/arm_base/visuals" file="meshes/d768278daec8808d.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/arm_base/collisions" file="meshes/1fa7dbc9d8787eaa.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link1/visuals" file="meshes/b36d2dcd81e345af.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link1/collisions" scale="1 1 1" file="meshes/7c216429b035b033.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link2/visuals" file="meshes/f8f87b2b855ad35a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link2/collisions" file="meshes/97a832bd3eb91d6d.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link3/visuals" file="meshes/5eaf8ade7c2c3db1.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link3/collisions" file="meshes/a1d95926c0a6843f.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link4/visuals" scale="1 1 1" file="meshes/b739e219bc51d083.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link4/collisions" scale="1 1 1" file="meshes/d779da011b33b7e5.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link5/visuals" file="meshes/6ee34036e51e0447.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link5/collisions" file="meshes/47e503fa1af15f1a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6/visuals" scale="1 1 1" file="meshes/bb211c41f762ea72.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6/collisions" scale="1 1 1" file="meshes/bb211c41f762ea72.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link7/visuals" file="meshes/2711586c18fcb78c.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link7/collisions" file="meshes/c1881aa9a2f732db.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link8/visuals" file="meshes/80509bc0ac77c487.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link8/collisions" file="meshes/c1881aa9a2f732db.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_steering_wheel_link/visuals" scale="10 10 10" file="meshes/82b679e85eb56f2a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_wheel_link/visuals" scale="10 10 10" file="meshes/324323479b634273.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_steering_wheel_link/visuals" scale="10 10 10" file="meshes/82b679e85eb56f2a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_wheel_link/visuals" scale="10 10 10" file="meshes/324323479b634273.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_steering_wheel_link/visuals" scale="10 10 10" file="meshes/82b679e85eb56f2a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_wheel_link/visuals" scale="10 10 10" file="meshes/324323479b634273.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_steering_wheel_link/visuals" scale="10 10 10" file="meshes/82b679e85eb56f2a.msh" />
+    <mesh name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_wheel_link/visuals" scale="10 10 10" file="meshes/324323479b634273.msh" />
+  </asset>
+  <worldbody>
+    <body name="/World/Robot" pos="0 -1.05 0.322" quat="0.707107 0 0 0.707107" />
+    <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/dummy_base_x" pos="0 -1.05 0.322" quat="0.707107 0 0 0.707107">
+      <inertial pos="0 0 0" mass="0.01" diaginertia="0.0001 0.0001 0.0001" />
+      <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/dummy_base_y">
+        <inertial pos="0 0 0" mass="0.01" diaginertia="0.0001 0.0001 0.0001" />
+        <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/dummy_base_x/mobile_translate_x" type="slide" range="-600 600" pos="3.05358e-09 3.27892e-09 -2.88079e-08" axis="1 0 0" limited="true" />
+        <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/dummy_base_rotate">
+          <inertial pos="0 0 0" mass="0.01" diaginertia="0.0001 0.0001 0.0001" />
+          <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/dummy_base_y/mobile_translate_y" type="slide" range="-600 600" pos="3.05358e-09 3.27892e-09 -2.88079e-08" axis="0 1 0" limited="true" />
+          <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/base_link">
+            <inertial pos="-0.0242698 -0.0030308 0.0544267" mass="10" diaginertia="0.256329 0.517371 0.677709" />
+            <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/dummy_base_rotate/mobile_rotate" range="-1047.2 1047.2" pos="3.05358e-09 3.27892e-09 -2.88079e-08" limited="true" />
+            <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/base_link/visuals" pos="2.28983e-16 -6.83047e-18 5.82867e-16" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/base_link/visuals" />
+            <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/base_link/collisions" size="0.25 0.175 0.1" pos="0 0 -0.1" type="box" contype="0" conaffinity="0" density="0" />
+            <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/box_link">
+              <inertial pos="0.10921 -0.0087718 0.52779" mass="27.261" diaginertia="3.92012 4.60769 1.83712" />
+              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/box_link/visuals" pos="-7.80626e-18 1.47451e-17 -1.22125e-15" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/box_link/visuals" />
+              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/box_link/collisions" pos="-7.80626e-18 1.47451e-17 -1.22125e-15" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/box_link/collisions" />
+              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/front_camera_link" pos="0.35679 0 0.15819" quat="0.944509 -0.0520573 0.323954 0.0157213">
+                <inertial pos="-0.011443 0.0003607 -0.0012124" mass="0.020053" diaginertia="1.64783e-05 8.44921e-06 1.56092e-05" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/front_camera_link/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/front_camera_link/visuals" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/front_camera_link/collisions" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/front_camera_link/collisions" />
+              </body>
+              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lidar_link" pos="0.31755 0 0.036188" quat="0.994851 -0.0174153 0.0998339 0.00113587">
+                <inertial pos="-0.0022133 -0.00090659 0.025996" mass="0.048617" diaginertia="4.2831e-05 5.36244e-05 4.71419e-05" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lidar_link/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lidar_link/visuals" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lidar_link/collisions" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lidar_link/collisions" />
+              </body>
+              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lifting_link" pos="0.22448 0 1.1147">
+                <inertial pos="0.071327 0.00032985 0.10599" mass="0.47066" diaginertia="0.0288238 0.0105095 0.0214521" />
+                <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/box_link/lifting_joint" type="slide" range="-0.6 0" limited="true" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lifting_link/visuals" pos="-2.22045e-16 -1.13841e-18 -2.498e-16" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lifting_link/visuals" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lifting_link/collisions" pos="-2.22045e-16 -1.13841e-18 -2.498e-16" quat="1 0 0 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lifting_link/collisions" />
+                <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/top_camera_link" pos="0.16194 0 0.29838" quat="0.999658 0.0248588 0.00020197 -0.00812191">
+                  <inertial pos="-0.011443 2.4833e-05 -0.0012615" mass="0.020053" diaginertia="1.48419e-05 1.01916e-05 1.85272e-05" />
+                  <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/top_camera_link/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/top_camera_link/visuals" />
+                  <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/top_camera_link/collisions" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/top_camera_link/collisions" />
+                </body>
+                <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/arm_base" pos="0.144 -0.306 0.138">
+                  <inertial pos="-0.00979275 1.82906e-06 0.04101" mass="0.162549" diaginertia="0.000260342 0.00148214 0.00140556" />
+                  <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/arm_base/visuals" pos="6.59195e-17 -1.12232e-20 -2.42861e-16" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/arm_base/visuals" />
+                  <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/arm_base/collisions" pos="5.72459e-17 1.69407e-20 -2.498e-16" quat="1 0 0 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/arm_base/collisions" />
+                  <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link1" pos="0 0 0.123" quat="-0.707106 0 0 0.707108">
+                    <inertial pos="0.00131676 0.000310289 -0.00922875" mass="0.097868" diaginertia="0.000746814 9.35231e-05 0.000753414" />
+                    <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/arm_base/fr_joint1" range="-2.618 2.618" limited="true" />
+                    <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link1/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link1/visuals" />
+                    <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link1/collisions" quat="0.707106 0 0 0.707108" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link1/collisions" />
+                    <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link2" quat="-0.508648 -0.491198 0.508652 0.491198">
+                      <inertial pos="0.148794 -0.00242027 0.00175155" mass="0.290889" diaginertia="0.000544522 0.00328303 0.0031947" />
+                      <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link1/fr_joint2" range="0 3.14" limited="true" />
+                      <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link2/visuals" pos="-8.04912e-16 2.71051e-18 -1.68051e-18" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link2/visuals" />
+                      <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link2/collisions" pos="-8.60423e-16 -6.93889e-18 -2.71051e-18" quat="0.99875 0 0 0.049979" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link2/collisions" />
+                      <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link3" pos="0.28358 0.028726 5.60049e-09" quat="0.999455 -6.49931e-09 1.13163e-09 0.0330157">
+                        <inertial pos="-0.0996835 0.0349477 0.000508026" mass="0.290848" diaginertia="0.000655656 0.00203701 0.00169746" />
+                        <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link2/fr_joint3" range="-2.697 0" limited="true" />
+                        <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link3/visuals" pos="6.93889e-16 4.51028e-17 -5.88722e-17" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link3/visuals" />
+                        <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link3/collisions" pos="4.02456e-16 1.52656e-16 -5.04154e-17" quat="-0.640997 0 0 0.767543" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link3/collisions" />
+                        <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link4" pos="-0.24221 0.068514 1.23715e-08" quat="-0.544767 0.544769 0.450809 -0.450808">
+                          <inertial pos="0.000276465 -0.00102804 -0.00472831" mass="0.127087" diaginertia="0.000845673 0.000897669 0.00013474" />
+                          <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link3/fr_joint4" range="-1.832 1.832" limited="true" />
+                          <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link4/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link4/visuals" />
+                          <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link4/collisions" quat="1 0 0 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link4/collisions" />
+                          <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link5" quat="0.707105 0.707108 -1.39507e-08 4.49473e-08">
+                            <inertial pos="8.82262e-05 0.0566829 -0.0019612" mass="0.144711" diaginertia="0.0010006 0.00116633 0.000290834" />
+                            <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link4/fr_joint5" range="-1.22 1.22" limited="true" />
+                            <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link5/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link5/visuals" />
+                            <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link5/collisions" quat="-0.000796274 0 0 1" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link5/collisions" />
+                            <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link6" pos="1.68875e-08 0.091 0.00141653" quat="-0.499998 0.5 0.5 0.500002">
+                              <inertial pos="0.0010312 0.0121761 0.0315481" mass="0.195187" diaginertia="0.000726664 0.000394445 0.000560626" />
+                              <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link5/fr_joint6" range="-3.14 3.14" limited="true" />
+                              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link6/visuals" pos="-0.002 -0.008 0" quat="0.707388 -0.706825 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link6/visuals" />
+                              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link6/collisions" pos="-0.002 -0.008 0" quat="0.707388 -0.706825 0 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link6/collisions" />
+                              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link7" pos="1.61981e-08 3.25839e-08 0.13503" quat="0.499998 0.5 0.500002 0.5">
+                                <inertial pos="-0.000277778 -0.0467673 -0.0092103" mass="0.0264823" diaginertia="9.93234e-06 2.31186e-05 1.58357e-05" />
+                                <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link6/fr_joint7" type="slide" range="0 0.05" axis="0 0 -1" limited="true" />
+                                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link7/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link7/visuals" />
+                                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link7/collisions" pos="-0.001 0 0.0003" quat="0.000796274 0 1 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link7/collisions" />
+                              </body>
+                              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link8" pos="1.61981e-08 3.25839e-08 0.13503" quat="-0.499998 0.5 0.500002 -0.5">
+                                <inertial pos="0.000277817 0.0467674 -0.0092103" mass="0.0264822" diaginertia="0.000170912 0.000196947 3.3859e-05" />
+                                <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link6/fr_joint8" type="slide" range="-0.05 0" limited="true" />
+                                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link8/visuals" pos="-1.24683e-18 -3.05311e-16 6.93889e-18" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link8/visuals" />
+                                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link8/collisions" pos="-0.001 0 0.0003" quat="0.000796274 1 0 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link8/collisions" />
+                              </body>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+                <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/arm_base" pos="0.144 0.306 0.138">
+                  <inertial pos="-0.00979275 1.82906e-06 0.04101" mass="0.162549" diaginertia="0.000260342 0.00148214 0.00140556" />
+                  <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/arm_base/visuals" pos="6.59195e-17 -1.12232e-20 -2.42861e-16" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/arm_base/visuals" />
+                  <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/arm_base/collisions" pos="5.72459e-17 1.69407e-20 -2.498e-16" quat="1 0 0 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/arm_base/collisions" />
+                  <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link1" pos="0 0 0.123" quat="-0.707106 0 0 0.707108">
+                    <inertial pos="0.00131676 0.000310289 -0.00922875" mass="0.097868" diaginertia="0.000746814 9.35231e-05 0.000753414" />
+                    <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/arm_base/fl_joint1" range="-2.618 2.618" limited="true" />
+                    <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link1/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link1/visuals" />
+                    <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link1/collisions" quat="0.707106 0 0 0.707108" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link1/collisions" />
+                    <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link2" quat="-0.508648 -0.491198 0.508652 0.491198">
+                      <inertial pos="0.148794 -0.00242027 0.00175155" mass="0.290889" diaginertia="0.000544522 0.00328303 0.0031947" />
+                      <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link1/fl_joint2" range="0 3.14" limited="true" />
+                      <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link2/visuals" pos="-8.04912e-16 2.71051e-18 5.38306e-17" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link2/visuals" />
+                      <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link2/collisions" pos="-8.60423e-16 -6.93889e-18 5.28006e-17" quat="0.99875 0 0 0.049979" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link2/collisions" />
+                      <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link3" pos="0.28358 0.028726 5.60049e-09" quat="0.999455 -6.49931e-09 1.13163e-09 0.0330157">
+                        <inertial pos="-0.0996835 0.0349477 0.000508026" mass="0.290848" diaginertia="0.000655656 0.00203701 0.00169746" />
+                        <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link2/fl_joint3" range="-2.697 0" limited="true" />
+                        <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link3/visuals" pos="4.71845e-16 -1.76942e-16 -3.36103e-18" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link3/visuals" />
+                        <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link3/collisions" quat="-0.640997 0 0 0.767543" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link3/collisions" />
+                        <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link4" pos="-0.24221 0.068514 1.23715e-08" quat="-0.544767 0.544769 0.450809 -0.450808">
+                          <inertial pos="0.000276465 -0.00102804 -0.00472831" mass="0.127087" diaginertia="0.000845673 0.000897669 0.00013474" />
+                          <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link3/fl_joint4" range="-1.832 1.832" limited="true" />
+                          <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link4/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link4/visuals" />
+                          <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link4/collisions" quat="1 0 0 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link4/collisions" />
+                          <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link5" quat="0.707105 0.707108 -1.39507e-08 4.49473e-08">
+                            <inertial pos="8.82262e-05 0.0566829 -0.0019612" mass="0.144711" diaginertia="0.0010006 0.00116633 0.000290834" />
+                            <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link4/fl_joint5" range="-1.22 1.22" limited="true" />
+                            <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link5/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link5/visuals" />
+                            <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link5/collisions" quat="-0.000796274 0 0 1" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link5/collisions" />
+                            <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6" pos="1.68875e-08 0.091 0.00141653" quat="-0.499998 0.5 0.5 0.500002">
+                              <inertial pos="0.0010312 0.0121761 0.0315481" mass="0.195187" diaginertia="0.000726664 0.000394445 0.000560626" />
+                              <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link5/fl_joint6" range="-3.14 3.14" limited="true" />
+                              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6/visuals" pos="-0.002 -0.008 0" quat="0.707388 -0.706825 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6/visuals" />
+                              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6/collisions" pos="-0.002 -0.008 0" quat="0.707388 -0.706825 0 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6/collisions" />
+                              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link7" pos="1.61981e-08 3.25839e-08 0.13503" quat="0.499998 0.5 0.500002 0.5">
+                                <inertial pos="-0.000277778 -0.0467673 -0.0092103" mass="0.0264823" diaginertia="9.93234e-06 2.31186e-05 1.58357e-05" />
+                                <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6/fl_joint7" type="slide" range="0 0.05" axis="0 0 -1" limited="true" />
+                                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link7/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link7/visuals" />
+                                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link7/collisions" pos="-0.001 0 0.0003" quat="0.000796274 0 1 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link7/collisions" />
+                              </body>
+                              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link8" pos="1.61981e-08 3.25839e-08 0.13503" quat="-0.499998 0.5 0.500002 -0.5">
+                                <inertial pos="0.000277817 0.0467674 -0.0092103" mass="0.0264822" diaginertia="0.000170912 0.000196947 3.3859e-05" />
+                                <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6/fl_joint8" type="slide" range="-0.05 0" limited="true" />
+                                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link8/visuals" pos="-1.24683e-18 -3.05311e-16 6.245e-17" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link8/visuals" />
+                                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link8/collisions" pos="-0.001 0 0.0003" quat="0.000796274 1 0 0" type="mesh" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link8/collisions" />
+                              </body>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+            <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_steering_wheel_link" pos="0.25 0.19 -0.1">
+              <inertial pos="-0.0017956 -9.6304e-08 0.043642" mass="1" diaginertia="0.00256777 0.00205461 0.00133814" />
+              <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/base_link/fl_steering_joint" range="-2.1 2.1" axis="0 0 -1" limited="true" />
+              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_steering_wheel_link/visuals" quat="0.000796274 0 0 1" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_steering_wheel_link/visuals" />
+              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_wheel_link" pos="0 0 -0.12">
+                <inertial pos="0 0 0" mass="8" diaginertia="0.0394293 0.0537081 0.0394389" />
+                <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_steering_wheel_link/fl_wheel" axis="0 1 0" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_wheel_link/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_wheel_link/visuals" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_wheel_link/collisions" size="0.09 0.04" quat="0.707388 0.706825 0 0" type="cylinder" contype="0" conaffinity="0" density="0" />
+              </body>
+            </body>
+            <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_steering_wheel_link" pos="0.25 -0.19 -0.1">
+              <inertial pos="1.8493e-05 1.2713e-06 0.043679" mass="1" diaginertia="0.00256581 0.00205265 0.00133422" />
+              <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/base_link/fr_steering_joint" range="-2.1 2.1" axis="0 0 -1" limited="true" />
+              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_steering_wheel_link/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_steering_wheel_link/visuals" />
+              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_steering_wheel_link/collisions" size="0.001 0.0005" type="cylinder" contype="0" conaffinity="0" density="0" />
+              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_wheel_link" pos="0 0 -0.12">
+                <inertial pos="0 0 0" mass="8" diaginertia="0.0395463 0.0537666 0.0394974" />
+                <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_steering_wheel_link/fr_wheel" axis="0 1 0" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_wheel_link/visuals" quat="0.000796274 1 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_wheel_link/visuals" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_wheel_link/collisions" size="0.09 0.04" pos="0 0 -0.005" quat="0.707388 0.706825 0 0" type="cylinder" contype="0" conaffinity="0" density="0" />
+              </body>
+            </body>
+            <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_steering_wheel_link" pos="-0.25 0.19 -0.1">
+              <inertial pos="-0.00017093 6.1255e-08 0.043678" mass="1" diaginertia="0.00256777 0.00205461 0.00133814" />
+              <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/base_link/rl_steering_joint" range="-2.1 2.1" axis="0 0 -1" limited="true" />
+              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_steering_wheel_link/visuals" quat="0.000796274 0 0 1" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_steering_wheel_link/visuals" />
+              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_steering_wheel_link/collisions" size="0.001 0.0005" type="cylinder" />
+              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_wheel_link" pos="0 0 -0.12">
+                <inertial pos="0 0 0" mass="8" diaginertia="0.0394293 0.0537081 0.0394389" />
+                <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_steering_wheel_link/rl_wheel" axis="0 1 0" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_wheel_link/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_wheel_link/visuals" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_wheel_link/collisions" size="0.09 0.04" pos="0.005 0.005 -0.005" quat="0.707388 0.706825 0 0" type="cylinder" contype="0" conaffinity="0" density="0" />
+              </body>
+            </body>
+            <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_steering_wheel_link" pos="-0.23 -0.206 -0.1">
+              <inertial pos="0 0 0" mass="1" diaginertia="0.00256581 0.00205265 0.00133422" />
+              <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/base_link/rr_steering_joint" range="-2.1 2.1" axis="0 0 -1" limited="true" />
+              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_steering_wheel_link/visuals" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_steering_wheel_link/visuals" />
+              <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_steering_wheel_link/collisions" size="0.001 0.0005" type="cylinder" />
+              <body name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_wheel_link" pos="0 0 -0.12">
+                <inertial pos="0 0 0" mass="8" diaginertia="0.0395463 0.0537666 0.0394974" />
+                <joint name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_steering_wheel_link/rr_wheel" axis="0 1 0" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_wheel_link/visuals" quat="0.000796274 1 0 0" type="mesh" contype="0" conaffinity="0" density="0" mesh="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_wheel_link/visuals" />
+                <geom name="/World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_wheel_link/collisions" size="0.09 0.04" pos="-0.015 0.02 -0.005" quat="0.707388 0.706825 0 0" type="cylinder" contype="0" conaffinity="0" density="0" />
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>

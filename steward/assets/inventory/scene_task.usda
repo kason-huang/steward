@@ -1,0 +1,280 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    subLayers = [
+        @scene_with_robot.usda@
+    ]
+    upAxis = "Z"
+)
+
+over "World"
+{
+    over "Contents"
+    {
+        over "bottom_0" (
+            active = false
+        )
+        {
+        }
+    }
+
+    def "TaskMaterials"
+    {
+        def Material "Pedestal"
+        {
+            token outputs:surface.connect = </World/TaskMaterials/Pedestal/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.36, 0.38, 0.4)
+                float inputs:opacity = 1
+                float inputs:roughness = 0.65
+                token outputs:surface
+            }
+        }
+
+        def Material "Tray"
+        {
+            token outputs:surface.connect = </World/TaskMaterials/Tray/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.025, 0.027, 0.03)
+                float inputs:opacity = 1
+                float inputs:roughness = 0.65
+                token outputs:surface
+            }
+        }
+
+        def Material "Cardboard"
+        {
+            token outputs:surface.connect = </World/TaskMaterials/Cardboard/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.57, 0.39, 0.2)
+                float inputs:opacity = 1
+                float inputs:roughness = 0.65
+                token outputs:surface
+            }
+        }
+
+        def Material "BagApproximation"
+        {
+            token outputs:surface.connect = </World/TaskMaterials/BagApproximation/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.75, 0.83, 0.79)
+                float inputs:opacity = 0.22
+                float inputs:roughness = 0.65
+                token outputs:surface
+            }
+        }
+
+        def Material "Contact" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.6
+            float physics:restitution = 0
+            float physics:staticFriction = 0.7
+        }
+    }
+
+    def "Task"
+    {
+        def "Pedestal"
+        {
+            def Cube "Foot" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/TaskMaterials/Pedestal>
+                rel material:binding:physics = </World/TaskMaterials/Contact>
+                double size = 1
+                float3 xformOp:scale = (0.25, 0.25, 0.04)
+                double3 xformOp:translate = (-0.1, -0.28, 0.02)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Column" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/TaskMaterials/Pedestal>
+                rel material:binding:physics = </World/TaskMaterials/Contact>
+                double size = 1
+                float3 xformOp:scale = (0.12, 0.12, 0.835)
+                double3 xformOp:translate = (-0.1, -0.28, 0.4175)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Top" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/TaskMaterials/Pedestal>
+                rel material:binding:physics = </World/TaskMaterials/Contact>
+                double size = 1
+                float3 xformOp:scale = (0.4, 0.42, 0.04)
+                double3 xformOp:translate = (-0.1, -0.22, 0.815)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def "Tray"
+        {
+            def Cube "Bottom" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/TaskMaterials/Tray>
+                rel material:binding:physics = </World/TaskMaterials/Contact>
+                double size = 1
+                float3 xformOp:scale = (0.36, 0.38, 0.025)
+                double3 xformOp:translate = (-0.1, -0.22, 0.8475)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Rim0_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/TaskMaterials/Tray>
+                rel material:binding:physics = </World/TaskMaterials/Contact>
+                double size = 1
+                float3 xformOp:scale = (0.01, 0.38, 0.055)
+                double3 xformOp:translate = (-0.275, -0.22, 0.875)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Rim0_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/TaskMaterials/Tray>
+                rel material:binding:physics = </World/TaskMaterials/Contact>
+                double size = 1
+                float3 xformOp:scale = (0.01, 0.38, 0.055)
+                double3 xformOp:translate = (0.07499999999999998, -0.22, 0.875)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Rim1_0" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/TaskMaterials/Tray>
+                rel material:binding:physics = </World/TaskMaterials/Contact>
+                double size = 1
+                float3 xformOp:scale = (0.36, 0.01, 0.055)
+                double3 xformOp:translate = (-0.1, -0.405, 0.875)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Rim1_2" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/TaskMaterials/Tray>
+                rel material:binding:physics = </World/TaskMaterials/Contact>
+                double size = 1
+                float3 xformOp:scale = (0.36, 0.01, 0.055)
+                double3 xformOp:translate = (-0.1, -0.035, 0.875)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "Package" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysicsFilteredPairsAPI"]
+        )
+        {
+            rel physics:filteredPairs = [
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/box_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/front_camera_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lidar_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/lifting_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/top_camera_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_steering_wheel_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl_wheel_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_steering_wheel_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr_wheel_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_steering_wheel_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rl_wheel_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_steering_wheel_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/rr_wheel_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/base_link>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/arm_base>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link1>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link2>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link3>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link4>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link5>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link6>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link7>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fr/link8>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/arm_base>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link1>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link2>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link3>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link4>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link5>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link7>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link8>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/dummy_base_x>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/dummy_base_y>,
+                </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/dummy_base_rotate>,
+            ]
+            float physics:mass = 0.08
+            double3 xformOp:translate = (-0.61, -0.15, 0.65)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "Board" (
+                prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            )
+            {
+                rel material:binding = </World/TaskMaterials/Cardboard>
+                rel material:binding:physics = </World/TaskMaterials/Contact>
+                double size = 1
+                float3 xformOp:scale = (0.14, 0.018, 0.22)
+                double3 xformOp:translate = (0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Bag" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/TaskMaterials/BagApproximation>
+                double size = 1
+                float3 xformOp:scale = (0.15, 0.024, 0.25)
+                double3 xformOp:translate = (0, 0, 0.007)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def PhysicsFixedJoint "InitialSupport"
+        {
+            rel physics:body1 = </World/Task/Package>
+            uniform bool physics:excludeFromArticulation = 1
+            point3f physics:localPos0 = (-0.61, -0.15, 0.65)
+            point3f physics:localPos1 = (0, 0, 0)
+        }
+
+        def PhysicsFixedJoint "AssistedGrasp"
+        {
+            rel physics:body0 = </World/Robot/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper/fl/link6>
+            rel physics:body1 = </World/Task/Package>
+            uniform bool physics:excludeFromArticulation = 1
+            bool physics:jointEnabled = 0
+        }
+    }
+}
+

@@ -69,6 +69,16 @@ class CameraRenderer:
         self.renderers = {}
 
     def render(self, sim, robot):
+        if sim.renders_live_state:
+            with sim.lock:
+                packet = _sensor_kinematics(sim, robot)
+                images = {}
+                for sensor in sim.robot_cameras(robot):
+                    key = sensor["id"]
+                    if key in packet["views"]:
+                        intrinsic = _intrinsics(sensor["intrinsics"])
+                        images[key] = intrinsic | {"rgb": sim.sensor_rgb(robot, key, intrinsic["width"], intrinsic["height"])}
+                return packet | {"images": images}
         if _assembly_enabled():
             with sim.lock:
                 if self.source is not sim.model:

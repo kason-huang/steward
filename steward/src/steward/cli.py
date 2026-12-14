@@ -5,6 +5,7 @@
     steward build-screw-board        table with a four-hole board, four screws, and a screwdriver
     steward import-mjcf              import a LIBERO/RoboCasa-style MJCF object into the asset library
     steward compose-scene            compose a scene (and optionally a scenario) from library assets
+    steward view-inventory           inspect the inventory world and its dual-Piper robot
     steward world                    run WSim + Observer + WCA + robot ports
     steward ego                      run the mobile robot's Ego Runtime + Ego API
     steward cobot-ego                run the Cobot Magic twin's Ego Runtime + Ego API (+ its scripted mission)
@@ -72,6 +73,17 @@ def _wait_forever(stoppers: list, pump=None) -> None:
             done.wait(0.5)
     for stop in stoppers:
         stop()
+
+
+def cmd_view_inventory(args) -> int:
+    if getattr(args, "simulator", None) == "isaac-sim":
+        from steward.inventory.isaac_process import view
+
+        return view(args.isaac_python)
+    from steward.inventory.viewer import view
+
+    view()
+    return 0
 
 
 def cmd_import_usd(args) -> int:
@@ -183,9 +195,9 @@ def cmd_build_screw_board(args) -> int:
 def _host(args, run_dir: Path, start: bool = True):
     from steward.world.server import StewardHost
 
+    isaac_python = args.isaac_python if getattr(args, "simulator", None) == "isaac-sim" else None
     _require_free({"console (world)": getattr(args, "wca_port", 0),
-                   "robot": getattr(args, "robot_port", 0),
-                   "ego api": getattr(args, "api_port", 0)})
+                   "robot": getattr(args, "robot_port", 0), "ego api": getattr(args, "api_port", 0)})
     # ``"*"`` is the port the scenario's first robot gets, whatever its id: which body a scenario
     # puts in the world is its business, and the operator asked for a fixed robot port.
     ports = {"*": args.robot_port} if getattr(args, "robot_port", 0) else {}
@@ -197,6 +209,7 @@ def _host(args, run_dir: Path, start: bool = True):
                        dispatch_task=getattr(args, "dispatch_task", False),
                        odom_drift=getattr(args, "odom_drift", False),
                        appearance=getattr(args, "appearance", "flat"),
+                       isaac_python=isaac_python,
                        misnames=load_misnames(args.misnames_config) if getattr(args, "misnames_config", "") else None)
     return host.start() if start else host
 
@@ -376,6 +389,10 @@ def _exit_with_parent(parent_pid: int) -> None:
     threading.Thread(target=watch, name="parent-watch", daemon=True).start()
 
 
+class EgoStartupError(RuntimeError):
+    """An Ego Runtime exited before publishing its API endpoint."""
+
+
 class _EgoProcess:
     """One robot's Ego Runtime, Ego API and Ego-State view in a process of its own, as on a robot:
     nothing of it shares memory or OpenGL contexts with the world. Which runtime to run is the
@@ -403,18 +420,19 @@ class _EgoProcess:
                 cmd += ["--localization-config", args.localization_config]
             if getattr(args, "apply_localization", False):
                 cmd += ["--apply-localization"]
-        # The child writes its piped stdout in the locale encoding (GBK on Chinese Windows) unless told
-        # otherwise; the reader decodes UTF-8, so a locale decode error cannot kill it and backpressure the child.
+        env = os.environ | {"PYTHONIOENCODING": "utf-8"}
+        if getattr(args, "simulator", None) == "isaac-sim" and not env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"):
+            # The Ego-State view still uses MuJoCo to render the robot's own scene.
+            env.setdefault("MUJOCO_GL", "egl")
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8",
-                                     errors="replace", env=os.environ | {"PYTHONIOENCODING": "utf-8"},
+                                     errors="replace", env=env,
                                      start_new_session=True)
         first = self.proc.stdout.readline()
         if not first:
-            raise SystemExit(f"the Ego Runtime process for {robot_url} ({body['ego']}) exited with status "
+            raise EgoStartupError(f"the Ego Runtime process for {robot_url} ({body['ego']}) exited with status "
                              f"{self.proc.wait()} before starting")
         self.url = json.loads(first)["egoApi"]
         self._stopping = False
-        self._reported = False
         threading.Thread(target=self._relay, name="ego-output", daemon=True).start()
 
     def _relay(self) -> None:
@@ -422,12 +440,9 @@ class _EgoProcess:
             sys.stdout.write(line)
             sys.stdout.flush()
 
-    def check(self) -> None:
-        """Report once on stderr when the Ego Runtime process ended without being stopped."""
-        if not self._stopping and not self._reported and self.proc.poll() is not None:
-            self._reported = True
-            print(f"steward up: the Ego Runtime process exited with status {self.proc.returncode}; "
-                  "the robot no longer perceives or acts", file=sys.stderr, flush=True)
+    def exit_status(self) -> int | None:
+        """Return the child's exit status if it ended outside its owner's shutdown."""
+        return None if self._stopping else self.proc.poll()
 
     def stop(self) -> None:
         self._stopping = True
@@ -530,11 +545,21 @@ class EgoSupervisor:
                 self.procs[rid] = proc
             return {rid: proc.url for rid, proc in self.procs.items()}
 
-    def check(self) -> None:
+    def check(self, host) -> None:
+        """Detach failed APIs. Reloading or resetting the episode starts a fresh runtime."""
         with self._lock:
-            procs = list(self.procs.values())
-        for proc in procs:
-            proc.check()
+            for rid, proc in tuple(self.procs.items()):
+                status = proc.exit_status()
+                if status is None:
+                    continue
+                was_chat_target = host.chat.robot_endpoint == proc.url
+                del self.procs[rid]
+                host.detach_ego_api(rid)
+                message = f"{rid.removeprefix('w:')} 的 Ego Runtime 已退出（状态 {status}）。请重置或重新加载场景。"
+                if was_chat_target:
+                    host.chat.robot_reason = message
+                    host.chat.post_error("robot", message)
+                print(f"steward: {message}", file=sys.stderr, flush=True)
 
     def stop(self) -> None:
         with self._lock:
@@ -553,7 +578,7 @@ def cmd_up(args) -> int:
 
     def pump(timeout: float) -> None:
         host.pump(timeout)
-        egos.check()
+        egos.check(host)
 
     try:
         egos.reconcile(host)
@@ -736,7 +761,7 @@ def _cobot_harness(args) -> int:
 
     def pump(timeout: float) -> None:
         host.pump(timeout)
-        egos.check()
+        egos.check(host)
 
     _wait_forever([egos.stop, host.stop], pump)
     return 0
@@ -1118,6 +1143,16 @@ def main(argv: list[str] | None = None) -> int:
     compose = sub.add_parser("compose-scene", help="compose a scene from library assets; an optional 'scenario' key saves a scenario")
     compose.add_argument("spec", help="JSON scene spec: name, entities, regions, optional scenario {robots, task, ...}")
     compose.set_defaults(fn=cmd_compose_scene)
+
+    def simulator_options(command):
+        command.add_argument("--simulator", choices=("mujoco", "isaac-sim"), default="mujoco",
+                             help="physics and rendering engine (Isaac Sim supports inventory)")
+        command.add_argument("--isaac-python", default=os.environ.get("STEWARD_ISAAC_PYTHON"),
+                             help="Python executable in an Isaac Sim 5.1 environment")
+
+    viewer = sub.add_parser("view-inventory", help="open the inventory scene in the simulator viewer")
+    simulator_options(viewer)
+    viewer.set_defaults(fn=cmd_view_inventory)
     sub.add_parser("build-kitchen").set_defaults(fn=cmd_build_kitchen)
     sub.add_parser("build-toy-assembly").set_defaults(fn=cmd_build_toy_assembly)
     sub.add_parser("build-screw-board").set_defaults(fn=cmd_build_screw_board)
@@ -1129,6 +1164,8 @@ def main(argv: list[str] | None = None) -> int:
     for name, fn in (("world", cmd_world), ("up", cmd_up), ("demo", cmd_demo), ("shuttle", cmd_shuttle),
                      ("chores", cmd_chores), ("cobot", cmd_cobot)):
         p = sub.add_parser(name)
+        if name in ("up", "world"):
+            simulator_options(p)
         # A cobot run picks its scenario from its task, so it has no fixed default here.
         p.add_argument("--scenario", default=None if name == "cobot" else defaults.get(name, "phase0-chores"))
         in_process = name in ("demo", "shuttle", "chores", "cobot")
@@ -1243,12 +1280,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-check", action="store_true", help="only list the services, without contacting them")
     p.set_defaults(fn=cmd_services)
     args = parser.parse_args(argv)
+    if getattr(args, "simulator", None) == "isaac-sim":
+        if not args.isaac_python:
+            parser.error("--simulator isaac-sim requires --isaac-python or STEWARD_ISAAC_PYTHON")
+        if args.cmd != "view-inventory" and args.scenario != "inventory":
+            parser.error("--simulator isaac-sim requires --scenario inventory")
     if getattr(args, "localization_experiment", False):
         args.odom_drift = args.apply_localization = True
     if getattr(args, "apply_localization", False) and args.localization_config is None:
         args.localization_config = str(LOCALIZATION_CONFIG)
+    from steward.inventory.isaac_process import IsaacError
+
     try:
         return args.fn(args)
+    except IsaacError as exc:
+        print(f"steward: {exc}", file=sys.stderr)
+        return 1
     except OSError as exc:
         from steward.net import address_in_use
 

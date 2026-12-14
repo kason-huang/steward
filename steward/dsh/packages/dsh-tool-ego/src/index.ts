@@ -188,7 +188,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
         + 'postcondition reports registrationEvidence (source, confidence, views), samples with relative poses and planarPassed, plus stableObserved; passed=null means full verification is unresolved, especially directed yaw or uprightness. Release execution is not assembly success or fastening. '
         + 'orientation.stationaryAssembly exposes frozen registration time, raw observations, released parts and invalidation. Missing/merged detections do not invalidate a stationary frame; a body/support grasp or clear motion does. '
         + 'Keep the body stationary during each registered placement and do not pick installed components. A wider part can rest on a narrow body when its centre is supported; this does not certify static stability. Use the manual to select the supporting side and complete interface groups, compare relative heights and top/underside features after settling, and report unknown orientation or fastening honestly. Follow the operator/manual task order. Complete required body/tool pose preparation before freezing a frame; a later required pose change invalidates it and requires fresh observations and registration. Never relabel a merged object to bypass refusal. '
-        + 'Other skills: "navigate" (needs x, y, optional yaw in radians), "pick" (needs target; a pourable '
+        + 'Other skills: "move_lift" (physical lift column, signed deltaM in metres), "navigate" (needs x, y, optional yaw in radians), "pick" (needs target; a pourable '
         + 'container is picked with what lies in it once nothing lies on top of it), "place" (needs on: a surface, a '
         + 'part that has screw holes to mate onto, an open drawer to put the object into, or a larger bowl to nest a '
         + 'bowl in; optional offset; or at: [x, y] to put it down on the floor; when the held part and the mate both '
@@ -257,7 +257,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
         + 'A correction proposal keeps the measured centre: re-identify the object, predict pick, then predict '
         + 'the supplied place parameters and reobserve. Confirm asymmetric features before accepting a directed orientation.',
       parameters: {
-        skill: { type: 'string', enum: ['regrasp_upright', 'assemble_onto', 'fasten_onto', 'seat_screw', 'drive_screw', 'flip_assembly', 'insert_screw_into_hole', 'navigate', 'pick', 'place', 'pour', 'wipe', 'open', 'close'], required: true, description: 'Skill to predict.' },
+        skill: { type: 'string', enum: ['regrasp_upright', 'assemble_onto', 'fasten_onto', 'seat_screw', 'drive_screw', 'flip_assembly', 'insert_screw_into_hole', 'move_lift', 'navigate', 'pick', 'place', 'pour', 'wipe', 'open', 'close'], required: true, description: 'Skill to predict.' },
         turnOver: { type: 'boolean', description: 'flip_assembly: turn the assembly over (default true); false lifts and sets down to inspect following.' },
         drive: { type: 'boolean', description: 'fasten_onto: false seats screws without using a powered driver; default false; explicitly set true to drive. Action choice only, independent of environment mode.' },
         correctOnce: { type: 'boolean', description: 'Simple seating: observe and compensate a fresh out-of-capture landing error (default true).' },
@@ -279,6 +279,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
         heldHole: { type: 'string', description: 'place/assemble_onto: observed or registered prior held-object hole id or prefix to use; with no selectors, catalogue-compatible complete groups are tried; without group data all held holes must fit. Explicit selection overrides catalogue pairing.' },        alignHoles: { type: 'boolean', description: 'place: seat screw holes when both parts have them (default true when on is the mate or alignTo is set). Set false to keep a manual offset.' },
         maxAttempts: { type: 'number', description: 'insert_screw_into_hole: how many place+verify cycles to try if the screw falls or misses (default 3, max 8).' },
         at: { type: 'array', items: { type: 'number' }, description: 'place on the floor: [x, y] in metres.' },
+        deltaM: { type: 'number', description: 'move_lift: signed physical column displacement in metres, positive upwards.' },
         x: { type: 'number', description: 'navigate: goal x in metres.' },
         y: { type: 'number', description: 'navigate: goal y in metres.' },
         yaw: { type: 'number', description: 'navigate: goal heading; place: optional absolute world yaw of the held object\'s estimated frame (as ego_state yawDeg reports it), in radians, not a relative wrist turn. A single hole does not constrain yaw: omitting it restores the estimated world heading recorded at grasp, cancelling transport rotation (falls back to the current held heading if no grasp snapshot exists). This preserves initial orientation uncertainty; supply a visually grounded yaw to change orientation. For circular or near-square objects the frame may have no observable physical direction, so this command cannot certify a semantic front. Verify asymmetric features after release. If template holes are unregistered, yaw alone does not register them; use observed features or explicit ordinary placement with alignHoles=false and offset.' },
@@ -291,7 +292,7 @@ export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY
         const params: JsonObject = {}
         // Tool default is seating; powered driving is an explicit action choice.
         if (args.skill === 'fasten_onto' && args.drive === undefined) params.drive = false
-        for (const key of ['arm', 'drive', 'correctOnce', 'method', 'stageScrews', 'closeRelease', 'recoverDropped', 'wingRetry', 'part', 'screw', 'body', 'turnOver', 'target', 'on', 'offset', 'endOffset', 'alignTo', 'hole', 'heldHole', 'alignHoles', 'maxAttempts', 'at', 'x', 'y', 'yaw', 'flip', 'roll', 'clearance'] as const) {          if (args[key] !== undefined) params[key] = args[key]
+        for (const key of ['arm', 'drive', 'correctOnce', 'method', 'stageScrews', 'closeRelease', 'recoverDropped', 'wingRetry', 'part', 'screw', 'body', 'turnOver', 'target', 'on', 'offset', 'endOffset', 'alignTo', 'hole', 'heldHole', 'alignHoles', 'maxAttempts', 'at', 'deltaM', 'x', 'y', 'yaw', 'flip', 'roll', 'clearance'] as const) {          if (args[key] !== undefined) params[key] = args[key]
         }
         return json(receiptView(await ego.predict(args.skill, params, exec.signal)))
       },
@@ -730,7 +731,7 @@ function assemblyTools(ego: EgoService): ToolDefinition[] {
         + 'postcondition reports registrationEvidence (source, confidence, views), samples with relative poses and planarPassed, plus stableObserved; passed=null means full verification is unresolved, especially directed yaw or uprightness. Release execution is not assembly success or fastening. '
         + 'orientation.stationaryAssembly exposes frozen registration time, raw observations, released parts and invalidation. Missing/merged detections do not invalidate a stationary frame; a body/support grasp or clear motion does. '
         + 'Keep the body stationary during each registered placement and do not pick installed components. A wider part can rest on a narrow body when its centre is supported; this does not certify static stability. Use the manual to select the supporting side and complete interface groups, compare relative heights and top/underside features after settling, and report unknown orientation or fastening honestly. Follow the operator/manual task order. Complete required body/tool pose preparation before freezing a frame; a later required pose change invalidates it and requires fresh observations and registration. Never relabel a merged object to bypass refusal. '
-        + 'Other skills: "navigate" (needs x, y, optional yaw in radians), "pick" (needs target; a pourable '
+        + 'Other skills: "move_lift" (physical lift column, signed deltaM in metres), "navigate" (needs x, y, optional yaw in radians), "pick" (needs target; a pourable '
         + 'container is picked with what lies in it once nothing lies on top of it), "place" (needs on: a surface, a '
         + 'part that has screw holes to mate onto, an open drawer to put the object into, or a larger bowl to nest a '
         + 'bowl in; optional offset; or at: [x, y] to put it down on the floor; when the held part and the mate both '
@@ -802,7 +803,7 @@ function assemblyTools(ego: EgoService): ToolDefinition[] {
         + 'A correction proposal keeps the measured centre: re-identify the object, predict pick, then predict '
         + 'the supplied place parameters and reobserve. Confirm asymmetric features before accepting a directed orientation.',
       parameters: {
-        skill: { type: 'string', enum: ['complete_assembly', 'regrasp_upright', 'assemble_onto', 'fasten_onto', 'seat_screw', 'drive_screw', 'flip_assembly', 'navigate', 'pick', 'place', 'pour', 'wipe', 'open', 'close'], required: true, description: 'Skill to predict.' },
+        skill: { type: 'string', enum: ['complete_assembly', 'regrasp_upright', 'assemble_onto', 'fasten_onto', 'seat_screw', 'drive_screw', 'flip_assembly', 'move_lift', 'navigate', 'pick', 'place', 'pour', 'wipe', 'open', 'close'], required: true, description: 'Skill to predict.' },
         interfaces: { type: 'json', description: 'complete_assembly: user-selected [{part,body,hole?,heldHole?}], each one complete compatible interface. Support dependencies and reachability determine internal order.' },
         materials: { type: 'json', description: 'complete_assembly: explicitly bound [{entity,source}] from current observations and user task; no category-wide or cross-task supply.' },
         tools: { type: 'json', description: 'complete_assembly: {mode:"none"|"one"|"all",entity?}; a tool entity is required for one/all. Tool actions run only after every requested interface is released without contradiction.' },
@@ -830,6 +831,7 @@ function assemblyTools(ego: EgoService): ToolDefinition[] {
         heldHole: { type: 'string', description: 'place/assemble_onto: observed or registered prior held-object hole id or prefix to use; with no selectors, catalogue-compatible complete groups are tried; without group data all held holes must fit. Explicit selection overrides catalogue pairing.' },
         alignHoles: { type: 'boolean', description: 'place: seat screw holes when both parts have them (default true when on is the mate or alignTo is set). Set false to keep a manual offset.' },
         at: { type: 'array', items: { type: 'number' }, description: 'place on the floor: [x, y] in metres.' },
+        deltaM: { type: 'number', description: 'move_lift: signed physical column displacement in metres, positive upwards.' },
         x: { type: 'number', description: 'navigate: goal x in metres.' },
         y: { type: 'number', description: 'navigate: goal y in metres.' },
         yaw: { type: 'number', description: 'navigate: goal heading; place: optional absolute world yaw of the held object\'s estimated frame (as ego_state yawDeg reports it), in radians, not a relative wrist turn. A single hole does not constrain yaw: omitting it restores the estimated world heading recorded at grasp, cancelling transport rotation (falls back to the current held heading if no grasp snapshot exists). This preserves initial orientation uncertainty; supply a visually grounded yaw to change orientation. For circular or near-square objects the frame may have no observable physical direction, so this command cannot certify a semantic front. Verify asymmetric features after release. If template holes are unregistered, yaw alone does not register them; use observed features or explicit ordinary placement with alignHoles=false and offset.' },
@@ -842,7 +844,7 @@ function assemblyTools(ego: EgoService): ToolDefinition[] {
         const params: JsonObject = {}
         // Tool default is seating; powered driving is an explicit action choice.
         if (args.skill === 'fasten_onto' && args.drive === undefined) params.drive = false
-        for (const key of ['interfaces', 'materials', 'tools', 'finalPose', 'budgetSimS', 'session', 'drive', 'correctOnce', 'method', 'stageScrews', 'closeRelease', 'recoverDropped', 'wingRetry', 'part', 'screw', 'body', 'turnOver', 'downwardProtrusion', 'target', 'on', 'offset', 'endOffset', 'alignTo', 'hole', 'heldHole', 'alignHoles', 'at', 'x', 'y', 'yaw', 'flip', 'roll', 'clearance'] as const) {
+        for (const key of ['interfaces', 'materials', 'tools', 'finalPose', 'budgetSimS', 'session', 'drive', 'correctOnce', 'method', 'stageScrews', 'closeRelease', 'recoverDropped', 'wingRetry', 'part', 'screw', 'body', 'turnOver', 'downwardProtrusion', 'target', 'on', 'offset', 'endOffset', 'alignTo', 'hole', 'heldHole', 'alignHoles', 'at', 'deltaM', 'x', 'y', 'yaw', 'flip', 'roll', 'clearance'] as const) {
           if (args[key] !== undefined) params[key] = args[key]
         }
         return json(assemblyReceiptView(await ego.predict(args.skill, params, exec.signal)))

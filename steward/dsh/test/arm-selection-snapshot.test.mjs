@@ -13,14 +13,19 @@ import { launchProfile } from './profile-test.mjs'
 const workspace = resolve(import.meta.dirname, '..')
 const require = createRequire(import.meta.url)
 
-test('Ego profile replays explicit R selection without losing the model argument', { timeout: 120000 }, async t => {
+for (const scenario of [
+  { fixture: 'arm-selection', instruction: 'Pick e:driver using the right arm, then execute its receipt.',
+    skill: 'pick', params: { target: 'e:driver', arm: 'R' }, message: 'picked' },
+  { fixture: 'inventory-lift', instruction: '把升降柱抬高 5 厘米', skill: 'move_lift',
+    params: { deltaM: 0.05 }, message: 'lift encoder -0.4511 → -0.4013 m (Δ +0.0498 m)' },
+]) test(`Ego profile replays ${scenario.fixture} through prediction and execution`, { timeout: 120000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'steward-arm-replay-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const calls = []
-  const receipt = { id: 'rcpt-1', skill: 'pick', params: { target: 'e:driver', arm: 'R' },
+  const receipt = { id: 'rcpt-1', skill: scenario.skill, params: scenario.params,
     feasible: true, risk: 0.01, maxRisk: 0.35, withinRiskLimit: true, issues: [], expiresAt: 60,
     plan: { target: 'e:driver' } }
-  const job = { id: 'job-1', skill: 'pick', receipt: 'rcpt-1', state: 'succeeded', message: 'picked', log: [] }
+  const job = { id: 'job-1', skill: scenario.skill, receipt: 'rcpt-1', state: 'succeeded', message: scenario.message, log: [] }
   const server = createServer(async (req, res) => {
     let raw = ''
     for await (const chunk of req) raw += chunk
@@ -38,7 +43,7 @@ test('Ego profile replays explicit R selection without losing the model argument
   await once(server, 'listening')
   const endpoint = `http://127.0.0.1:${server.address().port}`
   const env = { ...process.env, DSH_HOME: join(root, 'home'),
-    DSH_SNAPSHOT_FILE: join(import.meta.dirname, 'snapshots/arm-selection/session.v4.jsonl') }
+    DSH_SNAPSHOT_FILE: join(import.meta.dirname, 'snapshots', scenario.fixture, 'session.v4.jsonl') }
   delete env.DEEPSEEK_API_KEY
   delete env.DEEPSEEK_BASE_URL
   const launch = args => launchProfile(args, root, env)
@@ -55,13 +60,14 @@ test('Ego profile replays explicit R selection without losing the model argument
   ]
   const patchPath = join(root, 'arm.patch.json')
   await writeFile(patchPath, JSON.stringify(patch))
-  const output = await launch(['--profile', 'ego', '--patch', patchPath, '--json', 'Pick e:driver using the right arm, then execute its receipt.'])
+  const output = await launch(['--profile', 'ego', '--patch', patchPath, '--json', scenario.instruction])
   const events = output.trim().split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line))
   const results = events.filter(e => e.type === 'tool_result')
   assert.equal(results.length, 2, output)
   assert.ok(results.every(e => e.status === 'completed'), output)
-  assert.equal(JSON.parse(results[0].result).arm, 'R')
-  assert.deepEqual(calls.find(c => c.path === '/ego/predict').body, { skill: 'pick', params: { target: 'e:driver', arm: 'R' } })
+  if (scenario.params.arm) assert.equal(JSON.parse(results[0].result).arm, scenario.params.arm)
+  assert.equal(JSON.parse(results[1].result).message, scenario.message)
+  assert.deepEqual(calls.find(c => c.path === '/ego/predict').body, { skill: scenario.skill, params: scenario.params })
   assert.equal(calls.filter(c => c.path === '/skill/run').length, 1)
   assert.ok(events.some(e => e.type === 'final'))
 })

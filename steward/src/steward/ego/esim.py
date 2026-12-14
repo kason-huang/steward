@@ -1215,6 +1215,19 @@ class Esim:
     # ----------------------------------------------------------------- skills
     def predict(self, es: SceneState, skill: str, params: dict) -> dict:
         self._blockers = set()
+        if skill == "move_lift":
+            robot = es.find(es.self_id)
+            lift = next((j for j in robot.rigid.joints if j.id == "lift"), None) if robot else None
+            delta = params.get("deltaM")
+            if (lift is None or not lift.limits or not lift.q.value or not lift.actuator
+                    or type(delta) not in (int, float) or not math.isfinite(delta)):
+                return self._receipt(es, skill, params, 1, ["a measured, actuated lift and finite deltaM are required"], {}, False)
+            start = lift.q.value[0]
+            low, high = lift.limits.value["lo"], lift.limits.value["hi"]
+            if not low <= start + delta <= high:
+                return self._receipt(es, skill, params, 1, ["requested lift exceeds joint travel"], {}, False)
+            return self._receipt(es, skill, params, 0, [], {"start": start, "target": start + delta,
+                                                           "low": low, "high": high})
         if _assembly_enabled():
             try:
                 from steward.ego import placement_support_margin

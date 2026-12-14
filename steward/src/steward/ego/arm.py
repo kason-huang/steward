@@ -59,7 +59,7 @@ class Arm:
         outside the planar arm's workspace (the next command takes it straight there). Remembers the
         header for :meth:`command`."""
         joints = state.get("joints") or {}
-        out = {**state, "toolOffset": self.geometry.tool_offset, "armLateral": self.geometry.lateral,
+        out = {**state, "columnPosition": joints.get("lift"), "toolOffset": self.geometry.tool_offset, "armLateral": self.geometry.lateral,
                "armResting": self.resting(),
                "joints": {**joints, **{k: joints[k] for k in VIRTUAL_JOINTS if k in joints}}}
         grippers = state.get("grippers") or {}
@@ -71,6 +71,8 @@ class Arm:
         """A command on the planar arm (``base``, the virtual joints, ``gripper`` open/close) as a
         command for the body. ``turnOver`` marks the command that turns what the gripper holds over
         in place (:meth:`turn_over`); the slide's wrist rolls there like any other command."""
+        if "columnPosition" in cmd:
+            return {"joints": {"lift": cmd["columnPosition"]}}
         return {k: v for k, v in cmd.items() if k != "turnOver"}
 
     def turn_over(self, lift: float, reach: float, wrist_pitch: float, floor: float, surface_top: float,

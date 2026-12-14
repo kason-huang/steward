@@ -285,6 +285,9 @@ if _assembly_enabled():
 
 
 class WorldSim:
+    # World and evidence views can render independent copies of MuJoCo state.
+    renders_live_state = False
+
     if _assembly_enabled():
         def __init__(self, scene: dict, *, timestep: float = 0.002, speed: float = 1.0, seed: int = 0,
                      perception: PerceptionConfig | None = None, grasp: GraspConfig | None = None,
@@ -371,13 +374,7 @@ class WorldSim:
     # ------------------------------------------------------------------ setup
     def _load(self, scene_dict: dict) -> None:
         self.episode = next(_EPISODES)
-        self.template = SceneState.from_dict(scene_dict)
-        cameras = [self._overview or self._default_overview()]
-        self.build: MjcfBuild = build_mjcf(self.template, timestep=self.timestep, extra_cameras=cameras,
-                                           appearance=self.appearance, fasteners=self.fasten.mode != "off")
-        if _assembly_enabled():
-            fixture_slots = reserve_support_fixtures(self.build, self.template, self.support_fixture)
-        self.model = self.build.compile()
+        fixture_slots = self._compile_scene(scene_dict)
         self.data = mujoco.MjData(self.model)
         self.build.apply_initial(self.model, self.data)
         self.robots = {e.id: _robot_state(e) for e in self.template.entities if e.role == "robot"}
@@ -400,6 +397,16 @@ class WorldSim:
             apply_start_state(self)
         self._odometry_tracks: dict[str, OdometryTrack] = {}
         self._advance_odometry()
+
+    def _compile_scene(self, scene_dict: dict) -> dict[tuple[str, str, str], str]:
+        """Compile the physical model and return its reserved support fixtures."""
+        self.template = SceneState.from_dict(scene_dict)
+        cameras = [self._overview or self._default_overview()]
+        self.build: MjcfBuild = build_mjcf(self.template, timestep=self.timestep, extra_cameras=cameras,
+                                           appearance=self.appearance, fasteners=self.fasten.mode != "off")
+        fixtures = reserve_support_fixtures(self.build, self.template, self.support_fixture) if _assembly_enabled() else {}
+        self.model = self.build.compile()
+        return fixtures
 
     def _index_bodies(self) -> None:
         self._body_entity: dict[int, str] = {}
@@ -1087,7 +1094,7 @@ class WorldSim:
                 continue
             if any(other.holding_any(eid) for eid in self._fastening.component(ent.id) for other in self.robots.values()):
                 continue
-            obb = entity_obb(self.model, self.data, self.build.names[ent.id])
+            obb = self.entity_obb(ent.id)
             holder = container.get(ent.id)
             if holder is not None and _is_pourable(self.template.entity(holder)) and self._covered(holder):
                 box = self.entity_obb(holder)
@@ -1678,7 +1685,7 @@ class WorldSim:
             part = (ent.id, tuple(links or ()))
             if part in seen:
                 continue
-            obb = entity_obb(self.model, self.data, self.build.names[ent.id], links)
+            obb = self.entity_obb(ent.id, links)
             target_bodies = set(entity_body_ids(self.model, self.build.names[ent.id], links))
             if not self._visible(obb, cam_inv, cam_p, half_h, half_v, robot_base, target_bodies):
                 continue
