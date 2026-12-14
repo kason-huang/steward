@@ -413,7 +413,7 @@ class StewardHost:
                     raise HttpError(404, str(exc)) from None
             return wrapped
 
-        def episode(q, b):
+        def episode(q, b, *, restart_ego=False):
             action = b.get("action")
             if action not in ("load", "reset"):
                 raise HttpError(400, "action must be load or reset")
@@ -425,7 +425,7 @@ class StewardHost:
                 self.chat.suspend_robot()
                 try:
                     self._stop_robot_turn()
-                    result = change_episode(action, b)
+                    result = change_episode(action, b, restart_ego=restart_ego)
                 finally:
                     self.chat.resume_robot()
                 self.dispatch_scenario_task()
@@ -433,10 +433,14 @@ class StewardHost:
             finally:
                 self._episode_lock.release()
 
-        def change_episode(action, b):
+        def change_episode(action, b, *, restart_ego):
             if action == "load":
+                retire_ego = self.before_episode_reset if restart_ego else None
+                if retire_ego is not None:
+                    retire_ego()
+
                 def load() -> dict:
-                    if self.before_episode_load is not None:
+                    if retire_ego is None and self.before_episode_load is not None:
                         self.before_episode_load(self.scenario_for(b["scenario"]))
                     result = self.load_episode(b["scenario"])
                     self.sim.start()
@@ -507,7 +511,7 @@ class StewardHost:
             view = self.view_settings
             return console_state(self) | {
                 "viewSettings": view.to_dict() if view else None,
-                "factoryOrder": self.order_controls.active_order(),
+                **self.order_controls.status(),
             }
 
         operator = self.order_controls.operator
@@ -516,6 +520,7 @@ class StewardHost:
             ("GET", "/console"): console_page,
             ("GET", "/console/state"): guard(state),
             ("POST", "/console/factory/order"): guard(lambda q, b: self.order_controls.request(b)),
+            ("POST", "/console/factory/case-reset"): guard(lambda q, b: self.order_controls.reset_case(b, episode)),
             ("GET", "/console/thinking"): guard(lambda q, b: console_thinking_text(self, q.get("robot", ""), q.get("entry", ""))),
             ("GET", "/console/frame"): guard(frame),
             ("GET", "/console/segmentation"): guard(lambda q, b: self._relay_segmentation(q)),

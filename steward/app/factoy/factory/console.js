@@ -1,4 +1,5 @@
 import { api, element, table } from '/ui.js';
+import { dataInitPage } from '/data-init.js';
 
 const main = document.querySelector('#main');
 const notice = document.querySelector('#notice');
@@ -21,7 +22,7 @@ function orderLink(order) {
 
 function page(template, tab) {
   main.replaceChildren(document.querySelector('#' + template).content.cloneNode(true));
-  for (const name of ['orders', 'stock']) {
+  for (const name of ['orders', 'stock', 'data-init']) {
     const link = document.querySelector('#nav-' + name);
     if (name === tab) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -133,6 +134,10 @@ function route() {
   const { signal } = lifetime;
   const hash = location.hash.slice(1);
   if (hash === 'stock') stockPage(signal);
+  else if (hash === 'data-init') {
+    page('data-setup', 'data-init');
+    dataInitPage(signal);
+  }
   else if (/^orders\/O-[a-f0-9]{16}$/.test(hash)) location.replace('/workspace?order=' + encodeURIComponent(hash.slice('orders/'.length)));
   else void ordersPage(signal).catch(showError);
 }

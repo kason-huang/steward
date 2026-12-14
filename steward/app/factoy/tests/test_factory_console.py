@@ -66,6 +66,7 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         order_url = bridge + "/order-service/orders/" + order_id
         inventory = bridge + "/inventory-service"
         line = call("GET", order_url)["lines"][0]
+        call("PATCH", order_url + "/execution", {"stage": "查库存"})
         assert call("GET", inventory + "/stock?material_code=M01")[0]["available_quantity"] == 3
         call("PATCH", order_url + "/execution", {"stage": "拣选", "line_id": line["line_id"]})
         item = {"order_id": order_id, "line_id": line["line_id"], "material_code": "M01",
@@ -120,7 +121,13 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         assert order["status"] == "待人工核对"
         assert order["session_id"] == "session-factory"
         assert state["released"]
-        assert order["order_id"] in state["message"]
+        prompt = state["message"]
+        assert order["order_id"] in prompt
+        assert "/stock?material_code=物料编码" in prompt
+        assert [line for line in prompt.splitlines() if line.startswith("- ")] == [
+            f"- {slot['location_code']}：{slot['label']}。" for slot in slots
+        ]
+        assert all(slot["name"] not in prompt for slot in slots)
         assert state["resets"] == state["dispatches"] == 1
         record = call("GET", url + "/events")
         assert [event["text"] for event in record["events"]] == ["current order"]
@@ -128,12 +135,12 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         assert [event["text"] for event in diagnostics["messages"]] == ["current order"]
         business = diagnostics["business_calls"]
         assert [(row["service"], row["method"], row["status"]) for row in business] == [
-            ("orders", "GET", 200), ("inventory", "GET", 200), ("orders", "PATCH", 200),
+            ("orders", "GET", 200), ("orders", "PATCH", 200), ("inventory", "GET", 200), ("orders", "PATCH", 200),
             ("inventory", "PUT", 200), ("inventory", "PUT", 409), ("inventory", "GET", 200),
         ]
-        assert business[1]["path"] == "/stock?material_code=M01"
+        assert business[2]["path"] == "/stock?material_code=M01"
         assert [row["purpose"] for row in business] == [
-            "读取订单清单", "核对 M01 可用库存", "切换到拣选阶段",
+            "读取订单清单", "切换到查库存阶段", "核对 M01 可用库存", "切换到拣选阶段",
             "确认入篮并扣减 M01 × 1", "确认入篮并扣减 M01 × 2", "核对本单扣减记录",
         ]
         assert all(row["sim_time"] == 42.0 for row in business)

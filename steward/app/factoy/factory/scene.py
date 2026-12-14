@@ -9,7 +9,10 @@ DEFAULT_SCENE = Path(__file__).with_name("default_scene.json")
 
 
 def read_config(path):
-    config = json.loads(path.read_text(encoding="utf-8"))
+    return validate_config(json.loads(path.read_text(encoding="utf-8")))
+
+
+def validate_config(config):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", config["name"]):
         raise ValueError("场景名称只能包含字母、数字、下划线和连字符")
     locations = [row["location_code"] for row in config["slots"]]

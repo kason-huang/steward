@@ -201,8 +201,7 @@
           -0.068,
           0.088
         ]
-      ],
-      "preferred_arm": "L"
+      ]
     },
     {
       "location_code": "R01-L02-P01",
@@ -233,8 +232,7 @@
           -0.068,
           0.088
         ]
-      ],
-      "preferred_arm": "R"
+      ]
     }
   ],
   "phase": "phase0",

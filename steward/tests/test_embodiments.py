@@ -190,6 +190,31 @@ def test_the_runtime_keeper_runs_one_process_of_the_right_kind_per_robot(kitchen
     assert set(stopped) == set(started)
 
 
+def test_factory_case_reset_retires_ego_before_reloading_same_body(kitchen_root, tmp_path, monkeypatch):
+    from steward.factory import case_reset
+    from steward.factory.scene import DEFAULT_SCENE, read_config
+
+    root = tmp_path / "root"
+    shutil.copytree(kitchen_root, root)
+    host = StewardHost(root, scenario="cobot-kitchen").start()
+    monkeypatch.setattr(case_reset, "build", lambda *_: None)
+    lifecycle = []
+    host.before_episode_load = lambda _: lifecycle.append("keep compatible runtimes")
+    host.before_episode_reset = lambda: lifecycle.append("retire old runtimes")
+    host.on_episode_loaded = lambda: lifecycle.append("start new runtimes")
+    config = read_config(DEFAULT_SCENE) | {"name": "cobot-kitchen"}
+    reset = {"order_id": "cd" * 16, "token": "factory-case-test"}
+    try:
+        call("POST", host.wca.url + "/console/factory/order", reset | {"action": "reserve-reset"})
+        result = _pump_while(host, lambda: call(
+            "POST", host.wca.url + "/console/factory/case-reset", reset | {"config": config}, timeout=180,
+        ))
+        assert result["scenario"] == "cobot-kitchen"
+        assert lifecycle == ["retire old runtimes", "start new runtimes"]
+    finally:
+        host.stop()
+
+
 def test_any_body_takes_any_scenario_and_the_host_keeps_the_choice(kitchen_root, tmp_path) -> None:
     host = StewardHost(kitchen_root, scenario="phase0-kitchen", body="cobot-magic", run_dir=tmp_path / "run").start()
     try:

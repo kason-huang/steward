@@ -9,7 +9,7 @@ const chatStatus = document.getElementById('chatStatus');
 
 const nav = element('nav');
 nav.setAttribute('aria-label', '工厂导航');
-for (const [label, href] of [['订单', '/#orders'], ['库存', '/#stock']]) {
+for (const [label, href] of [['订单', '/#orders'], ['库存', '/#stock'], ['数据初始化', '/#data-init']]) {
   const link = element('a', label);
   link.href = href;
   nav.append(link);

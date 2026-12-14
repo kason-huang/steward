@@ -1,6 +1,8 @@
 """Warehouse catalogue, inventory balances and idempotent confirmed picks."""
 
+from steward.factory.case_reset import reset_database, reset_id
 from steward.factory.http import database, now, quantity, required_text
+from steward.factory.initialization import material_rows
 from urllib.parse import quote
 
 from steward.net import HttpError, call
@@ -33,6 +35,10 @@ class Materials:
                     raise ValueError(f"库位 {location} 已有库存账目，请为新场景准备独立库存库")
 
     def dispatch(self, method, path, query, body):
+        if method == "PUT" and len(path) == 2 and path[0] == "case-resets":
+            return self.reset(reset_id(path[1]), body)
+        if method == "POST" and path == ("initialization",):
+            return self.initialize(body)
         if method == "GET" and path == ("stock",):
             return self.stock(query)
         if method == "GET" and path == ("picks",):
@@ -54,6 +60,37 @@ class Materials:
                 return dict(current)
         raise HttpError(404, "找不到物料接口")
 
+    def reset(self, key, body):
+        materials = material_rows(body.get("materials"))
+        if not materials or any(row["quantity"] != 3 for row in materials):
+            raise HttpError(400, "案例库存须为每种物料 3 件")
+        with reset_database(self.path, key) as db:
+            if db is not None:
+                for table in ("picks", "stock", "materials"):
+                    db.execute(f"DELETE FROM {table}")
+                for row in materials:
+                    code = row["material_code"]
+                    db.execute("INSERT INTO materials VALUES (?, ?)", (code, row["name"]))
+                    db.execute("INSERT INTO stock VALUES (?, ?, ?)", (row["location_code"], code, row["quantity"]))
+        return {"reset_id": key}
+
+    def initialize(self, body):
+        added = []
+        kept = []
+        with database(self.path, write=True) as db:
+            for row in material_rows(body.get("materials")):
+                code, name, location, count = (row[key] for key in ("material_code", "name", "location_code", "quantity"))
+                db.execute("INSERT OR IGNORE INTO materials VALUES (?, ?)", (code, name))
+                saved_name = db.execute("SELECT name FROM materials WHERE material_code = ?", (code,)).fetchone()["name"]
+                if saved_name != name:
+                    raise HttpError(409, f"物料 {code} 已登记为「{saved_name}」")
+                inserted = db.execute("INSERT OR IGNORE INTO stock VALUES (?, ?, ?)", (location, code, count))
+                saved = db.execute("SELECT * FROM stock WHERE location_code = ?", (location,)).fetchone()
+                if saved["material_code"] != code:
+                    raise HttpError(409, f"库位 {location} 已分配给物料 {saved['material_code']}")
+                (added if inserted.rowcount else kept).append(dict(saved) | {"name": name})
+        return {"added": added, "kept": kept}
+
     def stock(self, query):
         with database(self.path) as db:
             rows = db.execute("""SELECT stock.*, materials.name FROM stock JOIN materials USING (material_code)
@@ -74,7 +111,9 @@ class Materials:
             order_id, line_id = record["order_id"], record["line_id"]
             order = call("GET", self.orders_url + "/orders/" + quote(order_id, safe=""))
             line = next((item for item in order["lines"] if item["line_id"] == line_id), None)
-            if order["status"] != "处理中" or line is None or line["material_code"] != record["material_code"]:
+            if order["status"] != "处理中" or order["stage"] != "拣选" or order["current_line_id"] != line_id:
+                raise HttpError(409, "只能为当前拣选项登记取料")
+            if line is None or line["material_code"] != record["material_code"]:
                 raise HttpError(409, "取料记录须对应正在处理订单的物料清单")
             confirmed = db.execute(
                 "SELECT COALESCE(SUM(quantity), 0) FROM picks WHERE order_id = ? AND line_id = ?",

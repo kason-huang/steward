@@ -11,7 +11,9 @@ from time import sleep
 from urllib.parse import quote, urlencode
 
 from steward.factory.business_calls import BusinessCalls, read_calls
+from steward.factory.case_reset import CaseReset, reset_id
 from steward.factory.http import serve
+from steward.factory.initialization import initialize
 from steward.factory.orders import ACTIVE, PENDING, REVIEW
 from steward.factory.workspace import workspace_page, world_resource
 from steward.net import Binary, HttpError, NO_CONTENT, call, fetch
@@ -26,6 +28,7 @@ class Console:
         self.records = records
         records.mkdir(parents=True, exist_ok=True)
         self.lock = Lock()
+        self.case_reset = CaseReset(records / "case-reset.json")
         self.running = None
         self.view_configured = False
 
@@ -45,7 +48,7 @@ class Console:
                 return self.asset("console.js", "text/javascript")
             case "GET", ("console.css",):
                 return self.asset("console.css", "text/css")
-            case "GET", ("ui.js" | "workspace.js" as name,):
+            case "GET", ("ui.js" | "workspace.js" | "data-init.js" as name,):
                 return self.asset(name, "text/javascript")
             case "GET", ("workspace.css",):
                 return self.asset("workspace.css", "text/css")
@@ -54,10 +57,27 @@ class Console:
                 self.record_path(order_id)
                 self.get_order(order_id)
                 return workspace_page(order_id)
-            case "GET" | "POST", ("api", "orders"):
-                return call(method, self.orders + "/orders", body if method == "POST" else None)
+            case "GET", ("api", "orders"):
+                return call("GET", self.orders + "/orders")
+            case "POST", ("api", "orders"):
+                with self.lock:
+                    self.case_reset.ensure_available()
+                    return call("POST", self.orders + "/orders", body)
             case "GET", ("api", "stock"):
                 return call("GET", self.materials + "/stock?" + urlencode({"q": query.get("q", "")}))
+            case "GET", ("api", "data-init", "template"):
+                slots = [{key: row[key] for key in ("material_code", "name", "location_code", "quantity")}
+                         for row in self.config["slots"]]
+                return {"materials": slots, "orders": [{"lines": [
+                    {"material_code": row["material_code"], "quantity": 1} for row in slots
+                ]}]}
+            case "POST", ("api", "data-init"):
+                with self.lock:
+                    self.case_reset.ensure_available()
+                    return initialize(self.orders, self.materials, body)
+            case "POST", ("api", "case-reset"):
+                with self.lock:
+                    return self.case_reset.execute(self, reset_id(body.get("reset_id")))
             case "GET", ("api", "orders", order_id):
                 return self.detail(order_id)
             case "POST", ("api", "orders", order_id, "start"):
@@ -149,6 +169,7 @@ class Console:
 
     def scene(self):
         with self.lock:
+            self.case_reset.ensure_available()
             state = call("GET", self.world + "/console/state", timeout=5)
             if not state.get("loaded"):
                 call("POST", self.world + "/wca/episode", {"action": "load", "scenario": self.config["name"]}, timeout=30)
@@ -167,6 +188,7 @@ class Console:
 
     def start(self, order_id):
         with self.lock:
+            self.case_reset.ensure_available()
             order = self.get_order(order_id)
             if order["status"] != PENDING:
                 return {"claimed": False, "order": order}
@@ -280,8 +302,7 @@ class Console:
 
     def prompt(self, order_id, business_url):
         slots = "\n".join(
-            f"- {row['location_code']}：{row['label']}，{row['name']}。"
-            + (f"取料优先使用 {row['preferred_arm']} 臂。" if row.get("preferred_arm") else "")
+            f"- {row['location_code']}：{row['label']}。"
             for row in self.config["slots"]
         )
         basket = self.config["basket"]["label"]
@@ -291,14 +312,14 @@ class Console:
 每次检查 response.ok，非成功响应按错误处理。run_code 会保留顶层变量，请用单次块作用域或异步函数避免重复声明。机器人感知和动作只走 Ego 工具。
 先 GET /orders/{order_id} 读取正式清单和交付点。本站交付点是 {destination['code']}（{destination['label']}）。
 订单的交付点编码不匹配时，停止并回写待人工核对。本单使用 {basket}。
-可通过以下标识查找库位，请用 Ego 观测确认具体取料物体与篮子。
+以下是库位编码对应的物理位置。请根据本次库存查询结果确定物料所在库位。
 {slots}
 
 1. PATCH 下单服务 /orders/{order_id}/execution，传 {{"stage":"查库存"}}。
-   GET 物料服务 /stock?material_code=物料编码，按物料汇总全单需求与可用量。
+   按订单中的物料编码 GET 物料服务 /stock?material_code=物料编码。用返回的物料名称（name）、库位（location_code）和可用量（available_quantity）确定本单从哪里取料，并按物料汇总全单需求与可用量。
    短缺时 PUT 下单服务 /orders/{order_id}/result，传
    {{"status":"缺货","shortages":[{{"material_code":"物料编码","missing_quantity":1}}],"picked":[]}}，结束任务。
-2. 库存充足后先用 Ego 观察和查询定位篮子与料框，视线受挡时再环视或导航。按 line_no 逐项拣选。进入一项时 PATCH /orders/{order_id}/execution，传 {{"stage":"拣选","line_id":"清单项ID"}}。
+2. 库存充足后先用 Ego 观察和查询定位篮子与料框，视线受挡时再环视或导航。按库存返回的库位寻找目标，抓取前用 Ego 观测核对实物和所查物料是否一致。无法确认时回写「待人工核对」。按 line_no 逐项拣选。进入一项时 PATCH /orders/{order_id}/execution，传 {{"stage":"拣选","line_id":"清单项ID"}}。
    先用 Ego 当前的观察或查询查看候选物，规划需要的导航与取放动作。按实际库位观察、抓取并放到本单篮子。各层板都是独立的支撑面，请确认预测中的抓取高度与目标物料相符。看到物料和对应层板后直接预测取料。若预测可行，可执行回执中的停靠和抓取，无需另行导航。需要导航时，只执行已确认可行的预测回执。篮子的 Ego 类别沿用 box，放入时用 place 的 on 参数指定该篮。优先在篮内远离搬运抓取边的一半分开放置，给抓取篮沿留出空间。可预测不同篮内偏移点，例如 [0.05, -0.06] 和 [0.05, 0.06]，只执行无阻挡且风险在限值内的回执。确认实际来源、实际入篮并松手后，为这一笔生成唯一 pick_id。
    PUT 物料服务 /picks/该ID，传 order_id、line_id、material_code、location_code、quantity。
    同一笔回执丢失时复用原 pick_id 和原请求。必要时 GET /picks?order_id={order_id} 核对。
