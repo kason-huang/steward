@@ -5,11 +5,13 @@ import logging
 import re
 from collections import Counter
 from pathlib import Path
+from secrets import token_urlsafe
 from threading import Lock, Thread
 from time import sleep
 from urllib.parse import quote, urlencode
 
 from steward.factory.orders import ACTIVE, PENDING, REVIEW
+from steward.factory.workspace import workspace_page, world_resource
 from steward.net import Binary, HttpError, NO_CONTENT, call, fetch
 
 
@@ -41,6 +43,15 @@ class Console:
                 return self.asset("console.js", "text/javascript")
             case "GET", ("console.css",):
                 return self.asset("console.css", "text/css")
+            case "GET", ("ui.js" | "workspace.js" as name,):
+                return self.asset(name, "text/javascript")
+            case "GET", ("workspace.css",):
+                return self.asset("workspace.css", "text/css")
+            case "GET", ("workspace",):
+                order_id = query.get("order", "")
+                self.record_path(order_id)
+                self.get_order(order_id)
+                return workspace_page(order_id)
             case "GET" | "POST", ("api", "orders"):
                 return call(method, self.orders + "/orders", body if method == "POST" else None)
             case "GET", ("api", "stock"):
@@ -53,6 +64,8 @@ class Console:
                 order = self.get_order(order_id)
                 saved = self.record(order_id)
                 return saved if saved.get("session_id") == order["session_id"] else {"events": []}
+            case "GET", ("api", "orders", order_id, "diagnostics"):
+                return self.diagnostics(order_id, query.get("activity", "0"))
             case "GET", ("api", "scene"):
                 return self.scene()
             case "GET", ("api", "frame", "world" | "ego" as view):
@@ -65,11 +78,23 @@ class Console:
                 extra = {key: value for key, value in headers.items() if key.lower() == "x-frame-index"}
                 return Binary(content, headers.get("Content-Type", "image/jpeg"), extra)
             case _:
-                raise HttpError(404, "找不到工厂页面或接口")
+                resource = world_resource(self.world, method, path, query, body)
+                if resource is None:
+                    raise HttpError(404, "找不到工厂页面或接口")
+                return resource
 
     @staticmethod
     def asset(name, media_type):
         return Binary(Path(__file__).with_name(name).read_bytes(), media_type + "; charset=utf-8")
+
+    def diagnostics(self, order_id, activity):
+        order = self.get_order(order_id)
+        chat = call("GET", self.world + "/console/chat?" + urlencode({"activity": activity}), timeout=5)
+        robot = chat["agents"].get("robot", {})
+        messages = []
+        if order["session_id"] and order["session_id"] == robot.get("sessionId"):
+            messages = self.record(order_id)["events"]
+        return {"agents": {"robot": robot}, "messages": messages}
 
     def get_order(self, order_id):
         return call("GET", self.orders + "/orders/" + quote(order_id, safe=""))
@@ -122,7 +147,7 @@ class Console:
                 raise HttpError(409, f"Steward 正在展示其他场景，请载入 {self.config['name']}")
             if self.config["robot"] not in state.get("robots", {}):
                 raise HttpError(503, "工厂场景的机器人尚未就绪")
-            if not self.view_configured:
+            if not state.get("viewSettings") and not self.view_configured:
                 call("POST", self.world + "/console/view", {
                     "camera": state["view"], "fps": 3, "width": 480, "height": 360,
                 }, timeout=8)
@@ -134,21 +159,38 @@ class Console:
             order = self.get_order(order_id)
             if order["status"] != PENDING:
                 return {"claimed": False, "order": order}
-            state = call("GET", self.world + "/console/state", timeout=3)
-            if state.get("scenario") != self.config["name"] or state.get("paused"):
-                raise HttpError(409, "请先等待工厂仿真就绪")
-            chat = call("GET", self.world + "/console/chat", timeout=5)
-            robot = chat["agents"].get("robot", {})
-            if robot.get("busy") or self.running is not None:
+            if self.running is not None:
                 raise HttpError(409, "机器人正忙")
-            if not robot.get("available"):
-                raise HttpError(503, robot.get("reason") or "Ego Harness 尚未就绪")
+            token = token_urlsafe(24)
+            self.control("reserve", order_id, token, scenario=self.config["name"], robot=self.config["robot"])
             url = self.orders + "/orders/" + quote(order_id, safe="")
-            claim = call("POST", url + "/claim")
-            if claim["claimed"]:
-                self.running = order_id
-                Thread(target=self.run, args=(order_id, url), name="factory-order", daemon=True).start()
-            return claim
+            started = False
+            try:
+                claim = call("POST", url + "/claim")
+                if claim["claimed"]:
+                    self.running = order_id
+                    Thread(target=self.run, args=(order_id, url, token), name="factory-order", daemon=True).start()
+                    started = True
+                return claim
+            finally:
+                if not started:
+                    self.running = None
+                    self.release(order_id, token)
+
+    def control(self, action, order_id, token, **values):
+        request = {"action": action, "order_id": order_id, "token": token, **values}
+        for attempt in range(2):
+            try:
+                return call("POST", self.world + "/console/factory/order", request, timeout=6)
+            except OSError:
+                if attempt:
+                    raise
+
+    def release(self, order_id, token):
+        try:
+            self.control("release", order_id, token)
+        except (HttpError, OSError):
+            logging.exception("Unable to release factory operation controls")
 
     def record_path(self, order_id):
         if not re.fullmatch(r"O-[a-f0-9]{16}", order_id):
@@ -167,12 +209,9 @@ class Console:
         tmp.write_text(json.dumps({"session_id": session, "events": events}, ensure_ascii=False), encoding="utf-8")
         tmp.replace(path)
 
-    def run(self, order_id, url):
+    def run(self, order_id, url, token):
         try:
-            call("POST", self.world + "/console/chat/reset", {"agent": "robot"})
-            accepted = call("POST", self.world + "/console/chat", {
-                "agent": "robot", "message": self.prompt(order_id),
-            })
+            accepted = self.control("run", order_id, token, message=self.prompt(order_id))
             cursor = int(accepted["id"]) - 1
             session = None
             while True:
@@ -188,6 +227,7 @@ class Console:
                 self.save_record(order_id, session, events)
                 if not robot["busy"]:
                     break
+                self.control("renew", order_id, token)
                 sleep(0.8)
             if self.get_order(order_id)["status"] == ACTIVE:
                 reason = next((
@@ -199,6 +239,7 @@ class Console:
         except (HttpError, OSError, RuntimeError) as exc:
             self.review(url, str(exc))
         finally:
+            self.release(order_id, token)
             with self.lock:
                 self.running = None
 

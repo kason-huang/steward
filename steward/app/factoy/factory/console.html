@@ -27,20 +27,6 @@
       </form>
     </dialog>
   </template>
-  <template id="order-detail">
-    <a class="back" href="#orders">← 返回订单</a>
-    <div class="heading"><h1 id="order-title"></h1><button id="start" class="primary" disabled>启动任务</button></div>
-    <div class="order-grid">
-      <section class="card"><h2>订单进度</h2><div id="order-summary"></div><div id="line-progress"></div><div id="result"></div></section>
-      <section class="card"><h2>取料记录</h2><div id="picks"></div></section>
-    </div>
-    <div class="heading"><h2>仿真场景</h2><span id="scene-status" role="status">正在连接 Steward…</span></div>
-    <div class="view-grid">
-      <figure><figcaption>World State <span>世界真实状态</span></figcaption><div class="viewport"><img id="world-frame" alt="World State 仿真全景" hidden><p id="world-placeholder">等待仿真画面</p></div></figure>
-      <figure><figcaption>Ego State <span>机器人感知</span></figcaption><div class="viewport"><img id="ego-frame" alt="Ego State 机器人感知" hidden><p id="ego-placeholder">等待机器人观测</p></div></figure>
-    </div>
-    <details class="card"><summary>查看执行记录</summary><p id="session"></p><ol id="events"></ol></details>
-  </template>
   <template id="inventory">
     <div class="heading"><h1>库存</h1><label>搜索物料 <input id="search" placeholder="输入名称或编码"></label></div>
     <section id="stock-table" class="card"></section>

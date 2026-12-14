@@ -1,0 +1,1489 @@
+<!doctype html>
+<html lang="zh-CN" data-observer-only data-order="__FACTORY_ORDER_ID__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工厂拣料 · 订单详情</title>
+<style>
+  :root { --bg: #0f1216; --card: #171b21; --line: #2a313a; --text: #dde3ea; --muted: #8b96a3; --ego: #ff9f43; --gt: #4aa3ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 3; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; font-weight: 600; }
+  header .spacer { flex: 1; }
+  button, select { background: #222831; color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+                   padding: 5px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #3c4652; }
+  button.on { border-color: var(--ego); color: #ffd2a6; }
+  .pill { padding: 2px 8px; border-radius: 999px; background: #222831; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .wrap { padding: 14px 16px; display: grid; gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .card h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 8px; display: flex; flex-wrap: wrap;
+             gap: 8px; align-items: center; }
+  .card h2 .spacer { flex: 1; }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pane-title { font-size: 13px; margin-bottom: 2px; display: flex; gap: 8px; align-items: center; min-height: 1.45em; }
+  .pane-title .dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; display: inline-block; }
+  .pane-title .sub { color: var(--muted); font-size: 12px; }
+  /* Fixed-height stats under each pane title so fps / frame text never shifts the viewport. */
+  .pane-stats { height: 1.35em; line-height: 1.35em; margin: 0 0 6px; color: var(--muted); font-size: 12px;
+                font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .viewport { position: relative; border-radius: 8px; overflow: hidden; background: #11151a; aspect-ratio: 4 / 3;
+              cursor: grab; user-select: none; touch-action: none; }
+  .viewport.dragging { cursor: grabbing; }
+  .viewport:focus-visible { outline: 2px solid var(--gt); outline-offset: 2px; }
+  .viewport img, .viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .viewport img:not([src]) { visibility: hidden; }
+  .viewport .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+  .hint { position: absolute; right: 10px; bottom: 8px; max-width: calc(100% - 20px); padding: 3px 6px;
+          box-sizing: border-box; border-radius: 4px; background: #11151acc; font-size: 12px;
+          line-height: 1.5; color: #c3ccd6; pointer-events: none; }
+  .grid3 { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 1100px) { .grid3 { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 820px) { .panes, .grid3 { grid-template-columns: 1fr; } }
+  canvas.plain { width: 100%; display: block; border-radius: 6px; background: #11151a; }
+  #localizationMap { aspect-ratio: 4 / 3; }
+  .localization-key span::before { content: ''; display: inline-block; width: .75em; height: .75em;
+    border-radius: 2px; background: var(--key); margin-right: .35em; }
+  #localizationLayerKey span::before { opacity: .55; }
+  #localizationStatus { height: auto; min-height: 1.35em; white-space: normal; }
+  .cam img { width: 100%; border-radius: 6px; background: #11151a; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+  .cam img:not([src]) { visibility: hidden; }
+  .cam img[hidden] { display: none; }
+  .cam + .cam { margin-top: 10px; }
+  .cam .caption { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td { padding: 3px 0; border-bottom: 1px solid #20262e; }
+  td:last-child { text-align: right; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .legend label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  .events { max-height: 140px; overflow: auto; font-size: 12px; color: var(--muted); margin: 8px 0 0; padding-left: 18px; }
+  .task { color: var(--muted); }
+  .err { color: #ff6b6b; }
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; align-items: stretch; }
+  @media (max-width: 1300px) { .top { grid-template-columns: 1fr; } .chat { height: 560px; } }
+  .chat { display: flex; flex-direction: column; min-height: 0; }
+  .chat .msgs { flex: 1 1 0; min-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+                padding: 4px 2px 8px; }
+  .msg { max-width: 92%; padding: 7px 10px; border-radius: 10px; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: #1f3a5c; }
+  .msg.user.robot { background: #4a3218; }
+  .msg.assistant { align-self: flex-start; background: #232a33; border-left: 3px solid var(--gt); }
+  .msg.assistant.robot { border-left-color: var(--ego); }
+  .msg .who { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .tool.world summary::before { content: '● '; color: var(--gt); }
+  .tool.robot summary::before { content: '● '; color: var(--ego); }
+  .targets { display: flex; gap: 6px; margin-bottom: 6px; }
+  .targets button { flex: 1; font-size: 12px; }
+  .targets button.on.world { border-color: var(--gt); color: #cfe6ff; }
+  .targets button.on.robot { border-color: var(--ego); color: #ffd2a6; }
+  .msg.error { align-self: stretch; background: #3a1f24; color: #ffb3b3; font-size: 12px; }
+  .msg.system { align-self: center; color: var(--muted); font-size: 12px; padding: 2px; }
+  .tool { align-self: flex-start; font-size: 12px; color: var(--muted); max-width: 100%; }
+  .tool summary { cursor: pointer; list-style: none; }
+  .tool summary::-webkit-details-marker { display: none; }
+  .tool .ok { color: #3ecf8e; } .tool .bad { color: #ff6b6b; } .tool .run { color: var(--ego); }
+  .tool pre { margin: 4px 0 0; padding: 6px 8px; background: #11151a; border-radius: 6px; max-height: 180px; overflow: auto;
+              white-space: pre-wrap; word-break: break-all; font-size: 11px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .chips button { font-size: 12px; padding: 3px 8px; color: var(--muted); }
+  .composer { display: flex; gap: 8px; align-items: flex-end; }
+  .composer textarea { flex: 1; resize: none; height: 58px; background: #11151a; color: var(--text); border: 1px solid var(--line);
+                       border-radius: 8px; padding: 7px 9px; font: inherit; }
+  .composer textarea:focus { outline: none; border-color: #3c4652; }
+  .composer button { height: 58px; }
+  button:disabled { opacity: .5; cursor: default; }
+  @keyframes alertOutline { 0%, 100% { outline-color: #ff4d4d; } 50% { outline-color: #ff4d4d33; } }
+  .robot-status { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: #11151a; padding: 8px 10px;
+                  font-size: 12.5px; }
+  .rs-now div { margin: 1px 0; } .rs-now .label { color: var(--muted); }
+  .alert-ack { border-color: #ff6b6b; color: #ffb3b3; }
+  .alert-ack[hidden] { display: none; }
+  .rs-history { height: 240px; min-height: 80px; resize: vertical; overflow-y: auto; margin-top: 6px; border-top: 1px solid #20262e; padding-top: 4px;
+                font-variant-numeric: tabular-nums; }
+  .rs-history .row { display: flex; gap: 6px; padding: 1px 0; align-items: baseline; }
+  .rs-history .t { color: var(--muted); min-width: 62px; }
+  .rs-history .k { min-width: 30px; font-size: 11px; color: var(--muted); }
+  .rs-history .row.step .k { color: #8fc7ff; } .rs-history .row.skill .k { color: #b8c4d0; }
+  .rs-history .row.difficulty .k, .rs-history .row.difficulty .x { color: #ffd27a; }
+  .rs-history .row.state .k { color: #c8a6ff; } .rs-history .row.alert .k, .rs-history .row.alert .x { color: #ff8a8a; }
+  .rs-history .x { white-space: pre-wrap; word-break: break-word; }
+  .rs-history .row.reflection .k, .rs-history .row.reflection .x { color: #7fe0c4; }
+  .rs-history .row.think .k { color: #e6b3ff; } .rs-history .row.think .x { color: #d8d0e0; }
+  .viewport.alerting { outline: 3px solid #ff4d4d; outline-offset: -3px; animation: alertOutline 1.1s ease-in-out infinite; }
+  @keyframes alertTint { 0%, 100% { background: rgba(225, 30, 30, 0.38); } 50% { background: rgba(225, 30, 30, 0.04); } }
+  .viewport.alerting::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+                              animation: alertTint 1.1s ease-in-out infinite; }
+  .card h2 .sub { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .plan-goal { font-size: 14px; margin-bottom: 8px; }
+  .plan-steps { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .plan-step { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  .plan-step.done { border-color: #2f7a57; color: #8fe0b8; }
+  .plan-step.active { border-color: var(--ego); color: #ffd2a6; background: #2d2215; }
+  .plan-step.failed { border-color: #a33a3a; color: #ffb3b3; }
+  .plan-now { font-size: 13px; }
+  .plan-now .label { color: var(--muted); }
+  .plan-wait { margin-top: 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid #2a3340; background: #151a21;
+               font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px;
+               font-variant-numeric: tabular-nums; }
+  .plan-wait .label { color: var(--muted); }
+  .plan-wait .bar { color: #9cd0ff; white-space: pre; }
+  .plan-wait.llm .bar { color: #c8a6ff; }
+  .plan-wait.run_code .bar { color: #8fe0b8; }
+  .plan-trouble { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: #33270f; color: #ffd27a; font-size: 13px;
+                  white-space: pre-wrap; word-break: break-word; }
+  .plan-trouble.stuck { background: #3a1f24; color: #ffb3b3; }
+  .thinking-list { display: grid; gap: 10px; }
+  .thinking-entry { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .thinking-entry.active { border-color: var(--ego); }
+  .thinking-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding-bottom: 8px;
+                   margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .thinking-step { color: var(--text); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .thinking-status { color: var(--muted); font-size: 12px; }
+  .thinking-entry.active .thinking-status { color: var(--ego); }
+  .thinking-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px;
+                      color: var(--muted); font-size: 12px; }
+  .thinking-preview button { font-size: 12px; padding: 3px 8px; }
+  .thinking-error { color: #ffb3b3; }
+  .thinking-text { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .thinking-conclusion { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line);
+                         color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .pill.running { color: #8fe0b8; } .pill.recovering, .pill.escaping { color: #ffd27a; } .pill.waiting-operator { color: #ff8a8a; }
+</style>
+<link rel="stylesheet" href="/workspace.css">
+</head>
+<body>
+<header>
+  <h1>Steward 控制台</h1>
+  <select id="body" title="本体：这台机器人是哪种身体，与场景无关；加载时生效，换本体会重开 Episode 并换掉机器人运行时"></select>
+  <select id="scenario" title="Scenario：房间、物体和任务；用左边所选的本体加载"></select>
+  <button id="load">加载</button>
+  <button id="reset">重置</button>
+  <button id="pause">暂停</button>
+  <select id="speed" title="仿真倍速">
+    <option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option>
+    <option value="4">4×</option><option value="8">8×</option><option value="max">最快</option>
+  </select>
+  <select id="phase" title="功能级别：系统各模块运行在哪个 Phase 的实现上；运行中可切换，用于对比与调试"></select>
+  <select id="fps" title="渲染帧率：世界视图（主机渲染线程）与自我态视图（机器人端渲染线程）按同一帧时钟以此帧率渲染；机器人相机按此帧率请求；控制台状态刷新最多每秒 5 次">
+    <option value="25">25 fps</option><option value="10">10 fps</option><option value="5">5 fps</option>
+    <option value="3">3 fps</option><option value="1">1 fps</option>
+  </select>
+  <span class="pill" id="factoryLock" hidden></span>
+  <span class="pill" id="clock">t = –</span>
+  <span class="task" id="task"></span>
+  <span class="spacer"></span>
+  <span class="err" id="error"></span>
+</header>
+<div class="wrap">
+  <div class="top">
+  <section class="card">
+    <h2>
+      斜视主视图（两个面板共用同一相机）
+      <span class="spacer"></span>
+      <button data-view="south" class="on">斜上方·南</button>
+      <button data-view="southeast">斜上方·东南</button>
+      <button data-view="southwest">斜上方·西南</button>
+      <button data-view="top">正上方</button>
+    </h2>
+    <div class="panes">
+      <div>
+        <div class="pane-title"><span class="dot" style="background:var(--gt)"></span>World State
+          <span class="sub">世界真实状态（WSim 渲染）</span></div>
+        <div class="pane-stats" id="fpsWorld" aria-live="polite"></div>
+        <div class="viewport" id="vpWorld" tabindex="0" role="region" aria-label="世界预览，WASD 移动视角" aria-describedby="worldViewHint">
+          <img id="imgWorld" alt="World State">
+          <canvas id="ovWorld" width="1024" height="768"></canvas>
+          <div class="hint" id="worldViewHint">点击后 WASD 移动 · Shift 加速 · 拖动原地转头 · 滚轮缩放</div>
+        </div>
+      </div>
+      <div>
+        <div class="pane-title"><span class="dot" style="background:var(--ego)"></span>Ego State
+          <span class="sub" id="egoSub">机器人自我态（同一转换器渲染）</span>
+          <button id="showLocalization" type="button" aria-pressed="false">定位建图</button></div>
+        <div class="pane-stats" id="fpsEgo" aria-live="polite"></div>
+        <div class="viewport" id="vpEgo" tabindex="0" role="region" aria-label="自我态预览，WASD 移动视角" aria-describedby="egoViewHint">
+          <img id="imgEgo" alt="Ego State">
+          <canvas id="ovEgo" width="1024" height="768"></canvas>
+          <div class="empty" id="egoEmpty">尚未收到机器人的自我态</div>
+          <div class="hint" id="egoViewHint">点击后 WASD 移动 · Shift 加速 · 拖动原地转头 · 滚轮缩放</div>
+        </div>
+        <div id="localizationPanel" hidden>
+          <canvas class="plain" id="localizationMap" width="800" height="600" role="img"
+                  aria-label="俯视定位图，对比实际轨迹、定位轨迹、零距离格点和仿真墙面"></canvas>
+          <div class="legend localization-key">
+            <span style="--key:var(--gt)">实际轨迹</span><span style="--key:var(--ego)">定位轨迹（预测 / 校正）</span>
+            <span style="--key:#a0aebb">仿真墙面</span>
+            <label for="localizationLayer">零距离格点</label><select id="localizationLayer"><option value="all">全部高度层</option></select>
+          </div>
+          <div class="legend localization-key" id="localizationLayerKey" aria-label="零距离格点的高度层颜色"></div>
+          <p class="pane-stats" id="localizationStatus" aria-live="polite">等待定位数据</p>
+        </div>
+        <div class="robot-status" id="robotStatus">
+          <div class="rs-now" id="rsNow">机器人尚未发布计划</div>
+          <div class="rs-history" id="rsHistory"></div>
+        </div>
+      </div>
+    </div>
+    <div class="legend">
+      <label><input type="checkbox" id="showGtLabels">World：物体标签</label>
+      <label><input type="checkbox" id="showEgoLabels">Ego：物体标签</label>
+      <label><input type="checkbox" id="showSigma" checked>Ego：2σ 不确定度</label>
+      <label><input type="checkbox" id="showError" checked>Ego：到真实位置的误差线</label>
+    </div>
+  </section>
+  <section class="card chat">
+    <h2>操作员对话 <span class="pill" id="chatStatus"></span>
+      <span class="spacer"></span><button id="egoAlertAck" class="alert-ack" hidden title="确认当前告警：Ego State 窗口停止闪烁，被监测暂停的仿真继续">解除告警</button><button id="chatStop" title="停止当前目标的本轮任务">停止</button><button id="chatReset">新会话</button></h2>
+    <div class="targets">
+      <button data-target="world" class="on world">世界 · World Harness</button>
+      <button data-target="robot" class="robot">机器人</button>
+    </div>
+    <div class="msgs" id="chatMsgs"></div>
+    <div class="chips" id="chatChips"></div>
+    <div class="composer">
+      <textarea id="chatInput"></textarea>
+      <button id="chatSend">发送</button>
+    </div>
+  </section>
+  </div>
+  <div class="grid3">
+    <section class="card">
+      <h2 id="robotCamLabel">机器人相机</h2>
+      <div id="robotCamList">
+        <div class="cam" data-sensor="head_camera"><p class="caption" id="camCaption-head_camera">头部相机 · 顶部/前方主视角（垂直视野 60°，俯 30°）</p>
+          <img id="camRobot-head_camera" alt="头部相机"></div>
+        <div class="cam" data-sensor="wide_camera"><p class="caption" id="camCaption-wide_camera">广角相机 · 短焦，看身前台面与夹爪（垂直视野 100°，俯 45°）</p>
+          <img id="camRobot-wide_camera" alt="广角相机"></div>
+        <div class="cam" data-sensor="L_wrist_camera" hidden><p class="caption" id="camCaption-L_wrist_camera">左腕相机 · Piper 末端 eye-in-hand（垂直视野 ≈45°）</p>
+          <img id="camRobot-L_wrist_camera" alt="左腕相机"></div>
+        <div class="cam" data-sensor="R_wrist_camera" hidden><p class="caption" id="camCaption-R_wrist_camera">右腕相机 · Piper 末端 eye-in-hand（垂直视野 ≈45°）</p>
+          <img id="camRobot-R_wrist_camera" alt="右腕相机"></div>
+      </div>
+      <h2>SAM 分割结果</h2>
+      <p class="caption">按感知关键帧更新；彩色区域为 SAM 实例，不含深度几何补充。编号只在本帧内有效。</p>
+      <div class="cam"><p class="caption" id="samCaption-head_camera">头部相机 · 等待分割结果</p>
+        <img id="samImage-head_camera" alt="头部相机 SAM 分割结果" hidden>
+        <div class="caption" id="samLabels-head_camera"></div></div>
+      <div class="cam"><p class="caption" id="samCaption-wide_camera">广角相机 · 等待分割结果</p>
+        <img id="samImage-wide_camera" alt="广角相机 SAM 分割结果" hidden>
+        <div class="caption" id="samLabels-wide_camera"></div></div>
+    </section>
+    <section class="card">
+      <h2>俯视地图（蓝：真实状态　橙：自我态）</h2>
+      <canvas class="plain" id="map" width="700" height="560"></canvas>
+    </section>
+    <section class="card">
+      <h2>Observer 指标</h2>
+      <table id="metrics"></table>
+      <canvas class="plain" id="chart" width="700" height="150" style="margin-top:10px"></canvas>
+      <h2 style="margin-top:12px">事件</h2>
+      <ol class="events" id="events"></ol>
+    </section>
+  </div>
+  <section class="card" id="planCard">
+    <h2>机器人计划 <span class="pill" id="planState"></span><span class="sub" id="planMeta"></span></h2>
+    <div id="planBody" class="task">机器人尚未发布计划</div>
+    <h2 style="margin-top:14px">当前思考 <span class="sub" id="thinkMeta"></span></h2>
+    <div id="thinkBody" class="task thinking-list"></div>
+  </section>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const observerOrder = document.documentElement.dataset.order;
+// Text stays selectable and copyable while the console refreshes: a box is rewritten only when its
+// content changes, and not while the pointer is held in it or a selection touches it, because a
+// rewrite drops the selection.
+let pressed = null;
+document.addEventListener('pointerdown', (e) => { pressed = e.target; });
+document.addEventListener('pointerup', () => { pressed = null; });
+window.addEventListener('blur', () => { pressed = null; });
+function selecting(el) {
+  if (pressed && (el.contains(pressed) || pressed.contains(el))) return true;
+  const sel = getSelection();
+  return !!sel && !sel.isCollapsed && sel.containsNode(el, true);
+}
+const shownHtml = new WeakMap();
+function setText(el, text) {
+  if (el.textContent === text || selecting(el)) return false;
+  el.textContent = text;
+  shownHtml.delete(el);
+  return true;
+}
+function setHtml(el, html) {
+  if (shownHtml.get(el) === html || selecting(el)) return false;
+  el.innerHTML = html;
+  shownHtml.set(el, html);
+  return true;
+}
+const COLORS = { table: '#c9a46b', counter: '#8a6a4a', cabinet: '#a07850', sideboard: '#b08860', cup: '#7fd3ff',
+  bowl: '#e8e8ea', plate: '#f2f2f2', 'steward-bot': '#4aa3ff', wall: '#5b6570', floor: '#1c2128', drawer: '#ccab80',
+  wine_glass: '#cfeaf7', mug: '#2a2a2e', teddy_bear: '#94613a', scissors: '#b5b8bf', toy_airplane: '#f2c71a',
+  pistol: '#1f1f22', pill_bottle: '#f0f0ea', perfume_bottle: '#f29abf' };
+const NAMES = { table: '餐桌', counter: '操作台', cabinet: '柜子', sideboard: '餐边柜', cup: '杯子', bowl: '碗',
+  plate: '盘子', 'steward-bot': '机器人', drawer: '抽屉', wine_glass: '高脚杯', mug: '咖啡杯', teddy_bear: '玩具熊',
+  scissors: '剪刀', chair: '椅子', unknown: '未知物体', toy_airplane: '玩具飞机', pistol: '手枪', pill_bottle: '药瓶', perfume_bottle: '香水瓶',
+  'cobot-magic': '双臂机器人', sofa: '沙发', ottoman: '脚凳', bed: '床', laundry_basket: '洗衣篮',
+  floor_lamp: '落地灯', table_lamp: '台灯', trash_can: '垃圾桶', bathtub: '浴缸', carpet: '地毯',
+  dishwasher: '洗碗机', switch: '开关', refrigerator: '冰箱', mirror: '镜子', picture: '装饰画',
+  range_hood: '抽油烟机', shelf: '置物架', sink: '水槽', stove: '灶具', toilet: '马桶',
+  towel_rack: '毛巾架', window: '窗户', bread: '吐司', beef: '牛肉', lettuce: '生菜',
+  cutting_board: '砧板', knife_holder: '刀架', condiment: '调味料', floor: '地板', wall: '墙' };
+const COLOR_NAMES = { red: '红', green: '绿', blue: '蓝', black: '黑', white: '白', gray: '灰', clear: '透明' };
+const TABLEWARE = new Set(['bowl', 'cup', 'mug', 'plate', 'wine_glass']);
+const RENDER_W = 1024, RENDER_H = 768;
+let state = null, robotId = null, view = null, viewKey = '';
+const panes = {
+  world: { img: 'imgWorld', overlay: 'ovWorld', label: 'fpsWorld', rendered: null, busy: false, shown: null, index: null },
+  ego: { img: 'imgEgo', overlay: 'ovEgo', label: 'fpsEgo', rendered: null, busy: false, shown: null, index: null },
+};
+
+// -------------------------------------------------------------- frame rate
+const FPS_KEY = 'steward.console.fps';
+const FPS_CHOICES = [25, 10, 5, 3, 1];
+let fps = FPS_CHOICES.includes(Number(localStorage.getItem(FPS_KEY))) ? Number(localStorage.getItem(FPS_KEY)) : 10;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+function rateMeter() {
+  const frames = [];
+  return () => {
+    const now = performance.now();
+    frames.push(now);
+    while (frames.length && frames[0] < now - 3000) frames.shift();
+    return frames.length > 1 ? (frames.length - 1) * 1000 / (now - frames[0]) : 0;
+  };
+}
+async function ticked(task) {
+  // Fetch just after each tick of the shared frame clock (tick k at k / fps s of Unix time), when
+  // both renderers have produced frame k.
+  for (;;) {
+    const now = Date.now() / 1000, next = (Math.floor(now * fps) + 1) / fps;
+    await sleep((next - now) * 1000 + Math.min(60, 300 / fps));
+    if (!document.hidden) {
+      try { await task(); } catch (e) { /* a failed fetch is retried on the next tick */ }
+    }
+  }
+}
+async function paced(task, rate) {
+  let due = performance.now();
+  for (;;) {
+    if (!document.hidden) {
+      try { await task(); } catch (e) { /* a failed frame is retried on the next tick */ }
+    }
+    const period = 1000 / rate();
+    due = Math.max(due + period, performance.now() - period);
+    await sleep(Math.max(0, due - performance.now()));
+  }
+}
+async function showBlob(img, res, previous) {
+  const url = URL.createObjectURL(await res.blob());
+  const next = new Image();
+  next.src = url;
+  await next.decode();
+  img.src = url;
+  if (previous) URL.revokeObjectURL(previous);
+  return url;
+}
+
+async function api(method, path, body) {
+  const res = await fetch(path, { method, headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+function showError(e) { setText($('error'), e ? String(e.message || e) : ''); }
+
+// ------------------------------------------------------------------ camera
+const rad = (d) => d * Math.PI / 180;
+function presetView(name) {
+  const base = state.view;
+  const preset = { south: [90, -50], southeast: [135, -45], southwest: [45, -45], top: [90, -89] }[name];
+  return { ...base, azimuth: preset[0], elevation: preset[1], distance: name === 'top' ? base.distance * 1.05 : base.distance };
+}
+function cameraFrame(cam) {
+  const az = rad(cam.azimuth), el = rad(cam.elevation);
+  const fwd = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
+  const up = [-Math.cos(az) * Math.sin(el), -Math.sin(az) * Math.sin(el), Math.cos(el)];
+  const right = [fwd[1] * up[2] - fwd[2] * up[1], fwd[2] * up[0] - fwd[0] * up[2], fwd[0] * up[1] - fwd[1] * up[0]];
+  const pos = cam.lookat.map((v, i) => v - cam.distance * fwd[i]);
+  return { fwd, up, right, pos, f: (RENDER_H / 2) / Math.tan(rad(cam.fovy) / 2) };
+}
+function project(frame, p) {
+  const d = [p[0] - frame.pos[0], p[1] - frame.pos[1], p[2] - frame.pos[2]];
+  const z = d[0] * frame.fwd[0] + d[1] * frame.fwd[1] + d[2] * frame.fwd[2];
+  if (z < 0.05) return null;
+  const x = d[0] * frame.right[0] + d[1] * frame.right[1] + d[2] * frame.right[2];
+  const y = d[0] * frame.up[0] + d[1] * frame.up[1] + d[2] * frame.up[2];
+  return [RENDER_W / 2 + frame.f * x / z, RENDER_H / 2 - frame.f * y / z];
+}
+function painter(ctx, frame) {
+  const labels = [];
+  return {
+    line(a, b) { const pa = project(frame, a), pb = project(frame, b);
+      if (pa && pb) { ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke(); } },
+    // Labels are collected and placed together by flush(), so that none overlaps another.
+    text(p, s, color) { const q = project(frame, p); if (q) labels.push({ q, s, color }); },
+    flush() { placeLabels(ctx, labels); labels.length = 0; },
+  };
+}
+const LABEL_FONT = '600 20px -apple-system, sans-serif', LABEL_H = 24;
+const LABEL_ROWS = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6];
+const LABEL_SIDES = [0, -1, 1, -2, 2];
+function placeLabels(ctx, labels) {
+  // Nearer objects (lower on screen in these oblique views) take their own spot first; the others
+  // move up or down by whole rows or half a label sideways to the first free spot, joined to their
+  // object by a leader line. A label with no free spot within reach is left out rather than drawn
+  // over another one.
+  ctx.font = LABEL_FONT;
+  const placed = [], W = ctx.canvas.width, H = ctx.canvas.height;
+  const free = (r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= W && r.y + r.h <= H
+    && !placed.some(o => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
+  for (const l of [...labels].sort((a, b) => b.q[1] - a.q[1])) {
+    const w = ctx.measureText(l.s).width + 10;
+    search: for (const row of LABEL_ROWS) {
+      for (const side of LABEL_SIDES) {
+        const r = { x: l.q[0] + side * (w / 2 + 6) - w / 2, y: l.q[1] + row * (LABEL_H + 2) - LABEL_H / 2, w, h: LABEL_H };
+        if (free(r)) { placed.push(r); l.rect = r; break search; }
+      }
+    }
+  }
+  ctx.lineWidth = 1.5; ctx.setLineDash([]);
+  for (const l of labels) {
+    if (!l.rect) continue;
+    const cx = Math.max(l.rect.x, Math.min(l.q[0], l.rect.x + l.rect.w)), cy = Math.max(l.rect.y, Math.min(l.q[1], l.rect.y + l.rect.h));
+    if (Math.hypot(cx - l.q[0], cy - l.q[1]) < 3) continue;
+    ctx.strokeStyle = l.color + 'aa'; ctx.beginPath(); ctx.moveTo(l.q[0], l.q[1]); ctx.lineTo(cx, cy); ctx.stroke();
+    ctx.fillStyle = l.color; ctx.beginPath(); ctx.arc(l.q[0], l.q[1], 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4;
+  for (const l of labels) {
+    if (!l.rect) continue;
+    const x = l.rect.x + l.rect.w / 2, y = l.rect.y + l.rect.h / 2;
+    ctx.strokeStyle = '#0b0e12cc'; ctx.strokeText(l.s, x, y);
+    ctx.fillStyle = l.color; ctx.fillText(l.s, x, y);
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+const label = (category, id) => `${NAMES[category] || category}${id ? ' ' + id.replace('w:', '') : ''}`;
+// Many objects of one kind close together (puzzle pieces in their box, poured out on a table) get
+// one label at their middle: a label each cannot stay beside its object, and the ones pushed out
+// to free spots hang over the floor as if the pieces lay there.
+const GROUP_MIN = 4, GROUP_GAP_M = 0.35;
+function groupLabels(items) {
+  const groups = [], seen = new Set();
+  for (const it of items) {
+    if (seen.has(it)) continue;
+    const members = [it]; seen.add(it);
+    for (let i = 0; i < members.length; i++) {
+      for (const o of items) {
+        if (seen.has(o) || o.kind !== it.kind) continue;
+        const m = members[i];
+        if (Math.hypot(o.top[0] - m.top[0], o.top[1] - m.top[1]) <= GROUP_GAP_M && Math.abs(o.top[2] - m.top[2]) <= 0.2) {
+          members.push(o); seen.add(o);
+        }
+      }
+    }
+    groups.push(members);
+  }
+  return groups.flatMap(g => g.length < GROUP_MIN ? g : [{
+    top: [0, 1, 2].map(k => g.reduce((s, o) => s + o.top[k], 0) / g.length),
+    text: `${NAMES[g[0].kind] || g[0].kind} ×${g.length}`, color: g[0].color,
+  }]);
+}
+
+// ----------------------------------------------------------------- overlays
+function drawWorldOverlay() {
+  const cv = $('ovWorld'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cam = panes.world.rendered;
+  if (!state || !state.loaded || !cam || !$('showGtLabels').checked) return;
+  const p = painter(ctx, cameraFrame(cam));
+  const items = state.groundTruth.filter(g => g.role !== 'environment').map(g => ({
+    kind: g.category, top: [g.center[0], g.center[1], g.center[2] + g.size[2] / 2 + 0.1],
+    text: label(g.category, g.id), color: '#cfe6ff' }));
+  for (const it of groupLabels(items)) p.text(it.top, it.text, it.color);
+  p.flush();
+}
+function drawEgoOverlay() {
+  const cv = $('ovEgo'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cam = panes.ego.rendered;
+  const robot = state && state.loaded && robotId && state.robots[robotId];
+  const ego = robot && robot.ego;
+  if (!cam || !ego) return;
+  const p = painter(ctx, cameraFrame(cam));
+  const gtById = Object.fromEntries(state.groundTruth.map(g => [g.id, g]));
+  const items = [];
+  for (const o of ego.objects) {
+    if (o.category === 'wall') continue;
+    if ($('showSigma').checked && o.sigma > 0) {
+      ctx.setLineDash([]); ctx.lineWidth = 2; ctx.strokeStyle = '#ffb36bdd';
+      const zb = o.center[2] - o.size[2] / 2 + 0.005, r = Math.max(2 * o.sigma, 0.012), pts = [];
+      for (let i = 0; i <= 36; i++) { const a = i / 36 * Math.PI * 2; pts.push([o.center[0] + r * Math.cos(a), o.center[1] + r * Math.sin(a), zb]); }
+      for (let i = 0; i < 36; i++) p.line(pts[i], pts[i + 1]);
+    }
+    if ($('showEgoLabels').checked) {
+      const conf = o.existence < 0.99 ? `  存在 ${(o.existence * 100).toFixed(0)}%` : '';
+      const kind = o.role && o.role !== 'unknown' ? o.role : o.category;
+      const tint = o.color && COLOR_NAMES[o.color] && TABLEWARE.has(kind) ? COLOR_NAMES[o.color] : '';
+      const seenAs = kind !== o.category ? `（感知为${NAMES[o.category] || o.category}）` : '';
+      items.push({ kind, top: [o.center[0], o.center[1], o.center[2] + o.size[2] / 2 + 0.1],
+                   text: `${tint}${label(kind, o.id)}${seenAs}${conf}`, color: '#ffd2a6' });
+    }
+  }
+  for (const it of groupLabels(items)) p.text(it.top, it.text, it.color);
+  if ($('showError').checked) {
+    ctx.setLineDash([4, 4]); ctx.lineWidth = 2; ctx.strokeStyle = '#3ecf8e';
+    for (const [egoId, gtId] of Object.entries(robot.matches || {})) {
+      const o = ego.objects.find(x => x.id === egoId), g = gtById[gtId];
+      if (o && g && o.category !== 'wall') p.line(o.center, g.center);
+    }
+    ctx.setLineDash([]);
+  }
+  p.flush();
+}
+function drawOverlays() { drawWorldOverlay(); drawEgoOverlay(); }
+
+// ------------------------------------------------------------------ renders
+function cameraQuery(cam) {
+  return `lookat=${cam.lookat.join(',')}&distance=${cam.distance}&azimuth=${cam.azimuth}&elevation=${cam.elevation}`
+    + `&width=${RENDER_W}&height=${RENDER_H}&format=jpeg`;
+}
+async function pullFrame(name) {
+  const pane = panes[name], img = $(pane.img);
+  if (!view || pane.busy) return;
+  if (name === 'ego' && !robotId) return;
+  pane.busy = true;
+  try {
+    const after = pane.index == null ? '' : `&after=${pane.index}`;
+    const robot = name === 'ego' ? `&robot=${encodeURIComponent(robotId)}` : '';
+    const res = await fetch(`/console/frame?view=${name}${robot}${after}`, { cache: 'no-store' });
+    if (res.status === 204) return;
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setText($(pane.label), `· ${data.error || `HTTP ${res.status}`}`);
+      return;
+    }
+    const index = Number(res.headers.get('X-Frame-Index'));
+    const camera = JSON.parse(res.headers.get('X-Frame-Camera'));
+    pane.shown = await showBlob(img, res, pane.shown);
+    pane.index = index;
+    pane.rendered = { ...camera, fovy: view.fovy };
+    setText($(pane.label), `· ${Number(res.headers.get('X-Render-Fps')).toFixed(1)} fps · 帧 #${index % 100000}`);
+    if (name === 'ego') $('egoEmpty').style.display = 'none';
+    drawOverlays();
+  } finally {
+    pane.busy = false;
+  }
+}
+let viewPosting = false, viewDirty = false, viewEpoch = 0;
+async function postView() {
+  // Both renderers follow one set of view settings; while a post is in flight, only the newest
+  // camera is sent after it.
+  if (!view) return;
+  viewEpoch += 1;
+  if (viewPosting) { viewDirty = true; return; }
+  viewPosting = true;
+  try {
+    const { lookat, distance, azimuth, elevation } = view;
+    await api('POST', '/console/view', { camera: { lookat, distance, azimuth, elevation }, fps, width: RENDER_W, height: RENDER_H });
+  } catch (e) {
+    stopNavigation(false);
+    viewDirty = false;
+    showError(`视角更新失败：${e.message || e}；请重新操作视图重试。`);
+  } finally {
+    viewPosting = false;
+    if (viewDirty) { viewDirty = false; postView(); }
+  }
+}
+function setView(v) { view = v; postView(); }
+
+// -------------------------------------------------------------- keyboard navigation
+const navigationKeys = new Set();
+const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
+let navigationFrame = null, navigationTime = 0, navigationPosted = 0, navigationFast = false;
+function stopNavigation(flush = true) {
+  const moving = navigationFrame !== null;
+  if (moving) cancelAnimationFrame(navigationFrame);
+  navigationFrame = null;
+  navigationKeys.clear();
+  navigationFast = false;
+  if (moving && flush) postView();
+}
+function navigateView(now) {
+  if (!view || !state || !state.loaded || document.hidden) { stopNavigation(); return; }
+  // Cap elapsed time after a stalled frame so returning to the page cannot jump the camera.
+  const dt = Math.min((now - navigationTime) / 1000, 0.1);
+  navigationTime = now;
+  const forward = Number(navigationKeys.has('KeyW')) - Number(navigationKeys.has('KeyS'));
+  const sideways = Number(navigationKeys.has('KeyD')) - Number(navigationKeys.has('KeyA'));
+  const length = Math.hypot(forward, sideways);
+  if (length) {
+    const az = rad(view.azimuth), step = dt * 2 * (navigationFast ? 3 : 1) / length;
+    const [x, y, z] = view.lookat;
+    view = { ...view, lookat: [x + step * (forward * Math.cos(az) + sideways * Math.sin(az)),
+      y + step * (forward * Math.sin(az) - sideways * Math.cos(az)), z] };
+    document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('on'));
+    // Overlays keep each rendered frame's camera until its replacement image arrives.
+    if (now - navigationPosted >= 1000 / fps) { navigationPosted = now; postView(); }
+  }
+  navigationFrame = requestAnimationFrame(navigateView);
+}
+for (const id of ['vpWorld', 'vpEgo']) {
+  const vp = $(id);
+  vp.addEventListener('keydown', (e) => {
+    if (e.target !== vp) return;
+    if (e.code === 'Escape') { stopNavigation(); vp.blur(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) { stopNavigation(); return; }
+    navigationFast = e.shiftKey;
+    if (!movementCodes.has(e.code) || !view || !state || !state.loaded || document.hidden) return;
+    e.preventDefault();
+    if (e.repeat && !navigationKeys.has(e.code)) return;
+    navigationKeys.add(e.code);
+    if (navigationFrame === null) {
+      navigationTime = performance.now();
+      navigationPosted = navigationTime;
+      navigationFrame = requestAnimationFrame(navigateView);
+    }
+  });
+  vp.addEventListener('blur', () => stopNavigation());
+}
+window.addEventListener('keyup', (e) => {
+  navigationFast = e.shiftKey;
+  navigationKeys.delete(e.code);
+  if (!navigationKeys.size) stopNavigation();
+});
+window.addEventListener('blur', () => stopNavigation());
+window.addEventListener('pagehide', () => stopNavigation(false));
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopNavigation(); });
+
+// -------------------------------------------------------------- mouse look
+for (const id of ['vpWorld', 'vpEgo']) {
+  const vp = $(id);
+  let drag = null;
+  vp.addEventListener('pointerdown', (e) => { if (!view || e.target.closest('.alert-box')) return; drag = { x: e.clientX, y: e.clientY, az: view.azimuth, el: view.elevation };
+    vp.focus({ preventScroll: true });
+    vp.setPointerCapture(e.pointerId); vp.classList.add('dragging'); });
+  vp.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    // Use the current eye position so WASD can keep moving during a drag.
+    const position = cameraFrame(view).pos;
+    const next = { ...view, azimuth: drag.az - (e.clientX - drag.x) * 0.35,
+      elevation: Math.max(-89, Math.min(89, drag.el - (e.clientY - drag.y) * 0.3)) };
+    const forward = cameraFrame(next).fwd;
+    view = { ...next, lookat: position.map((v, i) => v + next.distance * forward[i]) };
+    postView();
+    document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('on'));
+  });
+  const end = () => { if (drag) { drag = null; vp.classList.remove('dragging'); postView(); } };
+  vp.addEventListener('pointerup', end); vp.addEventListener('pointercancel', end);
+  vp.addEventListener('lostpointercapture', end);
+  vp.addEventListener('blur', end);
+  window.addEventListener('blur', end);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) end(); });
+  vp.addEventListener('wheel', (e) => { if (!view) return; e.preventDefault();
+    view = { ...view, distance: Math.max(1, Math.min(40, view.distance * (e.deltaY > 0 ? 1.1 : 1 / 1.1))) };
+    postView(); }, { passive: false });
+}
+document.querySelectorAll('[data-view]').forEach(btn => btn.onclick = () => {
+  if (!state || !state.loaded) return;
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b === btn));
+  setView(presetView(btn.dataset.view));
+});
+
+// ------------------------------------------------------------------ refresh
+const thinkingExpanded = new Map();
+function renderThinking() {
+  const t = state.thinking && state.thinking[robotId];
+  if (!t) { thinkingExpanded.clear(); setText($('thinkMeta'), ''); setText($('thinkBody'), '尚无思考记录'); return; }
+  if (t.error) { setText($('thinkMeta'), '读取失败'); setText($('thinkBody'), t.error); return; }
+  const entries = t.entries || [];
+  const visible = new Set(entries.map(e => e.id));
+  for (const id of thinkingExpanded.keys()) if (!visible.has(id)) thinkingExpanded.delete(id);
+  setText($('thinkMeta'), entries.length ? `　Ego Harness · 最近 ${entries.length} 段` : '　Ego Harness');
+  setHtml($('thinkBody'), entries.map(e => {
+    const detail = thinkingExpanded.get(e.id);
+    const full = detail && detail.text !== null;
+    return `<section class="thinking-entry${e.active ? ' active' : ''}" aria-label="第 ${esc(e.step)} 步思考">`
+    + `<div class="thinking-head"><span class="thinking-step">第 ${esc(e.step)} 步</span>`
+    + `<span class="thinking-status">${e.active ? '最近一步' : '历史记录'}</span></div>`
+    + `<div class="thinking-text" id="thinking-${esc(e.id)}">${esc(full ? detail.text : e.text)}</div>`
+    + (e.truncated ? `<div class="thinking-preview"><span>${full ? '全文' : '已截断'} · 共 ${esc(e.totalChars)} 字符${full ? '' : '，预览为末尾内容'}</span>`
+      + `<button type="button" data-thinking-toggle="${esc(e.id)}" aria-expanded="${!!detail}" aria-controls="thinking-${esc(e.id)}">${detail ? '收起' : '展开全文'}</button>`
+      + (detail?.loading ? '<span>正在读取全文…</span>' : '')
+      + (detail?.error ? `<span class="thinking-error" role="alert">读取全文失败，请重试</span><button type="button" data-thinking-retry="${esc(e.id)}">重试</button>` : '')
+      + '</div>' : '')
+    + (e.conclusion && e.conclusion.length ? `<div class="thinking-conclusion">后续调用：${e.conclusion.map(esc).join('、')}</div>` : '')
+    + `</section>`;
+  }).join('') || '尚无思考记录');
+}
+
+$('thinkBody').addEventListener('click', async (event) => {
+  const button = event.target.closest('button[data-thinking-toggle], button[data-thinking-retry]');
+  if (!button) return;
+  const id = button.dataset.thinkingToggle || button.dataset.thinkingRetry;
+  if (button.dataset.thinkingToggle && thinkingExpanded.has(id)) {
+    thinkingExpanded.delete(id); renderThinking(); return;
+  }
+  const detail = { text: null, loading: true, error: false };
+  thinkingExpanded.set(id, detail); renderThinking();
+  try {
+    const response = await api('GET', `/console/thinking?robot=${encodeURIComponent(robotId)}&entry=${encodeURIComponent(id)}`);
+    if (response.id !== id || typeof response.text !== 'string') throw new Error('思考全文响应无效');
+    if (thinkingExpanded.get(id) !== detail) return;
+    detail.text = response.text;
+  } catch (error) {
+    // Preserve the preview and allow an explicit retry; a stale response cannot reopen a collapsed entry.
+    if (thinkingExpanded.get(id) !== detail) return;
+    detail.error = true;
+  } finally {
+    if (thinkingExpanded.get(id) === detail) { detail.loading = false; renderThinking(); }
+  }
+});
+
+function syncSharedView(epoch) {
+  const key = `${state.scenario}|${state.view.lookat}|${state.view.distance}`;
+  if (key !== viewKey) {
+    stopNavigation(false);
+    viewKey = key;
+    panes.world.rendered = panes.ego.rendered = null;
+  }
+  if (epoch !== viewEpoch || viewPosting || navigationFrame !== null || document.querySelector('.viewport.dragging')) return;
+  const shared = state.viewSettings;
+  if (!shared) {
+    view = presetView('south');
+    postView();
+    return;
+  }
+  if (fps !== shared.fps) {
+    fps = shared.fps;
+    const select = $('fps');
+    if (![...select.options].some(option => Number(option.value) === fps)) select.add(new Option(`${fps} fps`, fps));
+    select.value = String(fps);
+    panes.world.index = panes.ego.index = null;
+  }
+  view = { ...shared.camera, fovy: state.view.fovy };
+  document.querySelectorAll('[data-view]').forEach(button => {
+    const preset = presetView(button.dataset.view);
+    const matches = view.azimuth === preset.azimuth && view.elevation === preset.elevation
+      && view.distance === preset.distance && view.lookat.every((position, i) => position === preset.lookat[i]);
+    button.classList.toggle('on', matches);
+  });
+}
+
+function syncOrderControls() {
+  const order = state.factoryOrder;
+  for (const id of ['body', 'scenario', 'load', 'reset', 'pause', 'speed', 'phase', 'egoAlertAck']) $(id).disabled = Boolean(order);
+  $('factoryLock').hidden = !order;
+  setText($('factoryLock'), order ? `工厂订单 ${order} 执行中` : '');
+  if (!observerOrder) renderStatus();
+}
+
+async function refresh() {
+  const epoch = viewEpoch;
+  try {
+    state = await api('GET', '/console/state');
+    showError(null);
+    syncOrderControls();
+    if (!state.loaded) { stopNavigation(false); setText($('clock'), '未加载 Episode'); return; }
+    robotId = robotId && state.robots[robotId] ? robotId : Object.keys(state.robots)[0];
+    syncSharedView(epoch);
+    setText($('clock'), `t = ${state.t.toFixed(1)} s`);
+    perceptionAlerts = state.perceptionAlerts || [];
+    renderAlerts();
+    renderPhase(state.phase);
+    renderBodies();
+    renderRobotTarget();
+    const goal = state.goal;
+    const grouping = goal && state.scenario?.startsWith('puzzle-') ? `，最大拼合 ${goal.largestGroup}/${goal.entities}` : '';
+    const result = goal?.failed ? '（过程违规）' : goal?.complete ? '（通过）' : '';
+    const progress = goal ? ` · 目标进度：${goal.satisfied}/${goal.total} 项${grouping}${result}` : '';
+    const task = $('task');
+    const taskLabel = goal?.kind === 'episode-checks' ? state.task?.split('\n', 1)[0] : state.task;
+    setText(task, taskLabel ? `任务：${taskLabel}${progress}` : '');
+    task.title = state.task || '';
+    $('pause').textContent = state.paused ? '继续' : '暂停';
+    if (document.activeElement !== $('speed')) $('speed').value = String(state.speed);
+    const ego = state.robots[robotId] && state.robots[robotId].ego;
+    setText($('egoSub'), ego ? `${robotId} 的自我态 · ES 版本 ${ego.version}` : '机器人自我态');
+    if (!ego) $('egoEmpty').style.display = 'grid';
+    drawOverlays(); drawMap(); drawMetrics(); drawEvents();
+    renderThinking();
+  } catch (e) { showError(e); }
+}
+
+// ------------------------------------------------------------------ top map
+let localization = { estimate: [], truth: [] };
+const localizationLayerColors = ['#54e3b6', '#b58cff', '#f5d76a', '#ff90be', '#87d7ff'];
+const localizationLayerColor = index => localizationLayerColors[index] || `hsl(${index * 137.508 % 360} 85% 70%)`;
+function drawLocalization() {
+  const cv = $('localizationMap'), ctx = cv.getContext('2d');
+  const floor = state?.groundTruth?.find(g => g.category === 'floor');
+  const center = floor ? floor.center : [0, 0];
+  const size = floor ? floor.size : [8, 6];
+  const scale = Math.min(cv.width / (size[0] + .65), cv.height / (size[1] + .65));
+  const xy = (x, y) => [cv.width / 2 + (x - center[0]) * scale, cv.height / 2 - (y - center[1]) * scale];
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = COLORS.floor;
+  ctx.fillRect(...xy(center[0] - size[0] / 2, center[1] + size[1] / 2), size[0] * scale, size[1] * scale);
+  for (const wall of state?.groundTruth || []) {
+    if (wall.category !== 'wall') continue;
+    ctx.save(); ctx.translate(...xy(...wall.center)); ctx.rotate(-wall.yaw);
+    ctx.fillStyle = '#a0aebb';
+    const [w, h] = wall.size.map(value => value * scale);
+    ctx.fillRect(-w / 2, -h / 2, w, h); ctx.restore();
+  }
+  if (localization.grid) {
+    const { origin, spacingM } = localization.grid;
+    const selected = $('localizationLayer').value;
+    const dotSize = Math.max(2, spacingM[0] * scale * .65);
+    ctx.save(); ctx.globalAlpha = .55;
+    localization.zeroCells.forEach((layer, index) => {
+      if (selected !== 'all' && Number(selected) !== index) return;
+      ctx.fillStyle = localizationLayerColor(index);
+      for (let i = 0; i < layer.length; i += 2) {
+        const [x, y] = xy(origin[0] + layer[i] * spacingM[0], origin[1] + layer[i + 1] * spacingM[1]);
+        ctx.fillRect(x - dotSize / 2, y - dotSize / 2, dotSize, dotSize);
+      }
+    });
+    ctx.restore();
+  }
+  for (const [track, color, dashed] of [[localization.truth, '#4aa3ff', false], [localization.estimate, '#ff9f43', true]]) {
+    if (!track.length) continue;
+    ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 3.5;
+    ctx.setLineDash(dashed ? [7, 5] : []);
+    ctx.beginPath(); ctx.moveTo(...xy(...track[0].position));
+    for (const point of track.slice(1)) ctx.lineTo(...xy(...point.position));
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(...xy(...track.at(-1).position), 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+async function refreshLocalization() {
+  if ($('localizationPanel').hidden || !robotId || !state?.loaded) return;
+  const robot = robotId;
+  if (localization.robot !== robot) localization = { robot, estimate: [], truth: [] };
+  const query = new URLSearchParams({ robot });
+  if (localization.grid) { query.set('episode', localization.episode); query.set('version', localization.version); }
+  try {
+    const frame = await api('GET', `/console/localization?${query}`);
+    if (robot !== robotId) return;
+    if (!frame.truth || localization.episode !== frame.episode) {
+      localization = { robot, episode: frame.episode, estimate: [], truth: [] };
+      $('localizationLayerKey').replaceChildren();
+      $('localizationLayer').replaceChildren(new Option('全部高度层', 'all'));
+    }
+    if (frame.grid) {
+      Object.assign(localization, { grid: frame.grid, zeroCells: frame.zeroCells, version: frame.mapVersion });
+      const control = $('localizationLayer'), selected = control.value;
+      const labels = frame.zeroCells.map((_, i) => `${frame.heightEdgesM[i]}–${frame.heightEdgesM[i + 1]} m`);
+      control.replaceChildren(new Option('全部高度层', 'all'), ...labels.map((label, i) => new Option(label, String(i))));
+      control.value = Number(selected) < frame.zeroCells.length ? selected : 'all';
+      $('localizationLayerKey').replaceChildren(...labels.map((label, i) => {
+        const swatch = document.createElement('span'); swatch.textContent = label;
+        swatch.style.setProperty('--key', localizationLayerColor(i));
+        return swatch;
+      }));
+    }
+    if (frame.truth) {
+      for (const [track, sample] of [[localization.truth, frame.truth],
+        [localization.estimate, { stamp: frame.stamp, position: frame.pose }]]) {
+        if (!track.length || sample.stamp > track.at(-1).stamp) {
+          track.push(sample);
+          if (track.length > 3000) track.shift();
+        }
+      }
+    }
+    const statuses = { initializing: '初始建图', predicted: '里程计预测', corrected: '接受视觉校正' };
+    setText($('localizationStatus'), !frame.enabled ? '此机器人未启用定位' : frame.truth ?
+      `${statuses[frame.state] || '等待定位数据'} · 地图版本 ${frame.mapVersion} · 已清除 ${frame.mapClearedCells ?? 0} 格 · t = ${frame.stamp.toFixed(2)} s` : '等待定位数据');
+  } catch (error) { setText($('localizationStatus'), `定位数据暂不可用：${error.message}`); }
+  drawLocalization();
+}
+
+function showLocalization(show) {
+  $('vpEgo').hidden = show;
+  $('localizationPanel').hidden = !show;
+  $('showLocalization').setAttribute('aria-pressed', String(show));
+  $('showLocalization').textContent = show ? '自我态视图' : '定位建图';
+  if (show) drawLocalization();
+}
+
+function drawMap() {
+  const cv = $('map'), ctx = cv.getContext('2d');
+  const floor = state.groundTruth.find(g => g.category === 'floor');
+  const b = floor ? { cx: floor.center[0], cy: floor.center[1], w: floor.size[0] + 0.6, h: floor.size[1] + 0.6 } : { cx: 0, cy: 0, w: 8, h: 6 };
+  const wantH = Math.round(cv.width * b.h / b.w); if (cv.height !== wantH) cv.height = wantH;
+  const scale = Math.min(cv.width / b.w, cv.height / b.h);
+  const toPx = (x, y) => [cv.width / 2 + (x - b.cx) * scale, cv.height / 2 - (y - b.cy) * scale];
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const rect = (c, size, yaw, fill, stroke, dash) => {
+    const [px, py] = toPx(c[0], c[1]);
+    ctx.save(); ctx.translate(px, py); ctx.rotate(-yaw); ctx.setLineDash(dash || []);
+    if (fill) { ctx.fillStyle = fill; ctx.fillRect(-size[0] * scale / 2, -size[1] * scale / 2, size[0] * scale, size[1] * scale); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.strokeRect(-size[0] * scale / 2, -size[1] * scale / 2, size[0] * scale, size[1] * scale); }
+    ctx.restore();
+  };
+  for (const g of state.groundTruth) {
+    if (g.category === 'floor') { rect(g.center, g.size, g.yaw, COLORS.floor); continue; }
+    rect(g.center, g.size, g.yaw, (COLORS[g.category] || '#8fa3b8') + (g.role === 'environment' ? 'ff' : 'b0'), g.role === 'robot' ? '#9cd0ff' : null);
+  }
+  const ego = robotId && state.robots[robotId] && state.robots[robotId].ego;
+  if (ego) {
+    for (const o of ego.objects) if (o.category !== 'wall') rect(o.center, o.size, o.yaw, null, '#ff9f43', [5, 4]);
+    if (ego.self) {
+      const [px, py] = toPx(ego.self.x, ego.self.y);
+      ctx.fillStyle = '#ff9f43'; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(px, py);
+      ctx.lineTo(px + Math.cos(ego.self.yaw) * 22, py - Math.sin(ego.self.yaw) * 22); ctx.stroke();
+    }
+  }
+  if (panes.world.rendered) {
+    const fr = cameraFrame(panes.world.rendered), [px, py] = toPx(fr.pos[0], fr.pos[1]);
+    ctx.fillStyle = '#e8e8e8'; ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// ------------------------------------------------------------------ metrics
+function drawMetrics() {
+  const robot = robotId && state.robots[robotId];
+  const m = (robot && robot.metrics) || {};
+  const holding = state.holding[robotId] || {};
+  const pct = v => v == null ? '–' : (v * 100).toFixed(0) + '%';
+  const cm = v => v == null ? '–' : (v * 100).toFixed(2) + ' cm';
+  const rows = [
+    ['物体召回率', pct(m.recall)], ['误检数', m.falsePositives ?? '–'], ['平均位置误差', cm(m.meanPositionErrorM)],
+    ['平均尺寸误差', cm(m.meanSizeErrorM)],
+    ['NEES（三维理论值 3）', m.meanNees3 == null ? '–' : m.meanNees3.toFixed(2)], ['类别准确率', pct(m.categoryAccuracy)],
+    ['自定位误差', cm(m.selfPositionErrorM)], ['夹爪', `${holding.gripper || '–'}${holding.holding ? '，持有 ' + holding.holding : ''}`],
+  ];
+  setHtml($('metrics'), rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join(''));
+  const cv = $('chart'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.font = '12px -apple-system, sans-serif'; ctx.textAlign = 'left';
+  const legend = [['#ff9f43', '位置误差'], ['#4aa3ff', '尺寸误差'], ['#3ecf8e', '召回率（右轴）']];
+  let lx = 8;
+  for (const [c, name] of legend) { ctx.fillStyle = c; ctx.fillRect(lx, 8, 10, 3); ctx.fillStyle = '#8b96a3'; ctx.fillText(name, lx + 14, 14); lx += ctx.measureText(name).width + 30; }
+  const hist = (robot && robot.errorHistory) || [];
+  if (hist.length < 2) return;
+  const t0 = hist[0][0], t1 = hist[hist.length - 1][0];
+  const maxE = Math.max(...hist.map(h => Math.max(h[1] || 0, h[2] || 0))) * 100 || 1;
+  const x = t => 40 + (t - t0) / Math.max(t1 - t0, 1e-6) * (cv.width - 80);
+  const y = e => cv.height - 18 - (e * 100) / maxE * (cv.height - 40);
+  const yr = r => cv.height - 18 - r * (cv.height - 40);
+  ctx.strokeStyle = '#2a313a'; ctx.beginPath(); ctx.moveTo(40, y(0)); ctx.lineTo(cv.width - 40, y(0)); ctx.stroke();
+  ctx.fillStyle = '#8b96a3'; ctx.fillText(`${maxE.toFixed(1)} cm`, 2, y(maxE / 100) + 4); ctx.fillText('0', 26, y(0) + 4);
+  ctx.textAlign = 'right'; ctx.fillText('100%', cv.width - 2, yr(1) + 4); ctx.textAlign = 'left';
+  const labelRows = [[], [], []];  // phase-switch labels: the first row where the label overlaps none
+  for (let i = 1; i < hist.length; i++) {
+    if (hist[i][4] !== hist[i - 1][4]) {
+      ctx.strokeStyle = '#ffffff55'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x(hist[i][0]), 20); ctx.lineTo(x(hist[i][0]), cv.height - 18); ctx.stroke(); ctx.setLineDash([]);
+      const text = hist[i][4] || '', x0 = x(hist[i][0]) + 3, x1 = x0 + ctx.measureText(text).width + 4;
+      const row = labelRows.findIndex(spans => spans.every(([a, b]) => x1 <= a || b <= x0));
+      if (row < 0) continue;
+      labelRows[row].push([x0, x1]);
+      ctx.fillStyle = '#c3ccd6'; ctx.fillText(text, x0, 30 + row * 14);
+    }
+  }
+  const line = (k, color, scale) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath(); let started = false;
+    hist.forEach(h => { if (h[k] == null) return; const yy = scale(h[k]); if (started) ctx.lineTo(x(h[0]), yy); else { ctx.moveTo(x(h[0]), yy); started = true; } });
+    ctx.stroke();
+  };
+  line(1, '#ff9f43', y); line(2, '#4aa3ff', y); line(3, '#3ecf8e', yr);
+}
+let phaseKey = '';
+function renderPhase(phase) {
+  if (!phase) return;
+  const sel = $('phase');
+  const key = phase.levels.map(l => l.level).join(',');
+  if (key !== phaseKey) {
+    phaseKey = key;
+    sel.innerHTML = phase.levels.map(l => `<option value="${l.level}" title="${l.description}">${l.label}</option>`).join('');
+  }
+  if (document.activeElement !== sel) sel.value = phase.level;
+  const current = phase.levels.find(l => l.level === phase.level);
+  sel.title = `功能级别：${current ? current.description : ''}（运行中可切换）`;
+}
+$('phase').onchange = async () => {
+  try { await api('POST', '/wca/phase', { level: $('phase').value }); refresh(); } catch (e) { showError(e); }
+};
+function drawEvents() {
+  const names = { 'grasp/attach': '抓取', 'grasp/release': '放下', 'grasp/miss': '抓空', 'episode/reset': 'Episode 重置',
+    'grasp/handle': '握住抽屉把手', 'grasp/handle-release': '松开抽屉把手', 'phase/switch': '切换功能级别' };
+  const edits = { move: '世界修改·移动', spawn: '世界修改·新增', remove: '世界修改·删除' };
+  setHtml($('events'), state.events.slice().reverse().map(e =>
+    `<li>t=${e.t.toFixed(1)} s　${(e.type === 'world/edit' && edits[e.action]) || names[e.type] || e.type}${e.entity ? '　' + e.entity : ''}${e.level ? '　' + e.level : ''}${e.robot ? '（' + e.robot + '）' : ''}</li>`
+  ).join('') || '<li>暂无</li>');
+}
+
+// --------------------------------------------------------------------- chat
+const TOOL_NAMES = { world_edit: '修改世界', world_scene: '读取世界状态', world_status: '读取运行状态',
+  asset_search: '查找资产', asset_get: '读取资产', world_clock: '仿真时钟',
+  ego_state: '查看自我态', ego_query: '查询物体', ego_observe: '观察', ego_explore: '环顾',
+  ego_predict: '预测（ESim）', skill_run: '执行技能', skill_status: '技能状态', body_stop: '停止' };
+const TARGETS = {
+  world: { name: '世界', placeholder: '描述要对世界做的修改（World Harness 执行），Enter 发送，Shift+Enter 换行',
+    chips: ['把黑色咖啡杯挪到操作台上', '在餐桌上再放一个碗', '把剪刀拿走', '把餐桌往东挪 30 厘米'],
+    empty: '描述要修改的物体或位置；World Harness 会读取世界状态并调用 world_edit 执行，机器人需要自己发现变化。' },
+  robot: { name: '机器人', placeholder: '给机器人下达新任务（Ego Harness 执行），Enter 发送，Shift+Enter 换行',
+    chips: ['看看周围有什么', '打开餐边柜的抽屉，看看里面有什么', '把红色的碗放到操作台上', '停下来，原地待命'],
+    empty: '给机器人下达新任务；本轮对话期间机器人由操作员接管，后台循环搬运暂停，结束后自动继续。机器人只能依靠自己的感知（Ego State）。' },
+};
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let chatSig = '', chatState = null, chatTarget = 'world', chatFollow = true;
+function toolSummary(m) {
+  const input = m.input && typeof m.input === 'object' ? m.input : {};
+  let brief = '';
+  if (m.tool === 'world_edit') brief = [input.action, input.entity, input.asset, input.on ? `→ ${input.on}` : '',
+    input.x != null ? `(${input.x}, ${input.y})` : ''].filter(Boolean).join(' ');
+  else if (m.tool === 'ego_predict') brief = [input.skill, input.target, input.on ? `→ ${input.on}` : '',
+    input.x != null ? `(${input.x}, ${input.y})` : ''].filter(Boolean).join(' ');
+  const mark = m.status === 'completed' ? '<span class="ok">✓</span>' : m.status === 'error' ? '<span class="bad">✗</span>' : '<span class="run">…</span>';
+  return `${mark} ${esc(TOOL_NAMES[m.tool] || m.tool)}${brief ? '　' + esc(brief) : ''}`;
+}
+// Returns false when the transcript was left as it is because the operator is selecting text in it.
+function renderChat(chat) {
+  const box = $('chatMsgs');
+  const open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id));
+  const label = (m) => (chat.agents[m.agent] || {}).label || m.agent;
+  const follow = chatFollow || box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  const html = chat.messages.map(m => {
+    if (m.role === 'tool') return `<details class="tool ${m.agent}" data-id="${m.id}"${open.has(String(m.id)) ? ' open' : ''}>`
+      + `<summary>${toolSummary(m)}</summary><pre>${esc(JSON.stringify(m.input, null, 1))}</pre>${m.text ? `<pre>${esc(m.text)}</pre>` : ''}</details>`;
+    const who = m.role === 'user' ? `→ ${TARGETS[m.agent] ? TARGETS[m.agent].name : m.agent}` : m.role === 'assistant' ? label(m) : '';
+    return `<div class="msg ${m.role} ${m.agent}">${who ? `<span class="who">${esc(who)}</span>` : ''}${esc(m.text)}</div>`;
+  }).join('') || `<div class="msg system">${esc(TARGETS[chatTarget].empty)}</div>`;
+  const busy = Object.values(chat.agents).filter(a => a.busy).map(a => `<div class="msg system">${esc(a.label)} 正在处理…</div>`);
+  if (!setHtml(box, html + busy.join(''))) return false;
+  // New output comes into view unless the operator scrolled up to read; their own input always does.
+  if (follow) box.scrollTop = box.scrollHeight;
+  chatFollow = false;
+  return true;
+}
+function renderTarget() {
+  const t = TARGETS[chatTarget];
+  document.querySelectorAll('[data-target]').forEach(b => b.classList.toggle('on', b.dataset.target === chatTarget));
+  $('chatInput').placeholder = t.placeholder;
+  $('chatChips').innerHTML = t.chips.map(c => `<button>${esc(c)}</button>`).join('');
+  $('chatChips').querySelectorAll('button').forEach(b => b.onclick = () => { $('chatInput').value = b.textContent; $('chatInput').focus(); });
+  renderStatus();
+}
+function renderStatus() {
+  const locked = Boolean(state?.factoryOrder);
+  $('chatInput').readOnly = locked;
+  $('chatReset').disabled = locked;
+  $('chatChips').querySelectorAll('button').forEach(button => { button.disabled = locked; });
+  const a = chatState && chatState.agents[chatTarget];
+  if (!a) { setText($('chatStatus'), ''); return; }
+  const robot = chatState.agents.robot;
+  const control = robot && robot.control ? `　机器人由 ${robot.control} 接管` : '';
+  setText($('chatStatus'), (!a.available ? '不可用' : a.busy ? '处理中' : a.sessionId ? '会话进行中' : '新会话') + control);
+  $('chatStatus').title = a.reason || a.sessionId || '';
+  $('chatSend').disabled = locked || a.busy || !a.available;
+  $('chatStop').disabled = locked || !a.busy;
+  $('chatReset').title = `开始新的 ${a.label} 会话`;
+}
+let shownAlerts = [];
+const ALERT_SOURCES = { agent: '机器人智能体报告', skill: '技能执行异常', runtime: '感知异常', api: 'Ego API 异常',
+  harness: 'Ego Harness 运行失败', mission: '家务任务卡住', monitor: '世界侧感知监测（与真实状态对比）' };
+let robotAlerts = [], perceptionAlerts = [];
+const dismissedAlerts = new Set();
+function renderAlerts() {
+  // Alert texts are read in the chat (the host prints every robot alert and perception fault there);
+  // here the Ego view only flashes while an alert is active, and the chat header offers to clear it.
+  const faults = perceptionAlerts.map(a => ({ id: `p${a.id}` }));
+  const alerts = [...robotAlerts, ...faults].filter(a => !dismissedAlerts.has(a.id));
+  shownAlerts = alerts;
+  $('vpEgo').classList.toggle('alerting', alerts.length > 0);
+  $('egoAlertAck').hidden = alerts.length === 0;
+}
+const PLAN_STATES = { running: '执行中', recovering: '失败后恢复中', escaping: '疑似活锁，正在自救', 'waiting-operator': '活锁，等待操作员' };
+const STEP_MARKS = { done: '✓', active: '▶', failed: '✗', pending: '○', skipped: '–', completed: '✓', in_progress: '▶' };
+function agentTodos(chat) {
+  const robot = chat.agents.robot;
+  if (!robot || !robot.busy) return null;
+  const last = [...chat.messages].reverse().find(m => m.agent === 'robot' && m.role === 'tool' && m.tool === 'todo_write'
+    && m.input && Array.isArray(m.input.todos));
+  return last ? last.input.todos : null;
+}
+function charBar(elapsed) {
+  // Sliding block: a short filled run moves across a 20-cell track as time passes.
+  const width = 20, block = 6;
+  const pos = Math.floor(elapsed * 3) % (width - block + 1);
+  let s = '';
+  for (let i = 0; i < width; i++) s += (i >= pos && i < pos + block) ? '█' : '░';
+  return s;
+}
+function waitLabel(wait) {
+  if (!wait) return '';
+  if (wait.kind === 'llm') return '调用 LLM';
+  if (wait.kind === 'run_code') return '执行 run_code';
+  return `执行 ${wait.tool || '工具'}`;
+}
+function waitUnit(wait) { return wait && wait.kind === 'llm' ? '已等待' : '已执行'; }
+function waitHtml(wait) {
+  if (!wait) return '';
+  const elapsed = Math.max(0, Date.now() / 1000 - wait.since);
+  const detail = wait.detail ? ` · ${esc(wait.detail)}` : '';
+  return `<div class="plan-wait ${esc(wait.kind)}"><span class="label">${waitLabel(wait)}${detail}</span>`
+    + `<div class="bar" data-since="${wait.since}" data-kind="${esc(wait.kind)}">${charBar(elapsed)}`
+    + ` ${waitUnit(wait)} ${elapsed.toFixed(0)} s</div></div>`;
+}
+function tickWaitBars() {
+  document.querySelectorAll('.plan-wait .bar[data-since]').forEach(el => {
+    const since = Number(el.dataset.since), kind = el.dataset.kind;
+    const elapsed = Math.max(0, Date.now() / 1000 - since);
+    const unit = kind === 'llm' ? '已等待' : '已执行';
+    el.textContent = `${charBar(elapsed)} ${unit} ${elapsed.toFixed(0)} s`;
+  });
+}
+setInterval(tickWaitBars, 250);
+function renderPlan(chat) {
+  const robot = chat.agents.robot || {};
+  const view = robot.plan, todos = agentTodos(chat), wait = waitHtml(robot.wait);
+  const skill = view && view.skill ? `${view.skill.skill}（已执行 ${Math.max(0, (view.t - view.skill.started)).toFixed(0)} s）` : '无';
+  if (todos) {
+    setText($('planState'), '操作员任务'); $('planState').className = 'pill running';
+    setText($('planMeta'), '　机器人智能体（Ego Harness）的待办计划');
+    setHtml($('planBody'), `<div class="plan-steps">${todos.map(t => `<span class="plan-step ${t.status === 'completed' ? 'done' : t.status === 'in_progress' ? 'active' : ''}">`
+      + `${STEP_MARKS[t.status] || ''} ${esc(t.content)}</span>`).join('')}</div>`
+      + `<div class="plan-now"><span class="label">正在执行的技能：</span>${esc(skill)}</div>${wait}`);
+    return;
+  }
+  const plan = view && view.plan;
+  if (!plan) {
+    setText($('planState'), robot.busy ? '执行中' : '');
+    if (robot.busy) $('planState').className = 'pill running';
+    setText($('planMeta'), robot.busy ? '　等待模型或工具返回' : '');
+    setHtml($('planBody'), wait || '机器人尚未发布计划');
+    return;
+  }
+  setText($('planState'), PLAN_STATES[plan.state] || plan.state);
+  $('planState').className = `pill ${plan.state}`;
+  setText($('planMeta'), `　${plan.source}${plan.round ? ` · 第 ${plan.round} 轮` : ''} · 更新于 t = ${plan.t.toFixed(0)} s`);
+  setHtml($('planBody'), `<div class="plan-goal">目标：${esc(plan.goal)}</div>`
+    + `<div class="plan-steps">${plan.steps.map((st, i) => `<span class="plan-step ${st.status}">${STEP_MARKS[st.status] || ''} ${i + 1}. ${esc(st.name)}</span>`).join('')}</div>`
+    + `<div class="plan-now"><span class="label">当前步骤：</span>${esc(plan.current || '–')}</div>`
+    + `<div class="plan-now"><span class="label">正在执行的技能：</span>${esc(skill)}</div>${wait}`
+    + (plan.difficulty ? `<div class="plan-trouble ${plan.state === 'waiting-operator' || plan.state === 'escaping' ? 'stuck' : ''}">遇到的困难：${esc(plan.difficulty)}</div>` : ''));
+}
+const ACTIVITY_KINDS = { step: '步骤', skill: '技能', difficulty: '困难', state: '状态', alert: '告警', reflection: '反思', think: '思考' };
+let activityLast = 0, thinkLast = 0, activityBoot = null;
+function renderRobotStatus(chat) {
+  // Macro step (phase), micro step (current action) and running skill of the robot, then its
+  // activity record (kept by the Ego Runtime, so it survives page reloads), newest at the bottom,
+  // with the robot harness's own text (its reasoning and answers to reflections) interleaved as it arrives.
+  const robot = chat.agents.robot || {};
+  const view = robot.plan, todos = agentTodos(chat);
+  const plan = view && view.plan;
+  const skill = view && view.skill ? `${view.skill.skill}（已执行 ${Math.max(0, view.t - view.skill.started).toFixed(0)} s）` : '无';
+  let macro = '–', micro = '–';
+  if (todos) {
+    const active = todos.find(t => t.status === 'in_progress');
+    macro = `操作员任务：${active ? active.content : '（无进行中的待办）'}`;
+  } else if (plan) {
+    const active = plan.steps.find(st => st.status === 'active') || plan.steps.find(st => st.status === 'failed');
+    macro = `${active ? active.name : plan.goal}${plan.round ? `（第 ${plan.round} 轮` : '（'}· ${PLAN_STATES[plan.state] || plan.state}）`;
+    micro = plan.current || '–';
+  }
+  const wait = waitHtml(robot.wait);
+  setHtml($('rsNow'), view ? `<div><span class="label">宏观步骤：</span>${esc(macro)}</div>`
+    + `<div><span class="label">微观步骤：</span>${esc(micro)}</div><div><span class="label">技能：</span>${esc(skill)}</div>${wait}`
+    : (wait || '机器人尚未发布计划'));
+  if (!view) return;
+  const box = $('rsHistory');
+  // A new runtime process (the operator's reset restarts it) or a runtime that rebooted itself: this
+  // view was asked for entries after the old process's last id, so the next poll fetches them all.
+  const booted = activityBoot !== null && view.boot !== activityBoot;
+  activityBoot = view.boot;
+  if ((view.activityLast || 0) < activityLast || booted) {
+    activityLast = 0; thinkLast = 0; box.innerHTML = '';
+    if (booted) return;
+  }
+  if (selecting(box)) return;  // the rows not added now come again with the next poll
+  const fresh = (view.activity || []).filter(e => e.id > activityLast);
+  const thoughts = (chat.messages || []).filter(m => m.agent === 'robot' && m.role === 'assistant' && m.id > thinkLast);
+  if (!fresh.length && !thoughts.length) return;
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  const row = (kind, t, text) => `<div class="row ${kind}"><span class="t">t=${t.toFixed(0)}s</span>`
+    + `<span class="k">${ACTIVITY_KINDS[kind] || kind}</span><span class="x">${esc(text)}</span></div>`;
+  box.insertAdjacentHTML('beforeend', fresh.map(e => row(e.kind, e.t, e.kind === 'state' ? (PLAN_STATES[e.text] || e.text) : e.text))
+    .concat(thoughts.map(m => row('think', view.t, m.text))).join(''));
+  while (box.children.length > 300) box.firstChild.remove();
+  if (fresh.length) activityLast = fresh[fresh.length - 1].id;
+  if (thoughts.length) thinkLast = thoughts[thoughts.length - 1].id;
+  if (nearBottom) box.scrollTop = box.scrollHeight;
+}
+async function refreshChat() {
+  try {
+    const endpoint = observerOrder ? `/api/orders/${encodeURIComponent(observerOrder)}/diagnostics` : '/console/chat';
+    chatState = await api('GET', `${endpoint}?activity=${activityLast}`);
+    robotAlerts = (chatState.agents.robot && chatState.agents.robot.alerts) || [];
+    renderAlerts();
+    renderRobotStatus(chatState);
+    renderPlan(chatState);
+    if (observerOrder) return;
+    renderStatus();
+    const sig = JSON.stringify([chatTarget, Object.values(chatState.agents).map(a => a.busy), chatState.messages]);
+    if (sig !== chatSig && renderChat(chatState)) chatSig = sig;
+    const a = chatState.agents[chatTarget];
+    if (a && !a.available && !chatState.messages.length) setHtml($('chatMsgs'), `<div class="msg error">${esc(a.reason)}</div>`);
+  } catch (e) { showError(e); }
+}
+async function sendChat() {
+  const text = $('chatInput').value.trim();
+  const a = chatState && chatState.agents[chatTarget];
+  if (!text || state?.factoryOrder || (a && a.busy)) return;
+  try {
+    await api('POST', '/console/chat', { agent: chatTarget, message: text });
+    $('chatInput').value = '';
+    chatFollow = true;
+    refreshChat();
+  } catch (e) { showError(e); }
+}
+$('chatSend').onclick = () => sendChat();
+$('chatInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); }
+});
+document.querySelectorAll('[data-target]').forEach(b => b.onclick = () => { chatTarget = b.dataset.target; chatSig = ''; renderTarget(); refreshChat(); });
+$('egoAlertAck').onclick = async () => {
+  for (const a of shownAlerts) dismissedAlerts.add(a.id);
+  robotAlerts = []; perceptionAlerts = [];
+  renderAlerts();
+  try { await api('POST', '/console/alerts/ack'); refreshChat(); } catch (e) { showError(e); }
+};
+$('chatStop').onclick = async () => { try { await api('POST', '/console/chat/stop', { agent: chatTarget }); refreshChat(); } catch (e) { showError(e); } };
+$('chatReset').onclick = async () => { try { await api('POST', '/console/chat/reset', { agent: chatTarget }); refreshChat(); } catch (e) { showError(e); } };
+renderTarget();
+
+const ROBOT_CAMERA_ORDER = ['head_camera', 'wide_camera', 'L_wrist_camera', 'R_wrist_camera'];
+const cameraMeter = rateMeter();
+const cameraShown = {};
+const cameraCaption = Object.fromEntries(
+  ROBOT_CAMERA_ORDER.map(c => [c, $('camCaption-' + c) ? $('camCaption-' + c).textContent : c]));
+function activeRobotCameras() {
+  const listed = state && state.robots && state.robots[robotId] && state.robots[robotId].cameras;
+  if (Array.isArray(listed) && listed.length) {
+    return ROBOT_CAMERA_ORDER.filter(id => listed.includes(id))
+      .concat(listed.filter(id => !ROBOT_CAMERA_ORDER.includes(id)));
+  }
+  return ['head_camera', 'wide_camera'];
+}
+function syncRobotCameraPanes(sensors) {
+  const want = new Set(sensors);
+  document.querySelectorAll('#robotCamList .cam[data-sensor]').forEach(el => {
+    const id = el.dataset.sensor;
+    const show = want.has(id);
+    el.hidden = !show;
+    if (!show) {
+      const img = $('camRobot-' + id);
+      if (img) img.removeAttribute('src');
+    }
+  });
+  for (const id of sensors) {
+    if ($('camRobot-' + id)) continue;
+    const wrap = document.createElement('div');
+    wrap.className = 'cam';
+    wrap.dataset.sensor = id;
+    wrap.innerHTML = `<p class="caption" id="camCaption-${id}">${esc(id)}</p><img id="camRobot-${id}" alt="${esc(id)}">`;
+    $('robotCamList').appendChild(wrap);
+    cameraCaption[id] = id;
+  }
+}
+async function refreshCameraImage(sensor) {
+  const caption = $('camCaption-' + sensor);
+  const img = $('camRobot-' + sensor);
+  if (!caption || !img) return;
+  const res = await fetch(`/wca/render?camera=${encodeURIComponent('robot:' + robotId)}&sensor=${sensor}&width=480&height=360&format=jpeg`,
+    { cache: 'no-store' });
+  if (res.status === 404) {
+    setText(caption, `${cameraCaption[sensor] || sensor} · ${robotId} 没有这台相机（场景按旧模型构建，请重建场景）`);
+    img.removeAttribute('src');
+    return;
+  }
+  if (!res.ok) return;
+  cameraShown[sensor] = await showBlob(img, res, cameraShown[sensor]);
+  setText(caption, cameraCaption[sensor] || sensor);
+}
+async function refreshRobotCamera() {
+  if (!robotId) return;
+  const sensors = activeRobotCameras();
+  syncRobotCameraPanes(sensors);
+  await Promise.all(sensors.map(refreshCameraImage));
+  setText($('robotCamLabel'), `机器人相机 · ${robotId} · ${cameraMeter().toFixed(1)} fps`);
+}
+
+const samShown = {};
+async function refreshSegmentation() {
+  const robot = robotId;
+  if (!robot) return;
+  await Promise.all(ROBOT_CAMERAS.map(async sensor => {
+    const image = $('samImage-' + sensor), caption = $('samCaption-' + sensor), labels = $('samLabels-' + sensor);
+    const name = sensor === 'head_camera' ? '头部相机' : '广角相机';
+    const previous = samShown[sensor];
+    if (previous?.robot !== robot) { image.hidden = true; image.removeAttribute('src'); labels.replaceChildren(); }
+    try {
+      const params = new URLSearchParams({ robot, camera: sensor });
+      if (previous?.robot === robot) params.set('after', previous.id);
+      const res = await fetch('/console/segmentation?' + params, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (robotId !== robot) return;
+      const frame = data.frame;
+      if (!frame) {
+        image.hidden = true; image.removeAttribute('src'); labels.replaceChildren(); delete samShown[sensor];
+        setText(caption, `${name} · ${!data.active ? '当前未启用 SAM，请切换到 phase1-sam' : data.error ? '分割失败：' + data.error : '等待此相机的分割结果'}`);
+        return;
+      }
+      if (frame.image) {
+        image.src = frame.image; image.hidden = false;
+        samShown[sensor] = { robot, id: frame.id };
+        labels.replaceChildren(...frame.labels.map(label => {
+          const span = document.createElement('span');
+          span.style.color = label.color;
+          span.textContent = `■ ${label.id}: ${label.category}${label.score == null ? '' : ' ' + Math.round(label.score * 100) + '%'}　`;
+          return span;
+        }));
+        if (!frame.labels.length) setText(labels, '本帧未检出实例');
+      }
+      setText(caption, `${name} · 最近完成帧 t=${Number(frame.stamp).toFixed(2)} s${data.error ? ' · 后续分割失败：' + data.error : ''}`);
+    } catch (e) {
+      if (robotId === robot) setText(caption, `${name} · 分割预览不可用：${e.message}（保留图像为上次结果）`);
+    }
+  }));
+}
+
+// ------------------------------------------------------------------ scenarios & bodies
+// ---------------------------------------------------------------- body & scenario
+// The body (embodiment) and the scenario are chosen apart: any registered body takes any scenario
+// (its robot keeps the scenario's id and start pose). The body is compiled into the world model,
+// so a load is what changes it, with a confirmation, because it means a new episode and another
+// Ego Runtime. The host remembers the body for later loads.
+let catalog = [];
+let bodies = [];
+let hostBody = null;  // the body the host gives every episode's robot; null: each scenario's own
+function bodyLabel(robots) {
+  const labels = [...new Set(Object.values(robots || {}).map(r => r.label))];
+  return labels.length ? labels.join(' + ') : '无机器人';
+}
+function scenarioBody(scenario) {
+  const robots = Object.values((scenario && scenario.robots) || {});
+  return robots.length ? (robots[0].id || 'unknown') : 'none';
+}
+// The body now running: the loaded episode's robot, else the host's choice.
+function loadedBody() {
+  const ids = Object.values((state && state.loaded && state.embodiments) || {}).map(b => b.id);
+  return ids.length ? ids[0] : hostBody;
+}
+function selectedBody() { return $('body').value; }
+function fillScenarios(preferred) {
+  const sel = $('scenario');
+  sel.innerHTML = catalog.map(s => {
+    const opt = document.createElement('option');
+    opt.value = s.name;
+    const own = bodyLabel(s.robots);
+    opt.textContent = (s.built ? s.name : `${s.name} · 首次加载时构建`);
+    opt.title = `${s.task || ''}${own ? `\n场景建模时的本体：${own}` : ''}`;
+    return opt.outerHTML;
+  }).join('');
+  const want = catalog.some(s => s.name === preferred) ? preferred : (catalog[0] ? catalog[0].name : '');
+  if (want) sel.value = want;
+  updateLoadButton();
+}
+function renderBodies() {
+  const sel = $('body');
+  const key = bodies.map(b => `${b.id}:${b.label}`).join('|');
+  if (sel.dataset.key !== key) {
+    const keep = sel.value;
+    sel.dataset.key = key;
+    sel.innerHTML = bodies.map(b => `<option value="${esc(b.id)}">${esc(b.label)}</option>`).join('');
+    const want = bodies.some(b => b.id === keep) ? keep : loadedBody();
+    if (want && bodies.some(b => b.id === want)) sel.value = want;
+  }
+  const body = bodies.find(b => b.id === sel.value) || {};
+  const running = state && state.embodiments ? bodyLabel(state.embodiments) : null;
+  sel.title = `${body.label || '本体'}${body.description ? '\n' + body.description : ''}`
+    + (running ? `\n\n当前运行：${running}` : '');
+  updateLoadButton();
+}
+// Say it on the button when loading would mean a different body, so the confirm is no surprise.
+function updateLoadButton() {
+  const switching = !!(state && state.loaded && loadedBody() && selectedBody() && loadedBody() !== selectedBody());
+  $('load').textContent = switching ? '加载（换本体）' : '加载';
+  $('load').title = switching
+    ? '这会重开 Episode 并换掉机器人运行时：本体编译在世界模型里，不能热切换'
+    : '用所选本体加载所选 Scenario';
+}
+// The robot the loaded scenario has: the chat target and its placeholder follow it, since the
+// console can hold a scenario of either body.
+function renderRobotTarget() {
+  const rid = state && state.loaded ? Object.keys(state.robots)[0] : null;
+  const button = document.querySelector('[data-target="robot"]');
+  const body = (state.embodiments || {})[rid] || {};
+  if (button) {
+    button.textContent = `机器人 · ${rid ? rid.replace(/^w:/, '') : '–'}`;
+    button.title = body.label ? `${body.label}\n${body.description || ''}`.trim() : '';
+  }
+  TARGETS.robot.placeholder = `给 ${rid ? rid.replace(/^w:/, '') : '机器人'} 下达新任务`
+    + '（Ego Harness 执行），Enter 发送，Shift+Enter 换行';
+  const skills = (state.robots[rid] || {}).embodiment || {};
+  TARGETS.robot.empty = skills.skills === false
+    ? '这个本体的 Ego API 目前只发布自我态、没有技能接口，Ego Harness 任务没有可调用的动作。'
+    : '给机器人下达新任务；本轮对话期间机器人由操作员接管，后台循环搬运暂停，结束后自动继续。机器人只能依靠自己的感知（Ego State）。';
+  if (chatTarget === 'robot') $('chatInput').placeholder = TARGETS.robot.placeholder;
+}
+
+async function loadScenarios() {
+  try {
+    const res = await api('GET', '/scenarios');
+    catalog = res.catalog || res.scenarios.map(name => ({ name, robots: {}, built: true }));
+    bodies = res.bodies || [];
+    hostBody = res.body || null;
+    renderBodies();
+    // Keep the operator's place: the scenario they are looking at, else the loaded one.
+    fillScenarios($('scenario').value || (state && state.scenario) || '');
+  } catch (e) { showError(e); }
+}
+$('body').onchange = () => renderBodies();
+$('scenario').onchange = () => updateLoadButton();
+$('load').onclick = async () => {
+  const name = $('scenario').value;
+  const target = catalog.find(s => s.name === name);
+  const body = selectedBody();
+  const now = state && state.loaded ? bodyLabel(state.embodiments) : null;
+  const next = (bodies.find(b => b.id === body) || {}).label;
+  if (now && next && loadedBody() !== body && !confirm(
+    `切换本体：${now} → ${next}\n\n本体编译在世界模型里，这不是热切换：会重开 Episode，停掉当前机器人的运行时，再拉起新本体的运行时。继续？`)) return;
+  if (target && !target.built) setText($('clock'), '正在构建场景…');
+  try { await api('POST', '/wca/episode', { action: 'load', scenario: name, body }); viewKey = ''; refresh(); loadScenarios(); } catch (e) { showError(e); }
+};
+$('reset').onclick = async () => { try { await api('POST', '/wca/episode', { action: 'reset' }); refresh(); refreshChat(); } catch (e) { showError(e); } };
+$('pause').onclick = async () => { try { await api('POST', '/wca/clock', { action: state && state.paused ? 'resume' : 'pause' }); refresh(); } catch (e) { showError(e); } };
+$('speed').onchange = async () => { try { await api('POST', '/wca/clock', { action: 'speed', value: $('speed').value === 'max' ? 'max' : Number($('speed').value) }); refresh(); } catch (e) { showError(e); } };
+for (const id of ['showGtLabels', 'showEgoLabels', 'showSigma', 'showError']) $(id).onchange = drawOverlays;
+
+$('fps').value = String(fps);
+$('showLocalization').onclick = () => showLocalization($('localizationPanel').hidden);
+$('localizationLayer').onchange = drawLocalization;
+showLocalization(new URLSearchParams(location.search).get('view') === 'localization');
+$('fps').onchange = () => {
+  fps = Number($('fps').value); localStorage.setItem(FPS_KEY, String(fps));
+  panes.world.index = panes.ego.index = null;  // tick numbers restart at a new rate
+  postView();
+};
+refresh().then(() => { if (!observerOrder) loadScenarios(); });
+paced(refresh, () => Math.min(fps, 5));
+paced(refreshLocalization, () => 5);
+ticked(() => pullFrame('world'));
+ticked(() => pullFrame('ego'));
+paced(refreshRobotCamera, () => fps);
+paced(refreshSegmentation, () => 1);
+refreshChat();
+setInterval(refreshChat, 800);
+</script>
+<script type="module" src="/workspace.js"></script>
+</body>
+</html>
