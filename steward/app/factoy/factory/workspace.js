@@ -1,3 +1,4 @@
+import { promptViewer } from '/prompts.js';
 import { api, element, table } from '/ui.js';
 
 const orderId = document.documentElement.dataset.order;
@@ -37,6 +38,7 @@ progress.innerHTML = '<h2>订单进度</h2><p class="order-delivery"></p><div cl
   + '<p class="order-result"></p><details><summary>取料记录</summary><div class="order-picks"></div></details>';
 sidebar.prepend(progress);
 sidebar.querySelectorAll('h2')[1].firstChild.textContent = '本单执行记录 ';
+promptViewer(chatStatus.parentElement, orderUrl);
 messages.setAttribute('aria-label', '本单执行记录');
 
 const orderDelivery = progress.querySelector('.order-delivery');

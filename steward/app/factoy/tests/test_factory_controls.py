@@ -16,7 +16,8 @@ def test_factory_order_locks_world_operator_requests_but_keeps_views_available(t
     host = StewardHost(tmp_path)
     real_chat = host.chat
 
-    def send(agent, message):
+    def send(agent, message, *, node_import):
+        assert node_import.endswith("capture-prompts.mjs?order=O-0123456789abcdef")
         turns.append(("run", agent, message))
         robot_busy[0] = True
         return {"accepted": True, "id": 42}

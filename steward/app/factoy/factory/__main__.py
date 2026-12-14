@@ -7,6 +7,7 @@ from steward.factory.console import Console
 from steward.factory.http import serve
 from steward.factory.materials import Materials
 from steward.factory.orders import Orders
+from steward.factory.prompts import DEFAULT_HOME
 from steward.factory.scene import DEFAULT_SCENE, build, read_config
 from steward.net import call
 
@@ -32,6 +33,7 @@ def main():
         if command != "orders":
             service.add_argument("--orders", default="http://127.0.0.1:7481")
         if command == "console":
+            service.add_argument("--robot-home", type=Path, default=DEFAULT_HOME)
             service.add_argument("--world", default="http://127.0.0.1:7400")
     args = parser.parse_args()
     config = read_config(args.config)
@@ -48,7 +50,7 @@ def main():
         case "orders":
             service = Orders(args.data / "orders.sqlite3", config["delivery"]["code"], args.materials)
         case "console":
-            service = Console(args.orders, args.materials, args.world, config, args.data / "sessions")
+            service = Console(args.orders, args.materials, args.world, config, args.data / "sessions", args.robot_home)
     with serve(service.dispatch, args.port, args.host) as server:
         print(f"{args.command}: {server.url}", flush=True)
         try:

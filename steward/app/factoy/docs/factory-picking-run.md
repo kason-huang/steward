@@ -4,6 +4,14 @@
 
 工厂订单详情的独立模板是 [workspace.html](../factory/workspace.html)。工厂界面的样式和订单交互可以分别在 [workspace.css](../factory/workspace.css) 和 [workspace.js](../factory/workspace.js) 中调整。
 
+## 查看 DeepSeek 请求
+
+在订单详情右侧的「本单执行记录」旁点击「DeepSeek 请求」。面板默认打开最新一条，可按序号和时间切换。阅读历史内容时，新请求只更新列表，点击「最新」即可跟进。按消息查看系统指令、对话和工具定义，或用「查看 JSON」「复制 JSON」读取含模型参数和扩展字段的请求体。
+
+新订单的 Ego Harness 在调用 DeepSeek 时按订单和会话保存请求体，包括同一会话的辅助请求和重试。记录不含 HTTP 请求头，已配置的 DeepSeek 密钥会被替换。请求可能包含业务数据和工具输出，仅在受信任的本机或 SSH 隧道中查看。压缩文件保存在机器人 Harness 目录的 `factory-prompts/<订单号>/<会话 ID>/` 下，默认路径为 `var/dsh/robot-1`。若仿真指定了其他 `--robot-harness` 目录，启动工厂 Console 时传入同一路径作为 `--robot-home`。
+
+没有原始请求的历史订单按会话日志中的步骤还原上下文。面板会标注来源，历史还原无法精确重现重试、上下文压缩或传输格式。部署此功能时需在订单结束后重启仿真和工厂 Console。
+
 ## 启动
 
 从仓库内的 `steward/` 目录运行。首次运行先按 Steward 的说明安装 Python 依赖和 `ego` profile，并配置模型凭据。 [Steward 启动说明](../../../README.zh.md#与-deepseek-harness-一起运行)

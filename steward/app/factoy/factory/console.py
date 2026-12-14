@@ -15,12 +15,14 @@ from steward.factory.case_reset import CaseReset, reset_id
 from steward.factory.http import serve
 from steward.factory.initialization import initialize
 from steward.factory.orders import ACTIVE, PENDING, REVIEW
+from steward.factory.prompts import DEFAULT_HOME, prompts
 from steward.factory.workspace import workspace_page, world_resource
 from steward.net import Binary, HttpError, NO_CONTENT, call, fetch
 
 
 class Console:
-    def __init__(self, orders, materials, world, config, records):
+    def __init__(self, orders, materials, world, config, records, robot_home=DEFAULT_HOME):
+        self.robot_home = robot_home
         self.orders = orders.rstrip("/")
         self.materials = materials.rstrip("/")
         self.world = world.rstrip("/")
@@ -48,7 +50,7 @@ class Console:
                 return self.asset("console.js", "text/javascript")
             case "GET", ("console.css",):
                 return self.asset("console.css", "text/css")
-            case "GET", ("ui.js" | "workspace.js" | "data-init.js" as name,):
+            case "GET", ("ui.js" | "workspace.js" | "prompts.js" | "data-init.js" as name,):
                 return self.asset(name, "text/javascript")
             case "GET", ("workspace.css",):
                 return self.asset("workspace.css", "text/css")
@@ -82,6 +84,13 @@ class Console:
                 return self.detail(order_id)
             case "POST", ("api", "orders", order_id, "start"):
                 return self.start(order_id)
+            case "GET", ("api", "orders", order_id, "prompts", *tail) if len(tail) <= 1:
+                order = self.get_order(order_id)
+                if not order["session_id"] or self.record(order_id).get("session_id") != order["session_id"]:
+                    if tail:
+                        raise HttpError(404, "本单暂无请求")
+                    return {"source": "empty", "times": []}
+                return prompts(self.robot_home, order, *tail)
             case "GET", ("api", "orders", order_id, "events"):
                 order = self.get_order(order_id)
                 saved = self.record(order_id)

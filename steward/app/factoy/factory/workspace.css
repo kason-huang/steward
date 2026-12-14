@@ -50,3 +50,17 @@ html[data-observer-only] .chat .record-raw pre { margin: 2px 0 6px; }
 .rs-history .call-purpose { font-weight: 600; }
 .rs-history .call-http { color: var(--muted); }
 .rs-history .business-call.failed .call-http { color: #ff9d9d; }
+
+.prompt-open { color: #8ec7ff; border-color: #315574; background: #172a3b; font-size: 12px; }
+.prompt-dialog { width: min(1060px, 96vw); height: 88vh; margin: auto; padding: 0; background: var(--card);
+  color: var(--text); border: 1px solid #3c4652; border-radius: 12px; }
+.prompt-dialog[open] { display: flex; flex-direction: column; }
+.prompt-dialog::backdrop { background: #06090dc9; }
+.prompt-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 12px 16px 0; }
+.prompt-model, .prompt-space { flex: 1; color: var(--muted); font-size: 13px; }
+.prompt-dialog button:disabled { opacity: .45; cursor: default; }
+.prompt-note { padding: 10px 16px; color: #aebdce; font-size: 13px; }
+.prompt-body { overflow: auto; background: var(--bg); border-top: 1px solid var(--line); padding: 0 18px 18px; flex: 1; }
+.prompt-body h3 { position: sticky; top: 0; margin: 0; padding: 10px 0; color: #8ec7ff;
+  font-size: 13px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.prompt-body pre { font: 13px/1.65 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

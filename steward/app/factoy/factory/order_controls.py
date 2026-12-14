@@ -1,9 +1,11 @@
 """Reserve the World Console's operation controls for a factory order."""
 
 from dataclasses import dataclass
+from pathlib import Path
 from secrets import compare_digest
 from threading import Lock
 from time import monotonic
+from urllib.parse import quote
 
 from steward.factory.case_reset import reload_case
 from steward.net import HttpError
@@ -107,7 +109,10 @@ class OrderControls:
                     raise HttpError(400, "任务内容不能为空")
                 if current.dispatch is None:
                     self.host.chat.reset("robot")
-                    current.dispatch = self.host.chat.send("robot", message)
+                    capture = Path(__file__).resolve().with_name("capture-prompts.mjs").as_uri()
+                    current.dispatch = self.host.chat.send(
+                        "robot", message, node_import=capture + "?order=" + quote(order, safe=""),
+                    )
                 current.expires = monotonic() + self.lease_seconds
                 return current.dispatch
             if action == "renew":

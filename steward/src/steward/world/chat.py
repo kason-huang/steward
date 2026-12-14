@@ -491,7 +491,7 @@ class HarnessChat:
                 agents["robot"].update(robot)
         return {"agents": agents, "messages": messages}
 
-    def send(self, key: str, text: str) -> dict:
+    def send(self, key: str, text: str, *, node_import: str | None = None) -> dict:
         text = (text or "").strip()
         if not text:
             raise HttpError(400, "message is empty")
@@ -510,7 +510,7 @@ class HarnessChat:
             self._set_wait(agent, "llm")
             entry = self._add(key, "user", text)
             first = agent.session_id is None
-        threading.Thread(target=self._run, args=(agent, text, first), name=f"chat-{key}", daemon=True).start()
+        threading.Thread(target=self._run, args=(agent, text, first, node_import), name=f"chat-{key}", daemon=True).start()
         return {"accepted": True, "id": entry.id}
 
     def turn_status(self, key: str) -> tuple[bool, str | None, str | None]:
@@ -675,7 +675,7 @@ class HarnessChat:
             agent.turn_error = text
             self._add(agent.key, "error", text)
 
-    def _run(self, agent: _Agent, text: str, first: bool) -> None:
+    def _run(self, agent: _Agent, text: str, first: bool, node_import: str | None = None) -> None:
         cfg = self.config
         fd, name = tempfile.mkstemp(prefix=f"steward-{agent.key}-", suffix=".yml")
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -689,6 +689,8 @@ class HarnessChat:
             env = harness_environment(load_env_file(cfg.env_file)) | {"DSH_HOME": str(agent.home)}
         else:
             env = os.environ | load_env_file(cfg.env_file) | {"DSH_HOME": str(agent.home)}
+        if node_import:
+            env["NODE_OPTIONS"] = (env.get("NODE_OPTIONS", "") + " --import=" + node_import).strip()
         stderr_tail: list[str] = []
         controlled = False
         try:
