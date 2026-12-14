@@ -3,13 +3,13 @@
   "robot": "w:cobot-1",
   "view": {
     "lookat": [
-      0.38,
-      0,
-      0.65
+      0.33,
+      -0.08,
+      0.76
     ],
-    "distance": 2.8,
-    "azimuth": 115,
-    "elevation": -30
+    "distance": 2.14,
+    "azimuth": -125,
+    "elevation": -65
   },
   "delivery": {
     "code": "D01",
@@ -237,5 +237,27 @@
       "preferred_arm": "R"
     }
   ],
-  "phase": "phase0"
+  "phase": "phase0",
+  "view_presets": {
+    "basket": {
+      "lookat": [
+        0.48,
+        0.31,
+        0.82
+      ],
+      "distance": 1.18,
+      "azimuth": -55,
+      "elevation": -74
+    },
+    "delivery": {
+      "lookat": [
+        0.2,
+        -0.59,
+        0.79
+      ],
+      "distance": 1.08,
+      "azimuth": -50,
+      "elevation": -78
+    }
+  }
 }
