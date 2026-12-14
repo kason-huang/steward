@@ -8,3 +8,8 @@ dsh/packages/*/node_modules/
 dsh/packages/*/lib/
 dsh/packages/*/tsconfig.tsbuildinfo
 MUJOCO_LOG.TXT
+
+# Visual meshes generated from local assets.
+/assets/visual/gso/fitted/*.obj
+/assets/visual/polyhaven/fitted/*.obj
+/assets/visual/polyhaven/surfaces/box-*.obj
