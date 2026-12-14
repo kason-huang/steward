@@ -318,7 +318,20 @@ class Console:
         basket = self.config["basket"]["label"]
         destination = self.config["delivery"]
         if self.config["name"] == "inventory":
-            slots += "\n左右以面向货架为准。按库存返回的库位选框，框内各件同属该框物料，规格标签不作为物料编码。货架 detection 类别为 storage-rack，框为 storage-bin，物料类别以 -cable-bag 结尾或以 carton- 开头。机器人初始朝向货架。先观察对应层前排的物料，使用双 Piper 的 move_lift 调整高度。中央通道左右各有 table，左台橙色 box 是拣料篮，右侧蓝台为 D01。若当前视野不足，优先转向相应台面再观察。仅使用 Ego 感知与技能和指定的业务工具，禁止检索本地文件或读取仿真真值。"
+            slots += """
+左右以机器人初始面向货架为准。货架类别为 storage-rack，料框为 storage-bin，线缆袋类别以 -cable-bag 结尾，纸盒以 carton- 开头。每框一种物料，规格标签不作为物料编码。通道左台的橙色 box 是拣料篮，右侧蓝色 table 是 D01。看不见时转向相应台面再观察。只用 Ego 感知与技能和指定的业务工具，禁止检索本地文件或读取仿真真值。
+
+货架有三层三列。Ego 地图中料框中心的参考高度为上层 top 约 1.65 米、中层 middle 约 1.08 米、下层 bottom 约 0.69 米。即使只看到两层，也不要重新编号。面向货架从左到右依次为 0、1、2。
+
+拣料操作经验（按下文订单步骤使用）
+（1）用 ego_state 找出目标 storage-bin，按高度和列核对库位。在 run_code 中用框的 position 和 sizeM 筛选物体中心落在该框内的同类物料，先输出框和候选的 id、位置。看不清时先换视角，禁止跨框替代。优先选同框前排、无遮挡的物料。
+（2）在通道内留出机械臂展开空间，不要先贴近货架。选同框前排至多三个候选，分别预测 L、R 臂 pick，核对 plan.target 与目标一致、plan.lift 与本层相符，比较 dock、reach、pathLength。优先从货架正面停靠、留有展开空间、路径短且伸展适中的方案，避开绕到货架背面的路线。pick 自带停靠和展臂。
+（3）需要调高或调低视角时，在通道内空手调整升降柱。先预测 move_lift 的 deltaM 为 0，从 plan.target 读取柱高。self.joints.lift 是手爪高度。根据目标高度小幅调整，移动后重新观察和预测。
+（4）每次用 skill_run 执行动作前，先用 ego_predict 预测，只执行 feasible 和 withinRiskLimit 均为 true 的有效回执。等待超时先用 skill_status 查原任务，仍在运行时继续等待，不重复下发。抓取后核对 self.holdingByGripper 和目标位置，确认选定物料随夹爪离框才能放入篮子。若抓错或状态不明，停止抓取并按订单流程第 5 步处理。
+（5）若展臂或关节到位失败且确认空手，检查停靠空间，换臂、换同框目标或退回通道调整高度再预测。不要重复相同失败动作。每件最多执行三次 pick，仍失败转人工核对。
+（6）放置前确认橙篮直立、稳定在备料台上。空篮首件优先预测居中放置，后续根据篮内余量选择偏移。松手后等机械臂撤回，再用两次新的 Ego 观测确认篮子仍直立在原台面、同一物料稳定在篮内、双爪已空。place 成功、位置接近或一次观测都不足以确认入篮。
+（7）发现篮子翻倒、掉下台面或物料落地时，立即停止并按订单流程第 5 步回写待人工核对，禁止补抓、登记本件或继续拣选。若看不清，最多换两个视角核对，仍不能确认也转人工。
+（8）拣选前可用 capability_list 和 capability_get 查找已有经验。确认本件入篮并登记后，可用 capability_save 保存成功的通用方法。将目标和位置作为参数，校验持有结果，失败时抛出错误。"""
         return f"""执行工厂订单 {order_id}。下单服务 {business_url}/order-service，物料服务 {business_url}/inventory-service。
 用 run_code 中的 fetch 调用给出的两个服务地址。把下文的路径拼接在完整服务地址后面，保留 /order-service 和 /inventory-service 前缀。写请求设 Content-Type: application/json。
 每次检查 response.ok，非成功响应按错误处理。run_code 会保留顶层变量，请用单次块作用域或异步函数避免重复声明。机器人感知和动作只走 Ego 工具。
