@@ -1,0 +1,87 @@
+import time
+
+from steward.factory.console import Console
+from steward.factory.http import serve
+from steward.factory.materials import Materials
+from steward.factory.orders import Orders
+from steward.factory.scene import DEFAULT_SCENE, read_config
+from steward.net import Binary, HttpError, call, fetch
+
+
+def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
+    config = read_config(DEFAULT_SCENE)
+    slots = config["slots"]
+    state = {"opened": False, "dispatches": 0, "resets": 0, "message": None}
+
+    def steward(method, path, query, body):
+        match method, path:
+            case "GET", ("console", "state"):
+                if not state["opened"]:
+                    return {"loaded": False}
+                return {"loaded": True, "scenario": config["name"], "robots": {config["robot"]: {}}, "view": {}}
+            case "POST", ("wca", "episode"):
+                assert body == {"action": "load", "scenario": config["name"]}
+                state["opened"] = True
+                return {}
+            case "POST", ("console", "view"):
+                return {}
+            case "GET", ("console", "frame"):
+                return Binary(b"frame", "image/jpeg", {"X-Frame-Index": "9"})
+            case "POST", ("console", "chat", "reset"):
+                state["resets"] += 1
+                return {}
+            case "POST", ("console", "chat"):
+                state["dispatches"] += 1
+                state["message"] = body["message"]
+                return {"accepted": True, "id": 8}
+            case "GET", ("console", "chat"):
+                agent = {"available": True, "busy": False, "sessionId": None}
+                events = [{"id": 7, "agent": "robot", "role": "assistant", "text": "previous order"}]
+                if state["dispatches"]:
+                    agent["sessionId"] = "session-factory"
+                    events.append({"id": 8, "agent": "robot", "role": "tool", "text": "current order"})
+                return {"agents": {"robot": agent}, "messages": [e for e in events if e["id"] > int(query.get("since", 0))]}
+            case _:
+                raise HttpError(404, "unexpected Steward request")
+
+    materials = serve(lambda *request: stock.dispatch(*request), 0)
+    orders = serve(Orders(tmp_path / "orders.sqlite3", "D01", materials.url).dispatch, 0)
+    stock = Materials(tmp_path / "materials.sqlite3", slots, orders.url)
+    materials.start()
+    orders.start()
+    world = serve(steward, 0).start()
+    console = serve(Console(orders.url, materials.url, world.url, config, tmp_path / "sessions").dispatch, 0).start()
+    try:
+        order = call("POST", console.url + "/api/orders", {"lines": [{"material_code": "M01", "quantity": 1}]})
+        url = console.url + "/api/orders/" + order["order_id"]
+        assert call("GET", url)["status"] == "待处理"
+        assert call("GET", console.url + "/api/scene")["ready"]
+        status, _, headers = fetch(console.url + "/api/frame/world")
+        assert status == 200
+        assert headers["X-Frame-Index"] == "9"
+        assert call("GET", url)["status"] == "待处理"
+        assert state["dispatches"] == 0
+        assert call("POST", url + "/start")["claimed"]
+        assert not call("POST", url + "/start")["claimed"]
+        for _ in range(100):
+            order = call("GET", url)
+            if order["status"] == "待人工核对":
+                break
+            time.sleep(0.025)
+        assert order["status"] == "待人工核对"
+        assert order["session_id"] == "session-factory"
+        assert order["order_id"] in state["message"]
+        assert state["resets"] == state["dispatches"] == 1
+        record = call("GET", url + "/events")
+        assert [event["text"] for event in record["events"]] == ["current order"]
+
+        orphan = call("POST", console.url + "/api/orders", {"lines": [{"material_code": "M02", "quantity": 1}]})
+        assert call("POST", orders.url + "/orders/" + orphan["order_id"] + "/claim")["claimed"]
+        recovered = call("GET", console.url + "/api/orders/" + orphan["order_id"])
+        assert recovered["status"] == "待人工核对"
+        assert state["dispatches"] == 1
+    finally:
+        console.stop()
+        world.stop()
+        orders.stop()
+        materials.stop()

@@ -213,7 +213,7 @@ jobs:
         if: ${{ !cancelled() && steps.steward-deps.outcome == 'success' }}
         env:
           STEWARD_LOCALIZATION_EXPERIMENT: "1"
-        run: uv run --locked --extra usd python -m pytest tests --steward-suite=extensions -ra
+        run: uv run --locked --extra usd python -m pytest tests app/factoy/tests --steward-suite=extensions -ra
 
       - name: Run Steward Harness and Skill tests
         if: ${{ !cancelled() && steps.harness-build.outcome == 'success' }}

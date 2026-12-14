@@ -1,0 +1,204 @@
+"""Order acceptance, single-robot scheduling and durable order results."""
+
+import json
+from collections import Counter
+from urllib.parse import urlencode
+from uuid import uuid4
+
+from steward.factory.http import database, now, quantity, required_text
+from steward.net import HttpError, call
+
+PENDING = "待处理"
+ACTIVE = "处理中"
+COMPLETE = "已完成"
+SHORT = "缺货"
+REVIEW = "待人工核对"
+STAGES = ("查库存", "拣选", "交付")
+
+
+class Orders:
+    def __init__(self, path, delivery_point, material_url):
+        self.path = path
+        self.delivery_point = delivery_point
+        self.material_url = material_url
+        with database(path, write=True) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS orders (
+                order_id TEXT PRIMARY KEY, delivery_point TEXT NOT NULL, status TEXT NOT NULL,
+                session_id TEXT UNIQUE, stage TEXT, current_line_id TEXT, result_json TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS single_active_order ON orders(status) WHERE status = '处理中'")
+            db.execute("""CREATE TABLE IF NOT EXISTS order_lines (
+                order_id TEXT NOT NULL REFERENCES orders, line_id TEXT NOT NULL, line_no INTEGER NOT NULL,
+                material_code TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0),
+                picked_quantity INTEGER CHECK (picked_quantity = quantity),
+                PRIMARY KEY (order_id, line_id), UNIQUE (order_id, line_no)
+            )""")
+
+    def dispatch(self, method, path, query, body):
+        match method, path:
+            case "POST", ("orders",):
+                return self.create(body)
+            case "GET", ("orders",):
+                with database(self.path) as db:
+                    return [self.view(row) for row in db.execute("SELECT * FROM orders ORDER BY created_at DESC")]
+            case "GET", ("orders", order_id):
+                with database(self.path) as db:
+                    return self.detail(db, order_id)
+            case "POST", ("orders", order_id, "claim"):
+                return self.claim(order_id)
+            case "PATCH", ("orders", order_id, "execution"):
+                return self.execution(order_id, body)
+            case "PUT", ("orders", order_id, "lines", line_id, "completion"):
+                return self.complete_line(order_id, line_id, body)
+            case "PUT", ("orders", order_id, "result"):
+                return self.finish(order_id, body)
+            case _:
+                raise HttpError(404, "找不到订单接口")
+
+    def create(self, body):
+        lines = body.get("lines")
+        if set(body) != {"lines"} or not isinstance(lines, list) or not lines:
+            raise HttpError(400, "建单仅需提交含有物料和数量的清单")
+        entries = []
+        for line in lines:
+            if not isinstance(line, dict):
+                raise HttpError(400, "每个清单项必须为对象")
+            entries.append((required_text(line, "material_code"), quantity(line)))
+        catalogue = {row["material_code"] for row in call("GET", self.material_url + "/stock")}
+        if any(code not in catalogue for code, _ in entries):
+            raise HttpError(400, "订单包含物料服务中不存在的编码")
+        order_id = f"O-{uuid4().hex[:16]}"
+        t = now()
+        with database(self.path, write=True) as db:
+            db.execute("""INSERT INTO orders (order_id, delivery_point, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)""", (order_id, self.delivery_point, PENDING, t, t))
+            db.executemany("INSERT INTO order_lines VALUES (?, ?, ?, ?, ?, NULL)",
+                           [(order_id, f"L{i}", i, code, count) for i, (code, count) in enumerate(entries, 1)])
+            return self.detail(db, order_id)
+
+    @staticmethod
+    def view(row):
+        data = dict(row)
+        result = data.pop("result_json")
+        data["result"] = json.loads(result) if result else None
+        return data
+
+    def detail(self, db, order_id):
+        row = db.execute("SELECT * FROM orders WHERE order_id = ?", (order_id,)).fetchone()
+        if row is None:
+            raise HttpError(404, "找不到订单")
+        return self.view(row) | {"lines": [dict(line) for line in db.execute(
+            "SELECT * FROM order_lines WHERE order_id = ? ORDER BY line_no", (order_id,),
+        )]}
+
+    def claim(self, order_id):
+        with database(self.path, write=True) as db:
+            order = self.detail(db, order_id)
+            if order["status"] != PENDING:
+                return {"claimed": False, "order": order}
+            if db.execute("SELECT 1 FROM orders WHERE status = ?", (ACTIVE,)).fetchone():
+                raise HttpError(409, "机器人正忙，请稍后启动本单")
+            db.execute("UPDATE orders SET status = ?, updated_at = ? WHERE order_id = ?", (ACTIVE, now(), order_id))
+            return {"claimed": True, "order": self.detail(db, order_id)}
+
+    def execution(self, order_id, body):
+        with database(self.path, write=True) as db:
+            order = self.detail(db, order_id)
+            session = order["session_id"]
+            if "session_id" in body:
+                incoming = required_text(body, "session_id")
+                if session and session != incoming:
+                    raise HttpError(409, "订单已绑定一个 Ego 会话")
+                if db.execute("SELECT 1 FROM orders WHERE session_id = ? AND order_id <> ?",
+                              (incoming, order_id)).fetchone():
+                    raise HttpError(409, "Ego 会话已被其他订单使用")
+                session = incoming
+            if order["status"] != ACTIVE:
+                # A fast Harness turn can report its result before the observer sees the session ID.
+                if order["status"] == PENDING or set(body) != {"session_id"}:
+                    raise HttpError(409, "订单未在执行")
+                db.execute("UPDATE orders SET session_id = ?, updated_at = ? WHERE order_id = ?", (session, now(), order_id))
+                return self.detail(db, order_id)
+            stage = body.get("stage", order["stage"])
+            line_id = body.get("line_id", order["current_line_id"] if stage == "拣选" else None)
+            if stage is not None and stage not in STAGES:
+                raise HttpError(400, "无效的执行阶段")
+            if stage == "拣选" and not any(line["line_id"] == line_id for line in order["lines"]):
+                raise HttpError(400, "拣选阶段须指定本单内的清单项")
+            if stage != "拣选" and line_id is not None:
+                raise HttpError(400, "仅在拣选阶段可指定当前清单项")
+            db.execute("""UPDATE orders SET session_id = ?, stage = ?, current_line_id = ?, updated_at = ?
+                WHERE order_id = ?""", (session, stage, line_id, now(), order_id))
+            return self.detail(db, order_id)
+
+    @staticmethod
+    def line(db, order_id, line_id):
+        row = db.execute("SELECT * FROM order_lines WHERE order_id = ? AND line_id = ?", (order_id, line_id)).fetchone()
+        if row is None:
+            raise HttpError(404, "找不到清单项")
+        return dict(row)
+
+    def complete_line(self, order_id, line_id, body):
+        picked = quantity(body, "picked_quantity")
+        with database(self.path) as db:
+            line = self.line(db, order_id, line_id)
+            if line["picked_quantity"] == picked:
+                return line
+        picks = call("GET", self.material_url + "/picks?" + urlencode({"order_id": order_id}))
+        with database(self.path, write=True) as db:
+            order = self.detail(db, order_id)
+            line = self.line(db, order_id, line_id)
+            if line["picked_quantity"] == picked:
+                return line
+            recorded = sum(pick["quantity"] for pick in picks if pick["line_id"] == line_id
+                           and pick["material_code"] == line["material_code"])
+            if order["status"] != ACTIVE or picked != line["quantity"] or picked != recorded:
+                raise HttpError(409, "清单项须拣足且确认扣减后才能完成")
+            db.execute("UPDATE order_lines SET picked_quantity = ? WHERE order_id = ? AND line_id = ?",
+                       (picked, order_id, line_id))
+            db.execute("UPDATE orders SET updated_at = ? WHERE order_id = ?", (now(), order_id))
+            return line | {"picked_quantity": picked}
+
+    def finish(self, order_id, body):
+        status = required_text(body, "status")
+        if status not in (COMPLETE, SHORT, REVIEW):
+            raise HttpError(400, "无效的订单结果")
+        result = {key: value for key, value in body.items() if key != "status"}
+        if status == REVIEW:
+            required_text(result, "reason")
+        if status in (SHORT, REVIEW):
+            try:
+                picks = call("GET", self.material_url + "/picks?" + urlencode({"order_id": order_id}))
+            except (HttpError, OSError):
+                result["picked"] = None
+            else:
+                by_line = Counter()
+                for pick in picks:
+                    by_line[pick["line_id"]] += pick["quantity"]
+                result["picked"] = [dict(line_id=key, quantity=value) for key, value in by_line.items()]
+        if status == SHORT:
+            shortages = result.get("shortages")
+            if not isinstance(shortages, list) or not shortages:
+                raise HttpError(400, "缺货结果须包含短缺列表")
+            for shortage in shortages:
+                if not isinstance(shortage, dict):
+                    raise HttpError(400, "无效的短缺项")
+                required_text(shortage, "material_code")
+                quantity(shortage, "missing_quantity")
+        with database(self.path, write=True) as db:
+            order = self.detail(db, order_id)
+            if status == REVIEW and "stage" not in result:
+                result["stage"] = order["stage"] or "启动任务"
+            if order["status"] == status and order["result"] == result:
+                return order
+            if order["status"] != ACTIVE:
+                raise HttpError(409, "订单未在执行")
+            if status == COMPLETE and (
+                any(line["picked_quantity"] is None for line in order["lines"])
+                or result.get("delivery_point") != order["delivery_point"] or result.get("released") is not True
+            ):
+                raise HttpError(409, "确认齐套、指定位置放篮并释放后才能完成")
+            db.execute("UPDATE orders SET status = ?, result_json = ?, current_line_id = NULL, updated_at = ? WHERE order_id = ?",
+                       (status, json.dumps(result, ensure_ascii=False), now(), order_id))
+            return self.detail(db, order_id)
