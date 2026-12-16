@@ -3,13 +3,8 @@
     defaultPrim = "World"
     metersPerUnit = 1
     subLayers = [
-        @inventory_layout.usda@,
-        @scene_task.usda@
+        @inventory_initial.usdc@,
+        @inventory_appearance.usdc@
     ]
     upAxis = "Z"
 )
-
-def Xform "World"
-{
-}
-

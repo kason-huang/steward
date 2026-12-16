@@ -27,8 +27,8 @@ _ROOT_AXES = (("mobile_translate_y", 0.0), ("mobile_translate_x", -1.05), ("mobi
 class IsaacInventoryWorld(InventoryWorld):
     """PhysX owns the world state and RTX renders it.
 
-    The existing MJCF supplies joint and entity identifiers, calibrated geometry for ideal
-    perception, and the coordinate arrays Steward's control helpers read. It is never stepped.
+    The MJCF supplies robot joints and warehouse geometry for visibility queries.
+    Stock identifiers and visibility boxes come from USD. MuJoCo is never stepped.
     """
 
     renders_live_state = True
@@ -42,10 +42,21 @@ class IsaacInventoryWorld(InventoryWorld):
             self.engine.close()
             raise
 
-    def _group_fixtures(self, worldbody):
+    def _prepare_inventory(self, room):
         from xml.etree import ElementTree
 
-        # MJCF static transforms are in world coordinates. Identity bodies only group ray hits.
+        # The packaged MJCF has separate worldbody sections for the warehouse and stock.
+        obsolete = (ITEM_PREFIX, "/World/InventoryFixtures/", "/World/Static/Rack/Beam186_17/")
+        for section in room.findall("worldbody"):
+            for node in list(section):
+                if node.get("name", "").startswith(obsolete):
+                    section.remove(node)
+        worldbody = room.find("worldbody")
+        for path, (center, size) in self.engine.description["bounds"].items():
+            body = ElementTree.SubElement(worldbody, "body", name=path)
+            ElementTree.SubElement(body, "joint", type="free", name=path + "::free")
+            ElementTree.SubElement(body, "geom", type="box", name=path + "/visibility", contype="0", conaffinity="0",
+                                   pos=" ".join(map(str, center)), size=" ".join(str(x / 2) for x in size))
         for path in self.engine.description["fixtures"]:
             geoms = [geom for geom in worldbody.findall("geom")
                      if geom.get("name", "").startswith(path + "/")]
@@ -309,7 +320,7 @@ class IsaacInventoryWorld(InventoryWorld):
                 if item in index:
                     hit = ids == int(raw)
                     parts[hit] = index[item]
-                    if path.rsplit("/", 1)[-1].startswith("Film"):
+                    if path.rsplit("/", 1)[-1].startswith(("Film", "RenderFilm", "OpenFilm")):
                         transparent |= hit
             masks = {"mask": self._anonymous_masks(parts, rng)} if self.perception.masks else {}
             depth = np.where(np.isfinite(depth), depth, 0)

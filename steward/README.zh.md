@@ -26,7 +26,7 @@ Cobot 按物理夹爪分别跟踪持物。显式 `arm` 选择工作手，不会�
 uv run --frozen steward up --scenario inventory --simulator isaac-sim --isaac-python /path/to/isaac-env/bin/python
 ```
 
-打开启动时输出的控制台地址。该后端加载 [Steward 库存场景层](assets/inventory/scene_inventory_steward.usda)，并以 `real2sim_lab` 的[原始 USD 场景](assets/inventory/scene_inventory.usda)为基础。机器人和货架之间留出通道，中层右侧料箱只放线缆袋，底层右侧料箱只放纸箱。控制台、机器人 API 和 Ego API 沿用现有控制、编码器和 RGB-D 接口，由 RTX 渲染和 PhysX 提供数据。Kit 在独立的 Python 进程中运行，输出写入本次运行目录的 `isaac-sim.log`。目前 Isaac Sim 选项支持随仓库提供的库存场景。如果 Kit 报告显存不足，先释放显存，再重新加载库存场景或重启 Steward。
+打开启动时输出的控制台地址。[Steward 库存场景](assets/inventory/scene_inventory_steward.usda)包含 76 个装线袋和 33 个纸盒。实时控制时，PhysX 将其中 58 个高精度线袋分别作为刚体处理，袋膜随线芯移动并保留初始褶皱。控制台、机器人 API 和 Ego API 沿用现有控制、编码器和 RGB-D 接口，由 RTX 渲染和 PhysX 提供数据。Kit 在独立的 Python 进程中运行，输出写入本次运行目录的 `isaac-sim.log`。目前 Isaac Sim 选项支持随仓库提供的库存场景。如果 Kit 报告显存不足，先释放显存，再重新加载库存场景或重启 Steward。
 
 选择「Phase 0 · 理想感知」或传入 `--phase phase0`。机器人会在相机坐标系中收到可见货架、料箱和按 USD 目录区分的库存类别，遮挡的物品可能不出现在检测结果中。机器人 Ego Runtime 退出时，可以重置或重新加载场景以启动新进程。
 

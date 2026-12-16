@@ -27,7 +27,7 @@ class InventoryWorld(WorldSim):
             if joint is not None:
                 joint.set("name", body.attrib["name"] + "::free")
         worldbody = room.find("worldbody")
-        self._group_fixtures(worldbody)
+        self._prepare_inventory(room)
         worldbody.extend(robot_xml.findall("worldbody/body"))
         room.find("asset").extend(robot_xml.findall("asset/*"))
         for tag in ("actuator", "contact", "equality"):
@@ -53,8 +53,8 @@ class InventoryWorld(WorldSim):
                 self._geom_ids[eid] = np.flatnonzero(self.model.geom_bodyid == i)
         return {}
 
-    def _group_fixtures(self, worldbody):
-        """Optionally assign fixed warehouse geoms to body names for visibility and contact ownership."""
+    def _prepare_inventory(self, room):
+        """Adapt the inventory bodies and visibility geometry to the selected simulator."""
 
     def entity_obb(self, entity_id: str, links: list[str] | None = None) -> Obb:
         """Bounds of the native mesh and primitive geoms in the entity root frame."""

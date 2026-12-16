@@ -52,6 +52,15 @@ class Stage:
         for path in self.items:
             prim = self.stage.GetPrimAtPath(path)
             self.catalog[path] = prim.GetCustomDataByKey("inventory:id"), prim.GetCustomDataByKey("inventory:kind")
+            film = prim.GetChild("RenderFilm")
+            if film:
+                # Transform the vertices before bounding the folded film. Rotating its box inflates thin bags.
+                points = np.asarray(UsdGeom.Mesh(film).GetPointsAttr().Get())
+                transform = np.asarray(UsdGeom.Xformable(film).GetLocalTransformation())
+                local = points @ transform[:3, :3] + transform[3, :3]
+                low, high = local.min(axis=0), local.max(axis=0)
+                self.bounds[path] = (((low + high) / 2).tolist(), (high - low).tolist())
+                continue
             box = cache.ComputeUntransformedBound(prim).ComputeAlignedRange()
             self.bounds[path] = (list(box.GetMidpoint()), list(box.GetSize()))
         transforms = UsdGeom.XformCache(Usd.TimeCode.Default())
