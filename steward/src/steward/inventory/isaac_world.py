@@ -238,16 +238,31 @@ class IsaacInventoryWorld(InventoryWorld):
             raise KeyError(f"robot {robot_id} has no sensor {sensor_id!r}")
         return pose_compose(self._link_poses["camera"], sensor["mount"]), sensor
 
+    @staticmethod
+    def _item_obb(value, bounds):
+        center, size = bounds
+        shift = matrix_from_quat(value["q"]) @ center
+        return Obb((shift + value["p"]).tolist(), value["q"], size)
+
     def entity_obb(self, entity_id, links=None):
         if entity_id in self._fixture_bounds:
             return self._fixture_bounds[entity_id]
         if entity_id not in self._bounds:
             return super().entity_obb(entity_id, links)
         with self.lock:
-            value = self._entity_pose(entity_id)
-            center, size = self._bounds[entity_id]
-            shift = matrix_from_quat(value["q"]) @ center
-            return Obb((shift + value["p"]).tolist(), value["q"], size)
+            return self._item_obb(self._entity_pose(entity_id), self._bounds[entity_id])
+
+    def console_snapshot(self):
+        """Copy one physics tick without waiting behind a render for every item."""
+        with self.lock:
+            status = self.status()
+            goal = self.goal_progress()
+            # _entity_pose returns detached lists. Keep the matching local bounds
+            # even if a reset replaces the model while the boxes are being built.
+            items = {eid: (self._entity_pose(eid), bounds) for eid, bounds in self._bounds.items()}
+            boxes = {ent.id: self.entity_obb(ent.id) for ent in self.template.entities if ent.id not in items}
+        boxes.update((eid, self._item_obb(value, bounds)) for eid, (value, bounds) in items.items())
+        return status, goal, boxes
 
     @property
     def free_camera_fovy(self):

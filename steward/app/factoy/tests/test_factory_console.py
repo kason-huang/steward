@@ -28,10 +28,15 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
                 assert body == {"action": "load", "scenario": config["name"]}
                 state["opened"] = True
                 return {}
+            case "GET", ("console", "view"):
+                return {"world": {"settings": state.get("view")}}
             case "POST", ("console", "view"):
+                state["view"] = body
                 return {}
             case "GET", ("wca", "status"):
-                return {"t": 42.0}
+                if not state["opened"]:
+                    return {"loaded": False}
+                return {"t": 42.0, "scenario": config["name"], "robots": {config["robot"]: {}}}
             case "GET", ("console", "frame"):
                 return Binary(b"frame", "image/jpeg", {
                     "X-Frame-Index": "9", "X-Frame-Camera": '{"azimuth": 90}', "X-Render-Fps": "5",
@@ -103,6 +108,7 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
                 call("POST", console.url + route, {})
             assert unavailable.value.status == 404
         assert call("GET", console.url + "/api/scene")["ready"]
+        assert state["opened"] and state["view"]["camera"] == config["view"]
         world_state = call("GET", console.url + "/console/state")
         assert world_state["factoryViews"]["factory-overview"] == config["view"]
         assert world_state["factoryViews"]["basket"] == config["view_presets"]["basket"]
@@ -163,6 +169,45 @@ def test_live_scene_before_start_and_order_scoped_transcript(tmp_path):
         world.stop()
         orders.stop()
         materials.stop()
+
+
+def test_scene_polls_only_status_after_finding_an_existing_view(tmp_path, monkeypatch):
+    config = read_config(DEFAULT_SCENE)
+    console = Console("", "", "http://world", config, tmp_path)
+    status = {"scenario": config["name"], "robots": {config["robot"]: {}}, "paused": True}
+    calls = []
+
+    def request(method, url, timeout):
+        calls.append((method, url))
+        if url.endswith("/console/view"):
+            return {"world": {"settings": {"fps": 5}}}
+        assert url.endswith("/wca/status")
+        return status
+
+    monkeypatch.setattr("steward.factory.console.call", request)
+    assert not console.scene()["ready"]
+    status["paused"] = False
+    assert console.scene()["ready"]
+    assert calls == [("GET", "http://world/wca/status"), ("GET", "http://world/console/view"),
+                     ("GET", "http://world/wca/status")]
+
+
+@pytest.mark.parametrize("response, code", [(TimeoutError("timed out"), 503), ({"scenario": "other"}, 409),
+                                            ({"robots": {}}, 503)])
+def test_scene_never_reloads_on_status_failure(tmp_path, monkeypatch, response, code):
+    config = read_config(DEFAULT_SCENE)
+    console = Console("", "", "http://world", config, tmp_path)
+
+    def request(method, url, timeout):
+        assert (method, url) == ("GET", "http://world/wca/status")
+        if isinstance(response, Exception):
+            raise response
+        return {"scenario": config["name"]} | response
+
+    monkeypatch.setattr("steward.factory.console.call", request)
+    with pytest.raises(HttpError) as failure:
+        console.dispatch("GET", ("api", "scene"), {}, {})
+    assert failure.value.status == code
 
 
 def test_business_purpose_for_order_progress_and_legacy_calls(tmp_path):

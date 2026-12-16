@@ -6,6 +6,8 @@ import math
 import os
 from collections import Counter
 from hashlib import sha256
+from threading import Lock
+from types import SimpleNamespace
 from urllib.request import urlopen
 
 import numpy as np
@@ -15,8 +17,10 @@ from PIL import Image
 from steward.inventory import ROBOT_ID
 from steward.inventory.picking import BASKET
 from steward.inventory.isaac_process import SCENE, _gpu_memory_exhausted
+from steward.inventory.isaac_world import IsaacInventoryWorld
 from steward.net import call
 from steward.scene.validate import validate_world
+from steward.world.console import _box, _world_snapshot
 from steward.world.server import StewardHost
 
 
@@ -37,6 +41,33 @@ def test_gpu_memory_diagnosis_excludes_previous_workers(tmp_path):
     assert _gpu_memory_exhausted(log, current_worker)
 
 
+def test_inventory_snapshot_copies_poses_before_computing_boxes():
+    sim = object.__new__(IsaacInventoryWorld)
+    sim.lock = Lock()
+    sim._bounds = {eid: ([0.5, 0, 0], [1, 2, 3]) for eid in ("a", "b")}
+    entities = [{"id": eid, "category": "box", "role": "object"} for eid in ("b", "a")]
+    sim.template = SimpleNamespace(entities=[SimpleNamespace(id=e["id"]) for e in entities])
+    sim.status = lambda: {"entities": entities, "t": 42}
+    sim.goal_progress = lambda: None
+    copied = []
+
+    def read_pose(eid):
+        assert sim.lock.locked()
+        copied.append(eid)
+        return {"p": [1 if eid == "a" else 2, 0, 0], "q": [1, 0, 0, 0]}
+
+    def compute_box(value, bounds):
+        assert not sim.lock.locked()
+        assert set(copied) == {"a", "b"}
+        return IsaacInventoryWorld._item_obb(value, bounds)
+
+    sim._entity_pose = read_pose
+    sim._item_obb = compute_box
+    status, goal, boxes = _world_snapshot(sim)
+    assert status["t"] == 42 and goal is None
+    assert [(box["id"], box["center"]) for box in boxes] == [("b", [2.5, 0, 0]), ("a", [1.5, 0, 0])]
+
+
 @pytest.mark.skipif(not os.environ.get("STEWARD_ISAAC_PYTHON"), reason="requires an Isaac Sim 5.1 environment")
 def test_inventory_uses_physx_and_rtx_through_steward(tmp_path):
     host = StewardHost(tmp_path, scenario="inventory", speed=math.inf, freeze_idle=True,
@@ -47,6 +78,11 @@ def test_inventory_uses_physx_and_rtx_through_steward(tmp_path):
         status = call("GET", world + "/wca/status")
         assert status["simulator"] == "isaac-sim"
         assert len(status["entities"]) == 81  # 67 stock, robot, rack, nine bins, two tables and basket
+        snapshot = call("GET", world + "/console/state")
+        assert snapshot["holding"] == status["robots"]
+        assert snapshot["groundTruth"] == [
+            _box(e.id, e.category.value, e.role, host.sim.entity_obb(e.id)) for e in host.sim.template.entities
+        ]
         start = call("GET", world + "/wca/scene")
         assert not validate_world(start)
         stock = {entity["id"]: entity["category"]["value"] for entity in start["entities"]}

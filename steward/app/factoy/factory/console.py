@@ -180,19 +180,23 @@ class Console:
     def scene(self):
         with self.lock:
             self.case_reset.ensure_available()
-            state = call("GET", self.world + "/console/state", timeout=5)
-            if not state.get("loaded"):
-                call("POST", self.world + "/wca/episode", {"action": "load", "scenario": self.config["name"]}, timeout=30)
-                state = call("GET", self.world + "/console/state", timeout=5)
+            state = call("GET", self.world + "/wca/status", timeout=5)
+            # WCA only sends the loaded flag when no episode is present.
+            if state.get("loaded") is False:
                 self.view_configured = False
+                call("POST", self.world + "/wca/episode", {"action": "load", "scenario": self.config["name"]}, timeout=30)
+                state = call("GET", self.world + "/wca/status", timeout=5)
             if state.get("scenario") != self.config["name"]:
                 raise HttpError(409, f"Steward 正在展示其他场景，请载入 {self.config['name']}")
             if self.config["robot"] not in state.get("robots", {}):
                 raise HttpError(503, "工厂场景的机器人尚未就绪")
-            if not state.get("viewSettings") and not self.view_configured:
-                call("POST", self.world + "/console/view", {
-                    "camera": self.config.get("view", state["view"]), "fps": 3, "width": 480, "height": 360,
-                }, timeout=8)
+            if not self.view_configured:
+                view = call("GET", self.world + "/console/view", timeout=5)
+                if not view["world"]["settings"]:
+                    camera = self.config.get("view") or call("GET", self.world + "/console/state", timeout=5)["view"]
+                    call("POST", self.world + "/console/view", {
+                        "camera": camera, "fps": 3, "width": 480, "height": 360,
+                    }, timeout=8)
                 self.view_configured = True
             return {"name": state["scenario"], "ready": not state.get("paused"), "robot": self.config["robot"]}
 

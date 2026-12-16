@@ -1509,8 +1509,16 @@ $('fps').onchange = () => {
   panes.world.index = panes.ego.index = null;  // tick numbers restart at a new rate
   postView();
 };
-refresh().then(() => { if (!observerOrder) loadScenarios(); });
-paced(refresh, () => Math.min(fps, 5));
+// Wait for each snapshot before scheduling another. Slow responses must not trigger catch-up requests.
+async function pollState() {
+  await refresh();
+  if (!observerOrder) loadScenarios();
+  for (;;) {
+    await sleep(1000 / Math.min(fps, 2));
+    if (!document.hidden) await refresh();
+  }
+}
+pollState();
 paced(refreshLocalization, () => 5);
 ticked(() => pullFrame('world'));
 ticked(() => pullFrame('ego'));
