@@ -12,6 +12,7 @@ from steward.assembly_profile import enabled as _assembly_enabled
 
 import errno
 import json
+import logging
 import os
 import select
 import socket
@@ -80,6 +81,26 @@ class _Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
 
 
+class _RequestHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args):  # noqa: D401 - silence default stderr logging
+        return
+
+    def _finish_response(self, data: bytes | None = None) -> None:
+        # Headers are buffered until end_headers. Only handle disconnects during
+        # these writes, never errors raised by a route or its upstream service.
+        try:
+            self.end_headers()
+            if data is not None:
+                self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError) as exc:
+            self.close_connection = True
+            elapsed_ms = (time.monotonic() - self._request_started) * 1000
+            logging.getLogger(__name__).warning(
+                "Client disconnected on port %s during %s %r after %.0f ms (%s)",
+                self.server.server_port, self.command, self.path.partition("?")[0], elapsed_ms, type(exc).__name__,
+            )
+
+
 class JsonServer:
     """Serves ``routes`` on one port. A fixed port that is still held (a service just restarted on
     it) is retried for up to ``bind_wait_s`` seconds before the bind error is raised."""
@@ -91,10 +112,7 @@ class JsonServer:
             self.name = name
             server = self
 
-            class _Handler(BaseHTTPRequestHandler):
-                def log_message(self, *args):  # noqa: D401 - silence default stderr logging
-                    return
-
+            class _Handler(_RequestHandler):
                 def _cancelled(self) -> bool:
                     """Whether the peer has closed after its complete request body was read."""
                     try:
@@ -104,6 +122,7 @@ class JsonServer:
                         return True  # A reset or closed connection cannot receive the result either.
 
                 def _dispatch(self, method: str) -> None:
+                    self._request_started = time.monotonic()
                     parsed = urllib.parse.urlparse(self.path)
                     query = {k: v[-1] for k, v in urllib.parse.parse_qs(parsed.query).items()}
                     handler = server.routes.get((method, parsed.path))
@@ -130,15 +149,14 @@ class JsonServer:
                         return
                     if result is NO_CONTENT:
                         self.send_response(204)
-                        self.end_headers()
+                        self._finish_response()
                     elif isinstance(result, Binary):
                         self.send_response(200)
                         self.send_header("Content-Type", result.content_type)
                         self.send_header("Content-Length", str(len(result.data)))
                         for key, value in result.headers.items():
                             self.send_header(key, value)
-                        self.end_headers()
-                        self.wfile.write(result.data)
+                        self._finish_response(result.data)
                     else:
                         self._send(200, result if result is not None else {})
 
@@ -154,8 +172,7 @@ class JsonServer:
                     self.send_response(status)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self._finish_response(data)
 
                 def do_GET(self):  # noqa: N802 - http.server naming
                     self._dispatch("GET")
@@ -184,10 +201,7 @@ class JsonServer:
             self.name = name
             server = self
 
-            class _Handler(BaseHTTPRequestHandler):
-                def log_message(self, *args):  # noqa: D401 - silence default stderr logging
-                    return
-
+            class _Handler(_RequestHandler):
                 def _cancelled(self) -> bool:
                     """Whether the peer has closed after its complete request body was read."""
                     try:
@@ -197,6 +211,7 @@ class JsonServer:
                         return True  # A reset or closed connection cannot receive the result either.
 
                 def _dispatch(self, method: str) -> None:
+                    self._request_started = time.monotonic()
                     parsed = urllib.parse.urlparse(self.path)
                     query = {k: v[-1] for k, v in urllib.parse.parse_qs(parsed.query).items()}
                     handler = server.routes.get((method, parsed.path))
@@ -223,15 +238,14 @@ class JsonServer:
                         return
                     if result is NO_CONTENT:
                         self.send_response(204)
-                        self.end_headers()
+                        self._finish_response()
                     elif isinstance(result, Binary):
                         self.send_response(200)
                         self.send_header("Content-Type", result.content_type)
                         self.send_header("Content-Length", str(len(result.data)))
                         for key, value in result.headers.items():
                             self.send_header(key, value)
-                        self.end_headers()
-                        self.wfile.write(result.data)
+                        self._finish_response(result.data)
                     else:
                         self._send(200, result if result is not None else {})
 
@@ -244,8 +258,7 @@ class JsonServer:
                     self.send_response(status)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self._finish_response(data)
 
                 def do_GET(self):  # noqa: N802 - http.server naming
                     self._dispatch("GET")

@@ -3,16 +3,18 @@ holds, and results that JSON cannot represent."""
 
 from __future__ import annotations
 
+import io
 import json
 import math
 import socket
 import threading
 import urllib.error
 import urllib.request
+from unittest.mock import Mock
 
 import pytest
 
-from steward.net import JsonServer, address_in_use
+from steward.net import Binary, JsonServer, NO_CONTENT, address_in_use
 
 
 def _held_port() -> socket.socket:
@@ -60,5 +62,26 @@ def test_a_result_holding_a_non_finite_number_is_a_json_server_error():
             urllib.request.urlopen(f"{server.url}/far", timeout=5)
         assert caught.value.code == 500
         assert "not representable as JSON" in json.loads(caught.value.read())["error"]
+    finally:
+        server.stop()
+
+
+@pytest.mark.parametrize(("result", "writes"), [
+    ({"ready": True}, [None, BrokenPipeError()]),
+    (Binary(b"frame", "image/jpeg"), [None, ConnectionResetError()]),
+    (NO_CONTENT, [BrokenPipeError()]),
+])
+def test_client_disconnect_logs_only_the_route_and_duration(result, writes, caplog):
+    server = JsonServer({("GET", "/state"): lambda q, b: result})
+    peer = Mock(spec=socket.socket)
+    peer.makefile.return_value = io.BytesIO(b"GET /state?token=private HTTP/1.0\r\n\r\n")
+    peer.sendall.side_effect = writes
+    try:
+        server._httpd.finish_request(peer, ("127.0.0.1", 12345))
+        assert len(caplog.records) == 1
+        record = caplog.records[0]
+        assert f"port {server.port} during GET '/state'" in record.message
+        assert " ms" in record.message and type(writes[-1]).__name__ in record.message
+        assert "private" not in record.message and record.exc_info is None
     finally:
         server.stop()

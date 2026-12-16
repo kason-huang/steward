@@ -116,7 +116,7 @@ class BusinessCalls:
     def record(self, service, method, target, status, purpose):
         epoch = time()
         try:
-            sim_time = call("GET", self.world + "/wca/status", timeout=0.4).get("t")
+            sim_time = call("GET", self.world + "/wca/status", timeout=2.0).get("t")
         except (HttpError, OSError):
             sim_time = None
         try:

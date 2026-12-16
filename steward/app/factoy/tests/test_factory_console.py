@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from steward.factory.business_calls import call_purpose, read_calls
+from steward.factory.business_calls import BusinessCalls, call_purpose, read_calls
 from steward.factory.console import Console
 from steward.factory.http import serve
 from steward.factory.materials import Materials
@@ -208,6 +208,22 @@ def test_scene_never_reloads_on_status_failure(tmp_path, monkeypatch, response, 
     with pytest.raises(HttpError) as failure:
         console.dispatch("GET", ("api", "scene"), {}, {})
     assert failure.value.status == code
+
+
+def test_sim_time_timeout_preserves_business_response_and_log(tmp_path, monkeypatch):
+    log = tmp_path / "order.calls.jsonl"
+    bridge = BusinessCalls("O-1", "http://orders", "http://materials", "http://world", log)
+
+    def request(method, url, body=None, timeout=None):
+        if url == "http://orders/orders/O-1":
+            return {"order_id": "O-1"}
+        assert (method, url, timeout) == ("GET", "http://world/wca/status", 2.0)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("steward.factory.business_calls.call", request)
+    assert bridge.dispatch("GET", ("order-service", "orders", "O-1"), {}, {}) == {"order_id": "O-1"}
+    entry, = read_calls(log)
+    assert entry["status"] == 200 and entry["sim_time"] is None
 
 
 def test_business_purpose_for_order_progress_and_legacy_calls(tmp_path):
