@@ -11,6 +11,7 @@ from steward.glrender import encode_image
 from steward.inventory import ROBOT_ID
 from steward.inventory.isaac_process import TIMESTEP, IsaacError, IsaacProcess
 from steward.inventory.isaac_worker import ITEM_PREFIX, OVERVIEW_EYE, OVERVIEW_TARGET
+from steward.inventory.picking import BASKET, TABLES, add_mjcf
 from steward.inventory.world import InventoryWorld
 from steward.math3d import matrix_from_quat, pose_compose
 from steward.scene.extent import Obb
@@ -52,7 +53,10 @@ class IsaacInventoryWorld(InventoryWorld):
                 if node.get("name", "").startswith(obsolete):
                     section.remove(node)
         worldbody = room.find("worldbody")
+        add_mjcf(worldbody)
         for path, (center, size) in self.engine.description["bounds"].items():
+            if path == BASKET:
+                continue
             body = ElementTree.SubElement(worldbody, "body", name=path)
             ElementTree.SubElement(body, "joint", type="free", name=path + "::free")
             ElementTree.SubElement(body, "geom", type="box", name=path + "/visibility", contype="0", conaffinity="0",
@@ -72,13 +76,26 @@ class IsaacInventoryWorld(InventoryWorld):
         self.timestep = TIMESTEP
         self._fixture_bounds = {}
         self._inventory_appearance = {}
+        eid = "w:order-basket"
+        basket = Link(BASKET, "basket", affordances=[exact(a) for a in ("graspable", "container", "pourable")])
+        tree = RigidTree(exact("free"), [basket])
+        body = self.model.body(BASKET)
+        self.template.entities.append(Entity(eid, "object", exact("box"), exact(pose(body.pos, body.quat)), tree))
+        self.build.names[eid] = EntityNames(root_joints=[BASKET + "::free"], bodies={BASKET: BASKET})
+        self._geom_ids[eid] = np.flatnonzero(self.model.geom_bodyid == body.id)
+        self._inventory_appearance[eid] = "orange", 1.0
         for path, (center, size) in self.engine.description["fixtures"].items():
             is_rack = path == "/World/Static/Rack"
             category = "storage-rack" if is_rack else "storage-bin"
             eid = "w:rack" if is_rack else "w:bin/" + path.rsplit("/", 1)[-1]
+            if path in TABLES:
+                category = "table"
+                eid = "w:" + path.split("/")[-1].replace("_", "-")
             self._fixture_bounds[eid] = Obb(center, [1.0, 0.0, 0.0, 0.0], size)
             self._inventory_appearance[eid] = "gray" if is_rack else "green", 1.0
-            link = Link(path, category)
+            if path in TABLES:
+                self._inventory_appearance[eid] = ("blue" if TABLES[path] > 0 else "brown"), 1.0
+            link = Link(path, category, affordances=[exact("support-surface")] if path in TABLES else [])
             self.template.entities.append(Entity(eid, "object", exact(category),
                                                  exact(pose(center)), RigidTree(exact("fixed"), [link])))
             self.build.names[eid] = EntityNames(bodies={path: path})
@@ -234,16 +251,31 @@ class IsaacInventoryWorld(InventoryWorld):
             raise KeyError(f"robot {robot_id} has no sensor {sensor_id!r}")
         return pose_compose(self._link_poses["camera"], sensor["mount"]), sensor
 
+    @staticmethod
+    def _item_obb(value, bounds):
+        center, size = bounds
+        shift = matrix_from_quat(value["q"]) @ center
+        return Obb((shift + value["p"]).tolist(), value["q"], size)
+
     def entity_obb(self, entity_id, links=None):
         if entity_id in self._fixture_bounds:
             return self._fixture_bounds[entity_id]
         if entity_id not in self._bounds:
             return super().entity_obb(entity_id, links)
         with self.lock:
-            value = self._entity_pose(entity_id)
-            center, size = self._bounds[entity_id]
-            shift = matrix_from_quat(value["q"]) @ center
-            return Obb((shift + value["p"]).tolist(), value["q"], size)
+            return self._item_obb(self._entity_pose(entity_id), self._bounds[entity_id])
+
+    def console_snapshot(self):
+        """Copy one physics tick without waiting behind a render for every item."""
+        with self.lock:
+            status = self.status()
+            goal = self.goal_progress()
+            # _entity_pose returns detached lists. Keep the matching local bounds
+            # even if a reset replaces the model while the boxes are being built.
+            items = {eid: (self._entity_pose(eid), bounds) for eid, bounds in self._bounds.items()}
+            boxes = {ent.id: self.entity_obb(ent.id) for ent in self.template.entities if ent.id not in items}
+        boxes.update((eid, self._item_obb(value, bounds)) for eid, (value, bounds) in items.items())
+        return status, goal, boxes
 
     @property
     def free_camera_fovy(self):

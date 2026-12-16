@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工厂拣料 Console</title>
+  <link rel="stylesheet" href="/console.css">
+  <script type="module" src="/console.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#orders">工厂拣料 <span>Console</span></a>
+    <nav aria-label="主导航"><a id="nav-orders" href="#orders">订单</a><a id="nav-stock" href="#stock">库存</a><a id="nav-data-init" href="#data-init">数据初始化</a></nav>
+  </header>
+  <main id="main"></main>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <template id="order-list">
+    <div class="heading"><h1>订单</h1><button id="new-order" class="primary">新建订单</button></div>
+    <section id="orders-table" class="card"></section>
+    <dialog id="order-form-dialog">
+      <form id="order-form">
+        <div class="heading"><h2>新建订单</h2><button id="cancel-form" type="button">取消</button></div>
+        <div id="form-lines"></div>
+        <button id="add-line" type="button">添加物料</button>
+        <p id="form-error" class="error" role="alert"></p>
+        <button class="primary" type="submit">创建订单</button>
+      </form>
+    </dialog>
+  </template>
+  <template id="inventory">
+    <div class="heading"><h1>库存</h1><label>搜索物料 <input id="search" placeholder="输入名称或编码"></label></div>
+    <section id="stock-table" class="card"></section>
+  </template>
+  <template id="data-setup">
+    <div class="heading"><h1>数据初始化</h1><button id="init-template" type="button">载入默认样例</button></div>
+    <p>可新增物料、库位和期初库存，也可预建待处理订单。已有库位沿用当前库存。此处只写入业务数据。</p>
+    <form id="init-form">
+      <section class="card">
+        <div class="heading"><h2>物料与期初库存</h2><button id="init-add-material" type="button">添加物料</button></div>
+        <table class="init-table">
+          <thead><tr><th>物料编码</th><th>物料名称</th><th>库位编码</th><th>期初数量</th><th></th></tr></thead>
+          <tbody id="init-materials"></tbody>
+        </table>
+      </section>
+      <section class="card">
+        <div class="heading"><h2>待处理订单（选填）</h2><button id="init-add-order" type="button">添加订单</button></div>
+        <div id="init-orders"></div>
+        <datalist id="init-material-codes"></datalist>
+      </section>
+      <button id="init-submit" class="primary" type="submit">初始化数据</button>
+    </form>
+    <p id="init-feedback" role="status"></p>
+    <section id="init-result"></section>
+    <section class="card">
+      <div class="heading"><h2>案例重置</h2><button id="case-reset" type="button">案例重置</button></div>
+      <p>清空当前订单和取料记录，把仿真恢复到初始场景，库存恢复为场景初始数量。</p>
+      <p id="case-reset-feedback" role="status"></p>
+    </section>
+    <dialog id="case-reset-dialog" aria-labelledby="case-reset-title">
+      <form method="dialog">
+        <h2 id="case-reset-title">重置当前案例？</h2>
+        <p>旧数据会归档。重置后订单列表为空，篮子清空，库存恢复为场景初始数量。</p>
+        <button value="cancel" autofocus>取消</button>
+        <button id="confirm-case-reset" class="danger" type="button">确认重置</button>
+      </form>
+    </dialog>
+  </template>
+  <template id="init-order-card">
+    <fieldset class="init-order">
+      <legend>订单清单</legend>
+      <table class="init-table">
+        <thead><tr><th>物料编码</th><th>需求数量</th><th></th></tr></thead><tbody></tbody>
+      </table>
+      <button data-add-line type="button">添加清单项</button>
+      <button data-remove-order type="button">移除订单</button>
+    </fieldset>
+  </template>
+</body>
+</html>

@@ -32,5 +32,5 @@ def scenario() -> dict:
                                 "回报执行结果；目标不明确时向操作员澄清。\n"),
             "chatExamples": {"robot": ["把升降柱抬高 5 厘米", "看看周围有什么"],
                              "world": ["列出当前库存物品", "查看仿真时钟"]},
-            "name": SCENARIO_NAME, "fixedBody": BODY_LABEL, "robots": [ROBOT_ID],
+            "name": SCENARIO_NAME, "phase": "phase0", "fixedBody": BODY_LABEL, "robots": [ROBOT_ID],
             "task": "", "view": OVERVIEW, "sceneState": SceneState(mode="world", entities=[robot]).to_dict()}

@@ -32,6 +32,8 @@ class Stage:
         self.stage.SetEditTarget(self.stage.GetSessionLayer())
         scene = self.stage.GetPrimAtPath("/World/PhysicsScene")
         PhysxSchema.PhysxSceneAPI.Apply(scene).CreateTimeStepsPerSecondAttr(round(1 / timestep)).Set(round(1 / timestep))
+        from picking import BASKET, TABLES, add_usd
+        add_usd(self.stage)
         self.camera = UsdGeom.Camera.Define(self.stage, "/World/StewardCamera")
         self.transform = UsdGeom.Xformable(self.camera.GetPrim()).MakeMatrixXform()
         self.products = OrderedDict()
@@ -39,9 +41,13 @@ class Stage:
                             if str(p.GetPath()).startswith(ITEM_PREFIX) and p.HasAPI(UsdPhysics.RigidBodyAPI))
         if not self.items:
             raise RuntimeError("Inventory stage has no dynamic items")
+        self.timestep = timestep
+        self.basket = BASKET
+        self.items.append(BASKET)
         cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
         rack_path = "/World/Static/Rack"
         fixture_prims = [self.stage.GetPrimAtPath(rack_path), *self.stage.GetPrimAtPath("/World/Bins").GetChildren()]
+        fixture_prims.extend(self.stage.GetPrimAtPath(path) for path in TABLES)
         self.fixtures = {}
         for prim in fixture_prims:
             path = str(prim.GetPath())
@@ -51,7 +57,8 @@ class Stage:
         self.catalog = {}
         for path in self.items:
             prim = self.stage.GetPrimAtPath(path)
-            self.catalog[path] = prim.GetCustomDataByKey("inventory:id"), prim.GetCustomDataByKey("inventory:kind")
+            if path != BASKET:
+                self.catalog[path] = prim.GetCustomDataByKey("inventory:id"), prim.GetCustomDataByKey("inventory:kind")
             film = prim.GetChild("RenderFilm")
             if film:
                 # Transform the vertices before bounding the folded film. Rotating its box inflates thin bags.
@@ -116,10 +123,17 @@ class Stage:
     def set_held(self, held):
         for path in held - self.held:
             index = self.indices[self.items.index(path)]
-            self.rigids.disable_rigid_body_physics(indices=[index])
+            # A held basket must still collide with its contents.
+            if path == self.basket:
+                self.rigids.disable_gravities(indices=[index])
+            else:
+                self.rigids.disable_rigid_body_physics(indices=[index])
         for path in self.held - held:
             index = self.indices[self.items.index(path)]
-            self.rigids.enable_rigid_body_physics(indices=[index])
+            if path == self.basket:
+                self.rigids.enable_gravities(indices=[index])
+            else:
+                self.rigids.enable_rigid_body_physics(indices=[index])
             self.rigids.set_velocities(np.zeros((1, 6), dtype=np.float32), indices=[index])
         self.held = held
 
@@ -131,6 +145,18 @@ class Stage:
         self.set_held(set(carried))
         for path, pose in carried.items():
             index = self.indices[self.items.index(path)]
+            if path == self.basket:
+                # Drive the active body through the solver so the floor transfers motion to cargo.
+                from scipy.spatial.transform import Rotation
+
+                pos, quat = self.rigids.get_world_poses(indices=[index])
+                linear = np.subtract(pose["p"], pos[0])
+                target = Rotation.from_quat(np.roll(pose["q"], -1))
+                current = Rotation.from_quat(np.roll(quat[0], -1))
+                angular = (target * current.inv()).as_rotvec()
+                velocity = np.concatenate((linear, angular)) / (count * self.timestep)
+                self.rigids.set_velocities(velocity.astype(np.float32)[None], indices=[index])
+                continue
             self.rigids.set_world_poses(np.array([pose["p"]]), np.array([pose["q"]]), indices=[index])
         for _ in range(count):
             self.sim.step(render=False)
@@ -191,6 +217,11 @@ def view(source):
 
         if not open_stage(source):
             raise RuntimeError(f"Cannot open inventory USD stage: {source}")
+        import omni.usd
+        from picking import add_usd
+        stage = omni.usd.get_context().get_stage()
+        stage.SetEditTarget(stage.GetSessionLayer())
+        add_usd(stage)
         set_camera_view(eye=np.asarray(OVERVIEW_EYE), target=np.asarray(OVERVIEW_TARGET))
         while app.is_running():
             app.update()

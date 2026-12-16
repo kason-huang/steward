@@ -30,11 +30,14 @@ def _box(entity_id: str, category: str, role: str, obb) -> dict:
             "upright": quat_rotate(obb.quat, [0.0, 0.0, 1.0])[2] > UPRIGHT_COS}
 
 
-def console_state(host) -> dict:
-    """Everything one console refresh needs, in a single response."""
-    sim = host.sim
-    if sim is None:
-        return {"loaded": False, "scenario": None}
+def _world_snapshot(sim):
+    """Use batched physics reads where available, retaining the scene order."""
+    if hasattr(sim, "console_snapshot"):
+        status, goal, boxes = sim.console_snapshot()
+        ground_truth = [_box(ent["id"], ent["category"], ent["role"], boxes[ent["id"]])
+                        for ent in status["entities"]]
+        return status, goal, ground_truth
+
     ground_truth = []
     for ent in sim.template.entities:
         if ent.role == "environment":
@@ -46,7 +49,15 @@ def console_state(host) -> dict:
                     ground_truth.append(_box(f"{ent.id}/floor", "floor", "environment", floor))
         else:
             ground_truth.append(_box(ent.id, ent.category.value, ent.role, sim.entity_obb(ent.id)))
-    status = sim.status()
+    return sim.status(), sim.goal_progress(), ground_truth
+
+
+def console_state(host) -> dict:
+    """Everything one console refresh needs, in a single response."""
+    sim = host.sim
+    if sim is None:
+        return {"loaded": False, "scenario": None}
+    status, goal, ground_truth = _world_snapshot(sim)
     robots = {}
     # The robots of the loaded scenario, not every robot port the host has ever opened: after a
     # switch to a scenario with another body the old robot's port is still bound, but there is
@@ -86,7 +97,7 @@ def console_state(host) -> dict:
         "chatExamples": (host.scenario or {}).get("chatExamples"),
         "phase": host.phase_state(),
         "task": (host.scenario or {}).get("task"),
-        "goal": host.goal_progress(),
+        "goal": goal,
         "t": round(status["t"], 2),
         "paused": status["paused"],
         "speed": status["speed"],

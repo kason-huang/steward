@@ -5,16 +5,22 @@ import json
 import math
 import os
 from collections import Counter
+from threading import Lock
+from types import SimpleNamespace
 from urllib.request import urlopen
 
 import numpy as np
 import pytest
 from PIL import Image
 
+from steward.factory.scene import DEFAULT_SCENE, read_config
 from steward.inventory import ROBOT_ID
+from steward.inventory.picking import BASKET
 from steward.inventory.isaac_process import _gpu_memory_exhausted
+from steward.inventory.isaac_world import IsaacInventoryWorld
 from steward.net import call
 from steward.scene.validate import validate_world
+from steward.world.console import _box, _world_snapshot
 from steward.world.server import StewardHost
 
 
@@ -31,6 +37,33 @@ def test_gpu_memory_diagnosis_excludes_previous_workers(tmp_path):
     assert _gpu_memory_exhausted(log, current_worker)
 
 
+def test_inventory_snapshot_copies_poses_before_computing_boxes():
+    sim = object.__new__(IsaacInventoryWorld)
+    sim.lock = Lock()
+    sim._bounds = {eid: ([0.5, 0, 0], [1, 2, 3]) for eid in ("a", "b")}
+    entities = [{"id": eid, "category": "box", "role": "object"} for eid in ("b", "a")]
+    sim.template = SimpleNamespace(entities=[SimpleNamespace(id=e["id"]) for e in entities])
+    sim.status = lambda: {"entities": entities, "t": 42}
+    sim.goal_progress = lambda: None
+    copied = []
+
+    def read_pose(eid):
+        assert sim.lock.locked()
+        copied.append(eid)
+        return {"p": [1 if eid == "a" else 2, 0, 0], "q": [1, 0, 0, 0]}
+
+    def compute_box(value, bounds):
+        assert not sim.lock.locked()
+        assert set(copied) == {"a", "b"}
+        return IsaacInventoryWorld._item_obb(value, bounds)
+
+    sim._entity_pose = read_pose
+    sim._item_obb = compute_box
+    status, goal, boxes = _world_snapshot(sim)
+    assert status["t"] == 42 and goal is None
+    assert [(box["id"], box["center"]) for box in boxes] == [("b", [2.5, 0, 0]), ("a", [1.5, 0, 0])]
+
+
 @pytest.mark.skipif(not os.environ.get("STEWARD_ISAAC_PYTHON"), reason="requires an Isaac Sim 5.1 environment")
 def test_inventory_uses_physx_and_rtx_through_steward(tmp_path):
     host = StewardHost(tmp_path, scenario="inventory", speed=math.inf, freeze_idle=True,
@@ -40,7 +73,12 @@ def test_inventory_uses_physx_and_rtx_through_steward(tmp_path):
         robot = host.robot_servers[ROBOT_ID].url
         status = call("GET", world + "/wca/status")
         assert status["simulator"] == "isaac-sim"
-        assert len(status["entities"]) == 120
+        assert len(status["entities"]) == 123
+        snapshot = call("GET", world + "/console/state")
+        assert snapshot["holding"] == status["robots"]
+        assert snapshot["groundTruth"] == [
+            _box(e.id, e.category.value, e.role, host.sim.entity_obb(e.id)) for e in host.sim.template.entities
+        ]
         start = call("GET", world + "/wca/scene")
         assert not validate_world(start)
         stock = {entity["id"]: entity["category"]["value"] for entity in start["entities"]}
@@ -48,6 +86,8 @@ def test_inventory_uses_physx_and_rtx_through_steward(tmp_path):
         assert sum(kind.startswith("carton-") for kind in stock.values()) == 33
         assert stock["w:top_0/Bag_24"] == "fiber-cable-bag"
         assert sum(eid.startswith("w:middle_0/Bag_") for eid in stock) == 34
+        assert stock["w:order-basket"] == "box"
+        assert stock["w:basket-table"] == stock["w:delivery-table"] == "table"
         detections = call("GET", robot + "/sensors")["detections"]
         categories = Counter(detection["category"] for detection in detections)
         assert categories["storage-rack"] == 1
@@ -123,5 +163,28 @@ def test_inventory_uses_physx_and_rtx_through_steward(tmp_path):
         call("POST", robot + "/clock/wait", {"until": 1, "hold": "grasp"})
         assert not call("GET", robot + "/sensors/proprioception")["grippers"]["L_link6"]["holding"]
         assert sim._entity_pose(item)["p"][2] < held_z - 0.1
+
+        # Test PhysX contact independently of grasp planning. Only the basket is driven during lift.
+        sim.reset()
+        with sim.lock:
+            engine = sim.engine
+            paths = engine.description["items"]
+            carton = "/World/Inventory/bottom_1/Item_0_0"
+            indices = [paths.index(BASKET), paths.index(carton)]
+            catalog = engine.description["catalog"]
+            assert len(catalog) == 109
+            slots = read_config(DEFAULT_SCENE.with_name("inventory_scene.json"))["slots"]
+            assert Counter(path.split("/")[3] for path in catalog) == {
+                slot["location_code"]: slot["quantity"] for slot in slots
+            }
+            x, y, z = sim._entity_pose("w:order-basket")["p"]
+            engine.call("step", 1, {}, {carton: {"p": [x, y, z - .05], "q": [1, 0, 0, 0]}})
+            start = engine.call("step", 100, {}, {})[2][indices, 2]
+            for dz in np.linspace(0, .12, 120):
+                lifted = engine.call("step", 1, {}, {BASKET: {"p": [x, y, z + float(dz)], "q": [1, 0, 0, 0]}})
+            assert np.all(lifted[2][indices, 2] - start > .09)
+            settled = engine.call("step", 100, {}, {})
+            np.testing.assert_allclose(settled[2][indices, 2], start, atol=.01)
+            sim._sync(settled)
     finally:
         host.stop()

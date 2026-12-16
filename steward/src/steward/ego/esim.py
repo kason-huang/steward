@@ -40,6 +40,10 @@ from steward.math3d import yaw_from_quat
 from steward.scene.schema import Entity, SceneState
 
 
+FIXED_HEADING_TURN = ("this robot's base is fixed in place and cannot turn: each arm works only along the line it "
+                      "stands with; choose the arm whose line passes through the target")
+
+
 @dataclass
 class EsimConfig:
     capture_radius: float = 0.05
@@ -92,6 +96,10 @@ class EsimConfig:
     tilted_carry_floor: float = 0.95
     receipt_ttl: float = 60.0
     dock_gap: float = 0.07
+    floor_obstacle_height: float = 0.35
+    """What reaches below this height blocks the base (``planner.floor_obstacles``): the kitchen robot's base top
+    (0.30 m) plus ``standing_clearance``. A generated body sets it from the parts standing on its base."""
+    standing_clearance: float = 0.05
     predock_backoff: float = 0.35
     dock_backoff_step: float = 0.05  # how much farther back to try when a dock pose collides
     reach_min: float = 0.08
@@ -103,6 +111,16 @@ class EsimConfig:
     spot_shift_max: float = 0.3  # an occupied requested spot moves to the nearest free one at most this far
     spot_shift_step: float = 0.01
     nav_margin: float = 0.03
+    # A body whose root never moves (a table-mounted arm): the base heading is the arm's plane turning about the
+    # pivot, the base never drives. Every arm skill works from where the robot stands; a goal elsewhere is refused.
+    fixed_root: bool = False
+    fixed_root_tol: float = 0.02  # a navigate goal this near the standing point is a turn in place
+    # A fixed root pulls a drawer with the arm along its own line: the drawer axis may be this far (rad) off it.
+    fixed_root_pull_tol: float = 0.35
+    # A fixed root that cannot turn either (no joint turns its arms' plane): the heading it stands with is the only
+    # arm line; a target off that line by more than ``capture_radius`` is refused, and so is any turn.
+    fixed_heading: bool = False
+    fixed_heading_tol: float = 0.04  # rad: a navigate yaw this near the standing heading is no turn
     floor_furniture_height: float = 0.35
     handle_reach: float = 0.18
     drawer_pull: float = 0.30
@@ -188,9 +206,13 @@ class Esim:
         tree = robot_model["body"]
         base = next(link for link in tree["links"] if link["id"] == "base")
         base_geom = base["geometry"]["collision"][0]
+        # Footprint centre in the odometry frame (the point the base reports and turns about). A body
+        # declares an off-centre base by posing its base box (``ego.bodies.with_base_footprint``).
+        self.foot_dx = self.foot_dy = 0.0
         if base_geom["kind"] == "primitive" and base_geom["shape"] == "box":
             bx, by, bz = base_geom["size"]
             self.half_x, self.half_y = bx / 2, by / 2
+            self.foot_dx, self.foot_dy = float(base_geom["pose"]["p"][0]), float(base_geom["pose"]["p"][1])
             self.ground_clearance = base_geom["pose"]["p"][2] - bz / 2
         else:
             from steward.scene.mjcf import build_mjcf
@@ -207,7 +229,9 @@ class Esim:
             self.half_x = abs(bounds.center[0]) + bounds.size[0] / 2
             self.half_y = abs(bounds.center[1]) + bounds.size[1] / 2
             self.ground_clearance = bounds.center[2] - bounds.size[2] / 2
-        self.radius = math.hypot(self.half_x, self.half_y)
+        # The base's front face ahead of the pivot, and the circle it sweeps turning about the pivot.
+        self.front = self.foot_dx + self.half_x
+        self.radius = math.hypot(abs(self.foot_dx) + self.half_x, abs(self.foot_dy) + self.half_y)
         cfg = self.config
         self.arm = arm or slide_arm(robot_model, (cfg.reach_min, cfg.reach_max), (cfg.lift_min, cfg.lift_max),
                                     cfg.wrist_yaw_max, cfg.wrist_roll_max)
@@ -597,6 +621,9 @@ class Esim:
         working edge. ``oblique`` also tries headings turned off each side normal by the wrist-yaw
         slack, docking where that heading meets the support edge.
         """
+        if self.config.fixed_root:
+            return self._approach_in_place(es, target_xy, height, heading_issue, pitches, lifts, wrist,
+                                           approach_path, require_tilt)
         if mouth_only:
             sbox = self._front(es, support)
             side_normals = ((1.0, 0.0),)
@@ -641,12 +668,15 @@ class Esim:
             obstacles_dock = self._floor_obstacles(es, (exclude - {load.id}) | (dock_clear or set()))
         carry = self._carry(es)
         grid = build_grid(obstacles_nav, self._sweep(carry) + cfg.nav_margin, [(rx, ry), target_xy])
+        # A fresh command or arm switch can require unfolding after prediction.
+        # Reserve the space here; use the live encoders at pre-dock to decide whether to unfold.
+        unfold = callable(getattr(self.arm, "deploy_working", None)) and self._held(es) is None
         best, reasons = None, []
         if not (self.lift_min <= height <= self.lift_max):
             raise PredictionError(f"height {height:.2f} m is outside the lift range [{self.lift_min}, {self.lift_max}]")
         for edge, normal, depth, _ in candidates:
             # A target nearer the edge than the arm's shortest reach is worked from farther back.
-            standoff = max(self.half_x + cfg.dock_gap, self.reach_min + self.tool_offset - depth)
+            standoff = max(self.front + cfg.dock_gap, self.reach_min + self.tool_offset - depth)
             reach = standoff + depth - self.tool_offset
             if not (self.reach_min <= reach <= self.reach_max):
                 reasons.append(f"side {normal}: reach {reach:.2f} m out of range")
@@ -669,7 +699,6 @@ class Esim:
                 if not blocked or farther + depth - self.tool_offset > self.reach_max:
                     break
                 standoff, reach = farther, farther + depth - self.tool_offset
-            predock = (dock[0] + nx * cfg.predock_backoff, dock[1] + ny * cfg.predock_backoff)
             if blocked:
                 reasons.append(f"side {normal}: dock pose collides with {blocked}")
                 continue
@@ -698,7 +727,12 @@ class Esim:
                     dock = (ex + nx * standoff, ey + ny * standoff)
                     if self._footprint_blocked(obstacles_dock, dock, yaw, carry):
                         break
-                    predock = (dock[0] + nx * cfg.predock_backoff, dock[1] + ny * cfg.predock_backoff)
+            # Unfolding can sweep beyond the final grasp. Keep the full arm span
+            # and the normal docking gap on this side of the support edge.
+            backoff = cfg.predock_backoff
+            if unfold:
+                backoff = max(backoff, self.tool_offset + self.reach_max + cfg.dock_gap - standoff)
+            predock = (dock[0] + nx * backoff, dock[1] + ny * backoff)
             pitch = self._grasp_pitch(reach, height, lifts or [height], pitches, wrist_yaw, wrist_roll)
             # ``_grasp_pitch`` may still pick the shallow least tilt; bump to a decisive one the
             # stretched dock was sized for, otherwise the servo parks on a neighbouring posture.
@@ -721,7 +755,7 @@ class Esim:
                                f"roll {wrist_roll:.2f}, pitch {pitch:.2f}; try another placement or heading")
                 continue
             ryaw = self._robot_xy_yaw(es)[2]
-            reuse_dock = (abs(wrap_angle(ryaw-yaw)) < .02
+            reuse_dock = (not unfold and abs(wrap_angle(ryaw-yaw)) < .02
                 and math.hypot(dock[0]-rx, dock[1]-ry) <= cfg.predock_backoff
                 and all(self._footprint_blocked(obstacles_dock,
                     (rx+(dock[0]-rx)*t, ry+(dock[1]-ry)*t), yaw, carry) is None
@@ -770,6 +804,85 @@ class Esim:
         if best is None:
             hint = self._boxed_in(es, obstacles_nav, carry)
             raise PredictionError("no feasible approach: " + "; ".join(reasons) + (f"; {hint}" if hint else ""))
+        return best
+
+    def _approach_in_place(self, es: SceneState, target_xy, height: float, heading_issue, pitches, lifts, wrist,
+                           approach_path, require_tilt: bool, carry_floor: float | None = None) -> dict:
+        """``_approach`` for a fixed root: the dock is where the robot stands, the heading puts the arm's line
+        through the gripper's target, and the reach is the distance along that line. No path, pre-dock or retreat."""
+        cfg = self.config
+        rx, ry, ryaw = self._robot_xy_yaw(es)
+        if cfg.fixed_heading:
+            return self._approach_on_line(es, target_xy, height, heading_issue, pitches, lifts, wrist,
+                                          approach_path, require_tilt, carry_floor)
+        heading = ryaw
+        for _ in range(4):  # a held load off-centre moves its target with the heading
+            txy = target_xy(heading) if callable(target_xy) else target_xy
+            dx, dy = txy[0] - rx, txy[1] - ry
+            dist = math.hypot(dx, dy)
+            if dist <= abs(self.lateral):
+                raise PredictionError(f"the target is {dist:.2f} m from the robot's turning axis, nearer than the "
+                                      f"arm's line ({abs(self.lateral):.2f} m aside)")
+            heading = wrap_angle(math.atan2(dy, dx) - math.asin(self.lateral / dist))
+        return self._approach_from_here(es, heading, math.sqrt(dist * dist - self.lateral * self.lateral)
+                                        - self.tool_offset, height, heading_issue, pitches, lifts, wrist,
+                                        approach_path, require_tilt, carry_floor)
+
+    def _approach_on_line(self, es: SceneState, target_xy, height: float, heading_issue, pitches, lifts, wrist,
+                          approach_path, require_tilt: bool, carry_floor: float | None = None) -> dict:
+        """``_approach_in_place`` for a root that cannot turn either (``fixed_heading``): the arm's line is the one
+        the robot stands with, so the target must lie on it (within ``capture_radius``); the reach is the distance
+        along it."""
+        rx, ry, ryaw = self._robot_xy_yaw(es)
+        txy = target_xy(ryaw) if callable(target_xy) else target_xy
+        dx, dy = txy[0] - rx, txy[1] - ry
+        ahead = dx * math.cos(ryaw) + dy * math.sin(ryaw)
+        off = -dx * math.sin(ryaw) + dy * math.cos(ryaw) - self.lateral
+        if abs(off) > self.config.capture_radius:
+            side = "left" if off > 0 else "right"
+            raise PredictionError(f"this robot cannot move or turn its base, and the target is {abs(off):.2f} m "
+                                  f"{side} of this arm's line (the gripper captures {self.config.capture_radius:.2f} m); "
+                                  "try the other arm, or report it out of reach")
+        return self._approach_from_here(es, ryaw, ahead - self.tool_offset, height, heading_issue, pitches, lifts,
+                                        wrist, approach_path, require_tilt, carry_floor)
+
+    def _approach_from_here(self, es: SceneState, yaw: float, reach: float, height: float, heading_issue, pitches,
+                            lifts, wrist, approach_path, require_tilt: bool, carry_floor: float | None) -> dict:
+        """The in-place approach at heading ``yaw`` and arm ``reach``: checks, grasp pitch, retraction, plan."""
+        cfg = self.config
+        rx, ry, _ = self._robot_xy_yaw(es)
+        if not (self.lift_min <= height <= self.lift_max):
+            raise PredictionError(f"height {height:.2f} m is outside the lift range [{self.lift_min}, {self.lift_max}]")
+        if not (self.reach_min <= reach <= self.reach_max):
+            raise PredictionError(f"the robot does not move its base, and the target is {reach:.2f} m out along "
+                                  f"the arm, outside its reach [{self.reach_min:.2f}, {self.reach_max:.2f}] m")
+        issue = heading_issue(yaw) if heading_issue is not None else None
+        if issue:
+            raise PredictionError(f"the robot does not move its base, and from here {issue}")
+        wrist_yaw, wrist_roll = wrist(yaw) if wrist is not None else (0.0, 0.0)
+        here = lifts or [height]
+        pitch = self._grasp_pitch(reach, height, here, pitches, wrist_yaw, wrist_roll)
+        if require_tilt and pitch is not None and pitch < cfg.min_require_tilt:
+            for candidate in (cfg.min_require_tilt, 0.45, 0.55, self.arm.geometry.wrist_pitch_max):
+                if candidate > pitch and self._holds_there(
+                        reach, height, here, candidate, cfg.dock_reach_margin, wrist_yaw, wrist_roll):
+                    pitch = candidate
+                    break
+        if pitch is None:
+            raise PredictionError(f"the robot does not move its base, and the arm cannot hold its gripper "
+                                  f"{reach:.2f} m out at {height:.2f} m (yaw {wrist_yaw:.2f}, roll {wrist_roll:.2f})")
+        accept = (lambda near: approach_path(yaw, reach, near, pitch)) if approach_path is not None else None
+        retract = (self._retract_reach(reach, here[-1], pitch, wrist_yaw, wrist_roll, accept)
+                   if pitch or approach_path is not None else None)
+        if (pitch or approach_path is not None) and retract is None:
+            raise PredictionError(f"no continuous arm approach and retraction at yaw {wrist_yaw:.2f}, roll "
+                                  f"{wrist_roll:.2f}, pitch {pitch:.2f}")
+        best = {"path": [[rx, ry]], "predock": [rx, ry], "dock": [rx, ry], "yaw": yaw, "reach": reach,
+                "pathLength": 0.0, "rank": 0.0}
+        if pitch:
+            best["wristPitch"] = pitch
+        if retract is not None:
+            best["retractReach"] = retract
         return best
 
     def _retract_reach(self, reach: float, lift: float, pitch: float, yaw: float = 0.0, roll: float = 0.0,
@@ -879,7 +992,9 @@ class Esim:
 
     def _footprint_blocked(self, obstacles: list[Box2D], xy: tuple[float, float], yaw: float,
                            carry: tuple | None = None) -> str | None:
-        me = Box2D("robot", xy[0], xy[1], yaw, self.half_x + 0.01, self.half_y + 0.01)
+        c, s = math.cos(yaw), math.sin(yaw)
+        me = Box2D("robot", xy[0] + c * self.foot_dx - s * self.foot_dy, xy[1] + s * self.foot_dx + c * self.foot_dy,
+                   yaw, self.half_x + 0.01, self.half_y + 0.01)
         held = self._carried_box(carry, xy, yaw) if carry is not None else None
         for box in obstacles:
             if rects_overlap(me, box) or (held is not None and rects_overlap(held, box)):
@@ -993,14 +1108,14 @@ class Esim:
         if _assembly_enabled():
             from steward.ego import navigation_escape
             exit_point = escape_prefix(obstacles, (rx, ry), yaw,
-                (self.half_x+.01, self.half_y+.01),
+                (self.half_x+.01, self.half_y+.01), offset=(self.foot_dx, self.foot_dy),
                 carry_box=(lambda xy: self._carried_box(carry, xy, yaw)) if carry is not None else None,
                 turn_radius=radius, margin=self.config.nav_margin+grid.res,
                 max_distance=self.config.carry_retreat_max,
                 max_overlap=float('inf') if navigation_escape.ENABLED else .05)
         else:
             exit_point = escape_prefix(obstacles, (rx, ry), yaw,
-                (self.half_x+.01, self.half_y+.01),
+                (self.half_x+.01, self.half_y+.01), offset=(self.foot_dx, self.foot_dy),
                 carry_box=(lambda xy: self._carried_box(carry, xy, yaw)) if carry is not None else None,
                 turn_radius=radius, margin=self.config.nav_margin+grid.res,
                 max_distance=self.config.carry_retreat_max)
@@ -1040,7 +1155,7 @@ class Esim:
         lx, ly, dyaw, hx, hy = rel
         _, bottom, top = entity_box(held)
         along = abs(math.cos(dyaw)) * hx + abs(math.sin(dyaw)) * hy
-        extend = self.half_x + 0.02 + along - lx
+        extend = self.front + 0.02 + along - lx
         now = self._arm_joints(es).get("reach")
         if top - bottom <= self.ground_clearance or extend <= 0 or now is None or now + extend > self.reach_max:
             return rel, None
@@ -1282,6 +1397,16 @@ class Esim:
         rx, ry, ryaw = self._robot_xy_yaw(es)
         goal = (float(params["x"]), float(params["y"]))
         yaw = float(params.get("yaw", ryaw))
+        if self.config.fixed_root:
+            if math.hypot(goal[0] - rx, goal[1] - ry) > self.config.fixed_root_tol:
+                raise PredictionError("this robot's base is fixed in place: it cannot drive; it only turns its arm "
+                                      "about where it stands, and arm skills work from here")
+            if self.config.fixed_heading:
+                if abs(wrap_angle(yaw - ryaw)) > self.config.fixed_heading_tol:
+                    raise PredictionError(FIXED_HEADING_TURN)
+                yaw = ryaw
+            return self._receipt(es, "navigate", params, 0.02, [],
+                                 {"path": [[rx, ry]], "yaw": yaw, "pathLength": 0.0})
         held = self._held(es)
         obstacles = self._floor_obstacles(es, {held.id} if held is not None else set())
         carry = self._carry(es)
@@ -1314,7 +1439,8 @@ class Esim:
             return self._receipt(es, "navigate", params, risk, issues, plan)
 
     def _floor_obstacles(self, es: SceneState, exclude: set[str]) -> list[Box2D]:
-        return floor_obstacles(es, exclude, ground_clearance=self.ground_clearance)
+        return floor_obstacles(es, exclude, floor_obstacle_height=self.config.floor_obstacle_height,
+                               ground_clearance=self.ground_clearance)
 
     def _predict_pick(self, es: SceneState, params: dict) -> dict:
         target = es.find(params.get("target", ""))
@@ -1866,6 +1992,14 @@ class Esim:
             raise PredictionError("the gripper is not holding anything")
         support = es.find(params.get("on", "")) if "on" in params else None
         if support is not None and support.category.value == "box":
+            if (params.get("hole") is not None or params.get("alignTo") is not None
+                    or params.get("alignHoles") is True):
+                # A hole-targeted call must never degrade into a silent box placement: say why
+                # the target cannot mate instead of seat-and-forget.
+                raise PredictionError(
+                    f"hole target unavailable: {support.id} is categorized as a box, and box "
+                    "placement has no screw-hole mating; re-identify the support (a wheel mount "
+                    "lives on a car_body) or drop hole/alignTo for an ordinary box placement")
             from steward.ego.box_placement import predict
             return predict(self, es, params, held, support)
         seat_entry = None
@@ -2022,6 +2156,16 @@ class Esim:
                     # Quarter-turn stands the screw: extents swap like other tipped places.
                     held_h, held_half = 2.0 * held_half, held_h / 2.0
         mate, aligned_offset, aligned_yaw, align_issues = self._place_hole_align(es, held, support, params)
+        if (params.get("alignHoles") is not False
+                and (params.get("hole") is not None or params.get("alignTo") is not None
+                     or params.get("alignHoles") is True) and aligned_offset is None):
+            # A hole-targeted place must either seat the declared interface or say loudly why it
+            # cannot: a silent free-place fallback hides the unmet target from the caller.
+            raise PredictionError(
+                f"[RSI_ALIGN_REQUIRED] hole-targeted place on {support.id} produced no mating fit "
+                "(the support carries no usable screw-hole interface); refusing to free-place. "
+                "Re-identify the support and observe its holes, or drop hole/alignTo for an "
+                "ordinary placement")
         place_params = dict(params)
         # Transport yaw keeps interface parts oriented for later mating on a surface. A receptacle
         # (open drawer, bowl) only needs the object inside; restoring graspWorldYawRad there often
@@ -2038,10 +2182,11 @@ class Esim:
                                     "observed directed yaw. Explicit yaw overrides this default")
         mating_on = False
         if _assembly_enabled():
+            structural = held.category.value != "toy_screw"
             if aligned_offset is not None:
                 place_params["offset"] = list(aligned_offset)
                 place_params["clearance"] = 0.0
-                if aligned_yaw is not None and (place_params.get("yaw") is None or
+                if aligned_yaw is not None and (structural or place_params.get("yaw") is None or
                         any(issue.startswith("[LEVEL_ALIGNMENT_COMPONENT_HOLES]") for issue in align_issues)):
                     place_params["yaw"] = aligned_yaw
             if self._affords(support, "receptacle"):
@@ -2634,9 +2779,17 @@ class Esim:
             if ((held.category.value == "toy_screw" and mate.category.value in ("car_wheel", "screw_board"))
                     or self._side_mounted_holes(mate_holes)):
                 return self._planar_hole_align(held, held_holes, mate, mate_holes, support, params)
-        if params.get("flip") or abs(float(params.get("roll") or 0)) > 1e-6:
-            raise PredictionError("[RSI_ASSEMBLY_POSTURE] planar hole fitting cannot validate a flipped/rolled release; "
-                                  "recover posture separately on a clear stable support, reobserve, then mate")
+        rolled = abs(float(params.get("roll") or 0)) > 1e-6
+        if params.get("flip") or rolled:
+            selected = self._select_holes(held_holes, params.get("heldHole"), held.id)
+            # A half-turn release mirrors the part across the arm axis. A single concentric
+            # interface hole (the wheel hub) lands on the same offset either way, so an explicit
+            # flip can right an upside-down part; any other interface stays refused.
+            concentric = (bool(params.get("flip")) and not rolled and len(selected) == 1
+                          and math.hypot(selected[0]["p"][0], selected[0]["p"][1]) <= 0.005)
+            if not concentric:
+                raise PredictionError("[RSI_ASSEMBLY_POSTURE] planar hole fitting cannot validate a flipped/rolled release; "
+                                      "recover posture separately on a clear stable support, reobserve, then mate")
         posture_warnings = []
         for obj in (held, mate):
             orient = getattr(obj, 'state_vars', {}).get('orientation')
@@ -2668,9 +2821,12 @@ class Esim:
             return np.array([c * dx - s * dy, s * dx + c * dy])
 
         use_catalog = params.get("hole") is None and params.get("heldHole") is None
+        # An explicitly hole-targeted call declares interface mating: the seat keeps the mate's
+        # interface heading (a round hub leaves the carried heading unverified). Casual
+        # catalogue fits keep the transport-restore default.
         group_pairs, grouped = self._hole_group_pairs(held_holes, mate_holes, use_catalog)
         candidates = self._hole_fit_candidates(held, held_holes, mate, mate_holes, params.get("yaw"),
-                                               use_catalog=use_catalog)
+                                               use_catalog=use_catalog, prefer_mate_yaw=requested)
         candidates = [(on_support(o), a, pairs) for o, a, pairs in candidates]
         # An explicit offset selects among same-yaw alternatives; it never overrides the fit.
         if params.get("offset") is not None:
@@ -2820,7 +2976,8 @@ class Esim:
         return pairs, True
 
     def _hole_fit_candidates(self, held: Entity, held_holes: list[dict], mate: Entity,
-                             mate_holes: list[dict], yaw: float | None = None, *, use_catalog=True):
+                             mate_holes: list[dict], yaw: float | None = None, *, use_catalog=True,
+                             prefer_mate_yaw=False):
         cfg = getattr(self, "config", None) or EsimConfig()
         groups, grouped = self._hole_group_pairs(held_holes, mate_holes, use_catalog)
         if grouped and not groups:
@@ -2834,13 +2991,13 @@ class Esim:
         candidates = []
         for held_frames, mate_frames in frames:
             for hh, mh in itertools.product(held_frames, mate_frames):
-                for o, a, pairs in self._fit_one_hole_frame(held, hh, mate, mh, yaw):
+                for o, a, pairs in self._fit_one_hole_frame(held, hh, mate, mh, yaw, prefer_mate_yaw):
                     if not any(abs(_wrap(a - angle)) < 1e-7 and np.linalg.norm(o - off) < 1e-7
                                for off, angle, _ in candidates):
                         candidates.append((o, a, pairs))
         return candidates
 
-    def _fit_one_hole_frame(self, held, held_holes, mate, mate_holes, yaw):
+    def _fit_one_hole_frame(self, held, held_holes, mate, mate_holes, yaw, prefer_mate_yaw=False):
         cfg = getattr(self, "config", None) or EsimConfig()
         n, m = len(held_holes), len(mate_holes)
         if not n or n > m:
@@ -2858,12 +3015,18 @@ class Esim:
         # Coincident points, like a single point, cannot constrain rotation.
         free_yaw = n == 1 or float(np.linalg.norm(ha)) < 1e-9
         if free_yaw and yaw is None:
-            orientation = getattr(held, "state_vars", {}).get("orientation")
-            before = (orientation.value or {}).get("graspWorldYawRad") if orientation is not None else None
-            # A circular outline has an arbitrary frame, but encoders still tell
-            # us how much we rotated it since grasping. Undo that transport turn
-            # instead of inheriting the heading of the pick's retreat waypoint.
-            yaw = float(before) if before is not None else yaw_from_quat(held.pose.value["q"])
+            if prefer_mate_yaw:
+                # A catalogue-mated structural part seats in the mate's interface frame: a round
+                # hub leaves the half turn (and any transport wobble) unverifiable, so the seat
+                # keeps the mate's heading instead of restoring an arbitrary carried one.
+                yaw = myaw
+            else:
+                orientation = getattr(held, "state_vars", {}).get("orientation")
+                before = (orientation.value or {}).get("graspWorldYawRad") if orientation is not None else None
+                # A circular outline has an arbitrary frame, but encoders still tell
+                # us how much we rotated it since grasping. Undo that transport turn
+                # instead of inheriting the heading of the pick's retreat waypoint.
+                yaw = float(before) if before is not None else yaw_from_quat(held.pose.value["q"])
         candidates = []
         for indices in itertools.permutations(range(m), n):
             matched = mp[list(indices)]
@@ -3740,6 +3903,9 @@ class Esim:
         half roll before release; ``roll`` requests its explicit angle. Rotation and lowering
         must form a reachable path from the current encoders, otherwise prediction fails."""
         cfg = self.config
+        if cfg.fixed_root:
+            raise PredictionError("this robot's base is fixed in place: it cannot drive to set things on the floor; "
+                                  "put the object on a surface its arm reaches from here")
         try:
             tx, ty = (float(v) for v in params["at"][:2])
         except (TypeError, ValueError) as exc:
@@ -3947,6 +4113,8 @@ class Esim:
             else:
                 distance = min(max(float(requested), 0.05), cfg.drawer_pull_max + 0.04)
             sign = -1.0
+        if cfg.fixed_root:
+            return self._predict_drawer_in_place(es, skill, params, drawer, handle, n, distance, sign)
         standoff = self.tool_offset + cfg.handle_reach
         yaw = math.atan2(-n[1], -n[0])
         right = (math.sin(yaw) * self.lateral, -math.cos(yaw) * self.lateral)  # the arm's own line on the handle
@@ -3997,6 +4165,48 @@ class Esim:
                 "end": list(end), "viewing": list(clear), "handle": handle, "distance": distance, "direction": sign,
                 "axis": list(n), "drawer": drawer.id, "captureRadius": r, "pathLength": path_length(path),
                 "handleProbesAlong": list(cfg.handle_probes_along_m), "handleProbesSide": list(cfg.handle_probes_side_m)}
+        return self._receipt(es, skill, params, max(0.03, p_miss), issues, plan)
+
+    def _predict_drawer_in_place(self, es: SceneState, skill: str, params: dict, drawer: Entity, handle: list[float],
+                                 n: tuple[float, float], distance: float, sign: float) -> dict:
+        """``_predict_drawer`` for a fixed root: the base stays where it stands and turns the arm's line through the
+        handle; the arm pulls (or pushes) the drawer by changing its reach, so the drawer must slide along that line
+        and both the handle and the end of the pull must lie inside the reach range."""
+        cfg = self.config
+        if not (self.lift_min <= handle[2] <= self.lift_max):
+            raise PredictionError(f"handle height {handle[2]:.2f} m is outside the lift range")
+        rx, ry, _ = self._robot_xy_yaw(es)
+        dist = math.hypot(handle[0] - rx, handle[1] - ry)
+        if dist <= abs(self.lateral):
+            raise PredictionError(f"the handle of {drawer.id} is {dist:.2f} m from the robot's turning axis, nearer "
+                                  f"than the arm's line ({abs(self.lateral):.2f} m aside)")
+        yaw = wrap_angle(math.atan2(handle[1] - ry, handle[0] - rx) - math.asin(self.lateral / dist))
+        if cfg.fixed_heading:
+            _, _, ryaw = self._robot_xy_yaw(es)
+            miss = dist * abs(math.sin(wrap_angle(yaw - ryaw)))
+            if miss > cfg.capture_radius:
+                raise PredictionError(f"{FIXED_HEADING_TURN} (the handle of {drawer.id} is {miss:.2f} m off this "
+                                      "arm's line)")
+            yaw = ryaw
+        along = -(n[0] * math.cos(yaw) + n[1] * math.sin(yaw))
+        if along < math.cos(cfg.fixed_root_pull_tol):
+            off = math.degrees(math.acos(max(-1.0, min(1.0, along))))
+            raise PredictionError(f"the robot does not move its base, and from here {drawer.id} slides {off:.0f} deg "
+                                  f"off the arm's line; the arm can only pull along its own line")
+        reach = math.sqrt(dist * dist - self.lateral * self.lateral) - self.tool_offset
+        end_reach = reach - sign * distance
+        for name, r in (("handle", reach), ("end of the pull", end_reach)):
+            if not (self.reach_min <= r <= self.reach_max):
+                raise PredictionError(f"the robot does not move its base, and the {name} is {r:.2f} m out along the "
+                                      f"arm, outside its reach [{self.reach_min:.2f}, {self.reach_max:.2f}] m")
+        sigma = math.hypot(self._sigma_xy(drawer), self._sigma_xy(self._self(es)))
+        p_miss = self._handle_miss(sigma)
+        issues = [f"handle position uncertainty {sigma * 100:.1f} cm gives {p_miss:.0%} miss probability"] if p_miss > 0.05 else []
+        here = [rx, ry]
+        plan = {"path": [here], "predock": here, "dock": here, "yaw": yaw, "end": here, "viewing": here,
+                "handle": handle, "distance": distance, "direction": sign, "axis": list(n), "drawer": drawer.id,
+                "captureRadius": cfg.capture_radius, "pathLength": 0.0, "pullReach": end_reach,
+                "handleProbesAlong": list(cfg.handle_probes_along_m), "handleProbesSide": []}
         return self._receipt(es, skill, params, max(0.03, p_miss), issues, plan)
 
     def _handle_miss(self, sigma: float) -> float:
@@ -4159,7 +4369,7 @@ class Esim:
         # longest reach past the dock, plus how far the object hangs ahead of the gripper.
         lx0, ly0, _, _, _ = self._held_relative(es) or (0.0, 0.0, 0.0, 0.0, 0.0)
         hang = math.hypot(lx0 - self.tool_offset - self._arm_joints(es).get("reach", 0.0), ly0 - self.lateral)
-        deepest = self.reach_max + self.tool_offset - self.half_x - cfg.dock_gap + hang
+        deepest = self.reach_max + self.tool_offset - self.front - cfg.dock_gap + hang
         # Match the flip-in-air grown pads when searching free spots so a fallback after a crowded
         # offset does not land inside the box mouth or on a neighbour the offset path already refused.
         free_pad = clearance if clearance >= cfg.place_clearance - 1e-9 else max(cfg.place_clearance, 0.02)
