@@ -40,36 +40,51 @@ flowchart TB
 
 ### 2.1 S2 调度与 Policy 执行时序
 
-以开柜门为例，**S2 决定去哪、做什么、何时停。Policy Server 根据画面和机器人状态生成动作，Policy Runtime 负责逐步执行。**
+**Ego Runtime 决定这台机器人能用哪些技能，S2 根据任务和现场选择下一步。** 例如，PandaOmron 离柜子较远时，S2 先选 `navigate`。到柜前后，S2 选择 `policy_execute` 开门。该构型不提供吸附式 `pick`，因此 S2 不会在它和 Policy 之间二选一。
 
 ```mermaid
 sequenceDiagram
     participant S as S2
+    participant E as Ego Runtime
     participant R as Policy Runtime
     participant P as Policy Server
     participant B as 机器人
 
-    S->>B: navigate 到柜前
-    S->>R: policy_execute 打开两扇柜门
-    R-->>S: 返回任务 ID
-    par Policy 持续开门
-        loop 直到停止
+    E-->>S: 当前构型可用的技能和工具
+    S->>E: 选择 navigate，预测路径后执行
+    E->>B: 控制底盘驶向柜前
+    E-->>S: 已到达柜前
+
+    S->>E: policy_list 查看可用策略
+    E-->>S: 默认策略为 Xiaomi VLA
+    S->>E: 选择 policy_execute 打开两扇柜门
+    E->>R: 确认导航结束，启动策略
+    R-->>E: 任务 ID
+    E-->>S: 已启动，返回任务 ID
+
+    par Policy 持续操作
+        loop 每批动作
             B-->>R: 相机画面和机器人状态
             R->>P: 请求下一批动作
             P-->>R: 返回动作序列
-            R->>B: 逐步执行动作
+            R->>B: 逐步执行
         end
-    and S2 同时观察进度
-        S->>R: policy_wait 等待最多 5 秒
-        R-->>S: 返回进度和最新画面
-        S->>S: 只开了一扇，继续等待和观察
-        S->>R: 两扇都已打开，调用 policy_stop
+    and S2 监督进度
+        S->>E: policy_wait 最多等 5 秒
+        E-->>S: 返回进度和画面
+        S->>S: 只开了一扇，继续观察
+        S->>E: 两扇都已打开，调用 policy_stop
+        E->>R: 停止下发动作
+        R-->>E: 已停止，控制权已释放
     end
-    R-->>S: 已停止，控制权已释放
-    S->>B: 复核现场后，navigate 返回起点
+    E-->>S: 确认停止，返回最新画面
+    S->>E: 复核后再次选择 navigate
+    E->>B: 控制底盘返回起点
 ```
 
-**等待的是 S2，机器人继续干活。** 5 秒到时，S2 看一眼进度。任务提前结束时，S2 也会立即收到结果。整个过程中，S2 只需下发一次开门指令。
+**选技能和选模型是两步。** S2 选择 Policy 后，可以用 `policy_list` 查看可用模型，在 `policy_execute` 中指定策略。省略策略名时，Policy Runtime 使用配置的默认策略。
+
+**等待期间，机器人继续操作。** 5 秒到时或任务提前结束时，Ego Runtime 将状态返回给 S2。若还没完成，S2 可以再次等待，无需重新下发开门指令。
 
 ## 3. 核心数据结构
 
@@ -217,3 +232,4 @@ close(session_id)                                      → closed
 | 2026-12-18 | 初版评审稿，定义 S2 调度通用 Policy 与导航技能的流程、小米模型昇腾接入、控制权交接和三层验收标准 |
 | 2026-12-18 | 明确第一版仅在 `PandaOmronEgoRuntime` 中启用 Policy，补充工具可见性、服务端检查和构型隔离回归测试 |
 | 2026-12-18 | 用开柜门示例简化时序图，突出 S2 监督与 Policy 执行的并行关系 |
+| 2026-12-18 | 在时序图中加入 Ego Runtime，说明构型如何限定可用技能，以及 S2 如何选择导航、操作和具体策略 |
