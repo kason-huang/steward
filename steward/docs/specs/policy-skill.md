@@ -38,6 +38,85 @@ flowchart TB
 
 以开柜门为例，S2 先记录起点并根据观测选择可达位置，通过 `ego_predict` 为 `navigate` 生成回执，再调用 `skill_run`。到位后，S2 把「打开这两扇柜门」交给 Policy。如果只打开了一扇，S2 可以继续观察，也可以停止后换一条更具体的指令重试。确认两扇门都打开后，S2 停止 Policy，复核现场，从机器人此刻的位置重新规划回程。这个顺序由 S2 依据现场决定，运行时不内置开柜门脚本。
 
+### 2.1 S2 调度与 Policy 执行时序
+
+以开柜门后返航为例。图中 `par` 的两条分支同时运行。上半部分是 S2 的监督循环，下半部分是 Policy Runtime 的执行循环。**一次等待可以跨过多个动作批次，也可以在首批动作返回前就结束。**
+
+```mermaid
+sequenceDiagram
+    participant S as S2
+    participant E as Ego 技能接口
+    participant R as Policy Runtime
+    participant P as Policy Server
+    participant W as World / Robot Port
+
+    S->>E: ego_predict(navigate) → skill_run(回执)
+    E->>W: 逐步提交 base
+    E-->>S: 已到达柜前
+    S->>E: policy_list()
+    E-->>S: 默认策略与可用策略
+    S->>E: policy_execute(开门指令)
+    E->>E: 检查权限与运动互斥
+    E->>R: 选择策略并检查构型兼容性
+    R->>W: observation()
+    W-->>R: 初始观测 O0
+    R->>P: reset(会话、策略、指令)
+    P-->>R: ready
+    R-->>E: 启动后台任务
+    E-->>S: job_id，running
+
+    par S2 按真实时间监督
+        loop 任务运行中且 S2 选择继续监督
+            S->>E: policy_wait(job_id, timeout=5)
+            E->>R: 等待任务结束，最多 5 个真实秒
+            opt 5 秒到期且任务仍在运行
+                R-->>E: running，已执行步数
+                E-->>S: 进度及最新相机画面
+                S->>S: 判断是否完成、继续等待或干预
+            end
+            Note over S,R: 任务若先结束，立即返回终态并退出监督循环
+        end
+        opt 任务仍在执行且 S2 决定接管
+            S->>E: policy_stop(job_id)
+            E->>R: 标记 stopping，禁止提交下一步
+        end
+    and Policy Runtime 同步推理并逐步控制
+        loop 未取消且仍有步数预算
+            R->>P: infer(首次 O0，之后发上一批新观测)
+            Note over R,W: 等待推理时，freeze_idle 保持仿真时间不变
+            P->>P: 历史采样、预处理、推理、动作反归一化
+            alt 推理期间收到停止请求
+                R->>R: 退出等待，丢弃迟到结果
+                Note over P: NPU 可自然完成计算
+            else 当前会话收到有效结果
+                P-->>R: Action Chunk，16 × 12
+                loop 逐步执行，遇到取消或步数上限即退出
+                    R->>R: 核对任务身份与取消信号
+                    R->>W: command(action, episode, stamp)
+                    W-->>R: 本步完成，仿真推进 50 ms
+                    R->>W: observation()
+                    W-->>R: 三路 RGB 和本体状态
+                    R->>R: 按顺序缓存本步观测
+                end
+            end
+        end
+    end
+
+    alt 已确认没有在途动作且旧任务不能再下发
+        R->>R: 丢弃剩余动作，释放运动控制权
+        R-->>E: 任务终态与原因
+        E-->>S: 等待或停止调用返回终态和画面
+        S->>E: ego_observe() 和 ego_state() 复核现场
+        S->>E: 确认完成后重新预测回程并执行 navigate
+        E->>W: 逐步提交 base
+    else 控制步响应丢失，执行结果未知
+        R-->>E: 停止未确认，保留运动互斥
+        E-->>S: 禁止接管或重发增量动作
+    end
+```
+
+**两种超时的后果不同。** `policy_wait` 到时只唤回当前 S2 会话，Policy 继续执行，无需续期。单次 `infer` 超时会使任务失败。若 `policy_stop` 返回 `stopping`，S2 继续用 `policy_wait` 或 `policy_status` 确认交接结果。已结束的任务无需再次停止。
+
 ## 3. 核心数据结构
 
 机器人构型（Embodiment）声明能提供的观测和能执行的动作。每个 Policy 声明自己需要的能力。两者在任务启动前匹配，通用执行器只按匹配结果收发数据。
@@ -183,3 +262,4 @@ close(session_id)                                      → closed
 |---|---|
 | 2026-12-18 | 初版评审稿，定义 S2 调度通用 Policy 与导航技能的流程、小米模型昇腾接入、控制权交接和三层验收标准 |
 | 2026-12-18 | 明确第一版仅在 `PandaOmronEgoRuntime` 中启用 Policy，补充工具可见性、服务端检查和构型隔离回归测试 |
+| 2026-12-18 | 增加 S2 调度、Policy 推理、等待唤醒和控制权交接的时序图 |
