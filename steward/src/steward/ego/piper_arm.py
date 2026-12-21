@@ -109,6 +109,7 @@ class PiperArmConfig:
     # and the TCP settles several centimetres off. Prefer a seed with this much room at every stop.
     joint_limit_margin: float = 0.03
     home_speed_rad_s: float = 0.6  # maximum setpoint speed while both empty arms return to zero
+    deploy_lift_speed_m_s: float = 0.10  # raw column speed during arm deployment
     home_settle_s: float = 8.0  # time after the ramp for encoder confirmation
     # Hole-free planar tip after HOME unfold. 0.28 m sits next to the 0.32 m tool-down ridge;
     # settle within a few centimetres lands inside it. Prefer a tip past that ridge.
@@ -121,7 +122,7 @@ class PiperArm(Arm):
     def __init__(self, robot_model: dict, config: PiperArmConfig | None = None,
                  collision_policy: SelfCollisionPolicy | None = None):
         self.config = cfg = config or PiperArmConfig()
-        if cfg.home_speed_rad_s <= 0 or cfg.home_settle_s <= 0:
+        if min(cfg.home_speed_rad_s, cfg.deploy_lift_speed_m_s, cfg.home_settle_s) <= 0:
             raise ValueError("arm home speed and settling time must be positive")
         self.ik = PiperIK(robot_model, self_clearance=cfg.self_clearance, working_joints=cfg.deploy_joints,
                           collision_policy=collision_policy)
@@ -169,54 +170,55 @@ class PiperArm(Arm):
         The joint-space waypoint avoids the carriage collision of a direct Cartesian swing from
         the zero-joint rest. The raw torso coordinate stays fixed during this first waypoint.
         """
-        state = tick()
-        # ``tick`` is virtualized: ``joints["lift"]`` is TCP height. The torso encoder lives in
-        # ``_last`` (set by :meth:`virtualize` before the planar overwrite).
-        raw = (self._last.get("joints") or {})
-        joints = state.get("joints") or {}
-        if not all(n in raw for n in self.names) or "lift" not in raw:
+        tick()
+        raw = self._last.get("joints", {})
+        if not all(name in raw for name in (*self.names, "lift")):
             raise SkillFailed("cannot deploy the arm without its encoders")
-        start = [float(raw[n]) for n in self.names]
-        torso = float(raw["lift"])
-        goal = list(self.config.deploy_joints)
+        waypoint = {"lift": float(raw["lift"]), **dict(zip(self.names, self.config.deploy_joints, strict=True))}
+        self._ramp_deployment(waypoint, command, tick)
+
+        # Solve the working tip once from the deployment waypoint. Stream a joint-space
+        # transition from the measured pose so a new IK branch cannot become a sudden setpoint.
+        self.invalidate_target()
+        output = self.command({"lift": self.config.working_lift, "reach": self.config.working_reach,
+                               "wrist_pitch": 0.0, "wrist_yaw": 0.0, "wrist_roll": 0.0})
+        try:
+            self._ramp_deployment(output["joints"], command, tick)
+        except BaseException:
+            self.invalidate_target()
+            raise
+
+    def _ramp_deployment(self, goal, command, tick):
+        state = tick()
+        raw = self._last.get("joints", {})
+        if not all(name in raw for name in goal):
+            raise SkillFailed("cannot deploy the arm without its encoders")
         cfg = self.config
-        if max(abs(a - b) for a, b in zip(start, goal, strict=True)) >= cfg.arrived_rad:
-            duration = 1.5 * max(abs(a - b) for a, b in zip(start, goal, strict=True)) / cfg.home_speed_rad_s
-            began = state["stamp"]
-            while True:
-                state = tick()
-                elapsed = state["stamp"] - began
-                frac = min(1.0, elapsed / duration) if duration > 0 else 1.0
-                share = frac * frac * (3.0 - 2.0 * frac)
-                q = [a + (b - a) * share for a, b in zip(start, goal, strict=True)]
-                command({"joints": {"lift": torso, **dict(zip(self.names, q, strict=True))}})
-                if frac >= 1.0:
-                    raw_now = (self._last.get("joints") or {})
-                    now = [float(raw_now[n]) for n in self.names]
-                    if max(abs(a - b) for a, b in zip(now, goal, strict=True)) < cfg.arrived_rad:
-                        command({"joints": {"lift": torso, **dict(zip(self.names, goal, strict=True))}})
-                        break
-                if elapsed > duration + cfg.home_settle_s:
-                    raise SkillFailed("the working arm did not reach its deployment posture; stopped deploying")
-        # HOME's own FK tip (~0.51 m @ ~1.34 m) sits on an IK ridge the solver cannot rediscover.
-        # Clear the planar cache and step to a hole-free working tip from the HOME joint seed.
+        start = {name: float(raw[name]) for name in goal}
+        angular_time = max(abs(goal[name] - start[name]) for name in self.names) / cfg.home_speed_rad_s
+        lift_time = abs(goal["lift"] - start["lift"]) / cfg.deploy_lift_speed_m_s
+        duration = 1.5 * max(angular_time, lift_time)
+        if not duration:
+            return
         with self._lock:
-            self._target = self._solved = None
-        tick()  # refresh `_last` encoders at HOME
-        tip_lift, tip_reach = cfg.working_lift, cfg.working_reach
-        out = self.command({"lift": tip_lift, "reach": tip_reach, "wrist_pitch": 0.0})
-        if "joints" in out:
-            command(out)
-            t0 = tick()["stamp"]
-            while True:
-                st = tick()
-                tip = st.get("joints") or {}
-                # Tight reach gate: a 5 cm window around 0.28 accepted the neighbouring 0.32 hole.
-                if (abs(float(tip.get("lift", 0.0)) - tip_lift) < 0.08
-                        and abs(float(tip.get("reach", 0.0)) - tip_reach) < 0.03):
-                    return
-                if st["stamp"] - t0 > 20.0:
-                    return  # planar follow-ups still start from the HOME seed even if settle is slow
+            if not self.ik.deployment_path_clear(self.config.arm, raw, goal):
+                raise SkillFailed("deployment path fails the robot self-clearance check")
+        began = state["stamp"]
+        while True:
+            elapsed = state["stamp"] - began
+            fraction = min(1.0, elapsed / duration)
+            share = fraction * fraction * (3.0 - 2.0 * fraction)
+            command({"joints": {name: start[name] + (value - start[name]) * share for name, value in goal.items()}})
+            measured = self._last.get("joints", {})
+            if not all(name in measured for name in goal):
+                raise SkillFailed("deployment lost joint feedback")
+            if (fraction == 1.0 and abs(measured["lift"] - goal["lift"]) < 0.01
+                    and all(abs(measured[name] - goal[name]) < cfg.arrived_rad for name in self.names)):
+                return
+            if elapsed > duration + cfg.home_settle_s:
+                command({"joints": {name: measured[name] for name in goal}})
+                raise SkillFailed("arm did not settle at the deployment waypoint")
+            state = tick()
 
     def home_empty(self, command: Callable[[dict], None], tick: Callable[[], dict]) -> bool:
         """Ramp both empty arms' six joints to zero, keeping lift and fingers unchanged.

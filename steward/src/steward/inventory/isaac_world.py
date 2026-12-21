@@ -9,6 +9,7 @@ import numpy as np
 
 from steward.glrender import encode_image
 from steward.inventory import ROBOT_ID
+from steward.inventory.isaac_contacts import FINGER_SETTLE_S
 from steward.inventory.isaac_process import TIMESTEP, IsaacError, IsaacProcess
 from steward.inventory.isaac_worker import ITEM_PREFIX, OVERVIEW_EYE, OVERVIEW_TARGET
 from steward.inventory.picking import BASKET, TABLES, add_mjcf
@@ -17,7 +18,7 @@ from steward.math3d import matrix_from_quat, pose_compose
 from steward.scene.extent import Obb
 from steward.scene.mjcf import EntityNames
 from steward.scene.schema import Entity, Link, RigidTree, exact, pose
-from steward.world.sim import _npz
+from steward.world.sim import _finger_joints, _npz
 
 _LOG = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ class IsaacInventoryWorld(InventoryWorld):
 
     def __init__(self, scene, *, python, log_path=None, **options):
         self.engine = IsaacProcess(python, log_path)
+        self.bin_heights = self.engine.description["bin_heights"]
         self.failure = None
         try:
             super().__init__(scene, timestep=TIMESTEP, **options)
@@ -95,7 +97,12 @@ class IsaacInventoryWorld(InventoryWorld):
             self._inventory_appearance[eid] = "gray" if is_rack else "green", 1.0
             if path in TABLES:
                 self._inventory_appearance[eid] = ("blue" if TABLES[path] > 0 else "brown"), 1.0
-            link = Link(path, category, affordances=[exact("support-surface")] if path in TABLES else [])
+            affordances = []
+            if path in TABLES:
+                affordances = [exact("support-surface")]
+            elif category == "storage-bin":
+                affordances = [exact("container"), exact("receptacle")]
+            link = Link(path, category, affordances=affordances)
             self.template.entities.append(Entity(eid, "object", exact(category),
                                                  exact(pose(center)), RigidTree(exact("fixed"), [link])))
             self.build.names[eid] = EntityNames(bodies={path: path})
@@ -150,6 +157,8 @@ class IsaacInventoryWorld(InventoryWorld):
             initial[index] = float(self.data.qpos[qp]) - offset
             if key in names.actuators:
                 self._actuators[names.actuators[key]] = index, offset
+        self._item_ids = {path: eid for eid, path in self._item_paths.items()}
+        self._native_indices = indices
         self._pending = {}
         self._sync(self._call("reset", initial))
         self._odometry_tracks.clear()
@@ -162,6 +171,7 @@ class IsaacInventoryWorld(InventoryWorld):
             return self.engine.call(method, *args)
         except IsaacError as error:
             self.failure = error
+            self._pinches = {}
             self.paused = True
             self._running = False
             with self._clock:
@@ -170,7 +180,8 @@ class IsaacInventoryWorld(InventoryWorld):
             raise
 
     def _sync(self, state):
-        q, qd, positions, orientations, velocities, links = state
+        q, qd, positions, orientations, velocities, links, contacts = state
+        self._pinches = contacts
         self._link_poses = {name: {"p": p, "q": quat} for name, (p, quat) in links.items()}
         for index, qp, qv, offset in self._joints:
             self.data.qpos[qp], self.data.qvel[qv] = q[index] + offset, qd[index]
@@ -195,6 +206,8 @@ class IsaacInventoryWorld(InventoryWorld):
     def status(self):
         with self.lock:
             result = super().status() | {"simulator": "isaac-sim"}
+            for robot in result["robots"].values():
+                self._contact_feedback(robot, entity_ids=True)
             if self.failure is not None:
                 result["error"] = str(self.failure)
             return result
@@ -216,17 +229,42 @@ class IsaacInventoryWorld(InventoryWorld):
                 raise self.failure
             return super().command(robot_id, cmd)
 
-    def _suspend_contacts(self, rs, g):
-        # The worker owns collision participation for an attached USD rigid body.
-        return
+    def _try_attach(self, rs, g, gripper_link):
+        """Isaac infers a grasp from finger contacts after closing."""
+
+    def _set_fingers(self, rs, gripper_link, closed):
+        for name, shut, opened in _finger_joints(self.template.entity(rs.entity_id), gripper_link):
+            native = name.replace("L_joint", "fl_joint").replace("R_joint", "fr_joint")
+            self._pending[self._native_indices[native]] = shut if closed else opened
+
+    def _contact_feedback(self, frame, *, entity_ids=False):
+        for link, grip in frame["grippers"].items():
+            pinch = self._pinches.get(link)
+            # Report a load during opening until the measured bilateral contact ends.
+            grip["fingerSettleS"] = FINGER_SETTLE_S
+            grip["holding"] = (self._item_ids[pinch["path"]] if pinch else None) if entity_ids else bool(pinch)
+            grip["contactForcesN"] = pinch["contactForcesN"] if pinch else [0.0, 0.0]
+            grip["otherContactN"] = pinch["otherContactN"] if pinch else 0.0
+        held = next((grip["holding"] for grip in frame["grippers"].values() if grip["holding"]), None)
+        if entity_ids:
+            frame["holding"] = held
+        elif "gripper" in frame:
+            frame["gripper"]["holding"] = bool(held)
+        return frame
+
+    def sensors(self, robot_id):
+        with self.lock:
+            return self._contact_feedback(super().sensors(robot_id))
+
+    def proprioception(self, robot_id):
+        with self.lock:
+            return self._contact_feedback(super().proprioception(robot_id))
 
     def step(self, n=1):
         with self.lock:
             while n:
-                held = {self._item_paths[g.attached]: pose_compose(self.gripper_pose(rid, link), g.rel)
-                        for rid, robot in self.robots.items() for link, g in robot.grippers.items() if g.attached}
-                count = 1 if self._step_listeners or held or self.perception.odom_scale_error or self.perception.odom_yaw_drift_per_m else n
-                state = self._call("step", count, self._pending, held)
+                count = 1 if self._step_listeners or self.perception.odom_scale_error or self.perception.odom_yaw_drift_per_m else n
+                state = self._call("step", count, self._pending)
                 self._pending.clear()
                 self._sync(state)
                 self.step_count += count

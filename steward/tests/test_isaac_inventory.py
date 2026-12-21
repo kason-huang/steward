@@ -4,7 +4,9 @@ import io
 import json
 import math
 import os
+import subprocess
 from collections import Counter
+from pathlib import Path
 from threading import Lock
 from types import SimpleNamespace
 from urllib.request import urlopen
@@ -15,7 +17,6 @@ from PIL import Image
 
 from steward.factory.scene import DEFAULT_SCENE, read_config
 from steward.inventory import ROBOT_ID
-from steward.inventory.picking import BASKET
 from steward.inventory.isaac_process import _gpu_memory_exhausted
 from steward.inventory.isaac_world import IsaacInventoryWorld
 from steward.net import call
@@ -145,46 +146,33 @@ def test_inventory_uses_physx_and_rtx_through_steward(tmp_path):
         assert reset["episode"] != proprioception["episode"]
         assert reset["joints"]["lift"] == pytest.approx(-0.45, abs=0.002)
 
-        # Put one stock item between the fingers without requiring a navigation or IK policy.
-        sim = host.sim
-        item, path = next(iter(sim._item_paths.items()))
-        with sim.lock:
-            grip = sim.grasp_point(ROBOT_ID, "L_link6")["p"]
-            center, _ = sim._bounds[item]
-            p = np.subtract(grip, center).tolist()
-            sim._sync(sim.engine.call("step", 1, {}, {path: {"p": p, "q": [1, 0, 0, 0]}}))
+        # Closing a real empty jaw must leave both the sensor and the world state empty.
         call("POST", robot + "/command", {"gripper": {"L_link6": "close"}})
-        assert call("GET", robot + "/sensors/proprioception")["grippers"]["L_link6"]["holding"]
-        call("POST", robot + "/command", {"joints": {"lift": -0.4}})
-        call("POST", robot + "/clock/wait", {"until": 0.5, "hold": "grasp"})
-        held_z = sim._entity_pose(item)["p"][2]
-        assert held_z > p[2] + 0.03
+        call("POST", robot + "/clock/wait", {"until": 1.75, "hold": "grasp"})
+        closed = call("GET", robot + "/sensors/proprioception")
+        assert closed["grippers"]["L_link6"] == {
+            "state": "closed", "holding": False, "holdingHandle": False,
+            "contactForcesN": [0.0, 0.0], "otherContactN": 0.0, "fingerSettleS": 1.75,
+        }
+        assert abs(closed["joints"]["L_joint7"]) < 0.005
+        assert abs(closed["joints"]["L_joint8"]) < 0.005
+        assert call("GET", world + "/wca/status")["robots"][ROBOT_ID]["holding"] is None
         call("POST", robot + "/command", {"gripper": {"L_link6": "open"}})
-        call("POST", robot + "/clock/wait", {"until": 1, "hold": "grasp"})
-        assert not call("GET", robot + "/sensors/proprioception")["grippers"]["L_link6"]["holding"]
-        assert sim._entity_pose(item)["p"][2] < held_z - 0.1
-
-        # Test PhysX contact independently of grasp planning. Only the basket is driven during lift.
-        sim.reset()
-        with sim.lock:
-            engine = sim.engine
-            paths = engine.description["items"]
-            carton = "/World/Inventory/bottom_1/Item_0_0"
-            indices = [paths.index(BASKET), paths.index(carton)]
-            catalog = engine.description["catalog"]
-            assert len(catalog) == 109
-            slots = read_config(DEFAULT_SCENE.with_name("inventory_scene.json"))["slots"]
-            assert Counter(path.split("/")[3] for path in catalog) == {
-                slot["location_code"]: slot["quantity"] for slot in slots
-            }
-            x, y, z = sim._entity_pose("w:order-basket")["p"]
-            engine.call("step", 1, {}, {carton: {"p": [x, y, z - .05], "q": [1, 0, 0, 0]}})
-            start = engine.call("step", 100, {}, {})[2][indices, 2]
-            for dz in np.linspace(0, .12, 120):
-                lifted = engine.call("step", 1, {}, {BASKET: {"p": [x, y, z + float(dz)], "q": [1, 0, 0, 0]}})
-            assert np.all(lifted[2][indices, 2] - start > .09)
-            settled = engine.call("step", 100, {}, {})
-            np.testing.assert_allclose(settled[2][indices, 2], start, atol=.01)
-            sim._sync(settled)
+        call("POST", robot + "/clock/wait", {"until": 3.5, "hold": "grasp"})
+        opened = call("GET", robot + "/sensors/proprioception")
+        assert opened["joints"]["L_joint7"] == pytest.approx(0.05, abs=0.005)
+        assert opened["joints"]["L_joint8"] == pytest.approx(-0.05, abs=0.005)
+        catalog = host.sim.engine.description["catalog"]
+        slots = read_config(DEFAULT_SCENE.with_name("inventory_scene.json"))["slots"]
+        assert Counter(path.split("/")[3] for path in catalog) == {
+            slot["location_code"]: slot["quantity"] for slot in slots
+        }
     finally:
         host.stop()
+
+@pytest.mark.skipif(not os.environ.get("STEWARD_ISAAC_PYTHON"), reason="requires an Isaac Sim 5.1 environment")
+def test_actuated_physx_fingers_lift_and_release_an_inventory_bag():
+    fixture = Path(__file__).with_name("fixtures") / "isaac_physical_grasp.py"
+    process = subprocess.run([os.environ["STEWARD_ISAAC_PYTHON"], str(fixture)],
+                             capture_output=True, text=True, timeout=90)
+    assert process.returncode == 0 and "PHYSX_GRASP_VERIFIED" in process.stdout, process.stdout + process.stderr

@@ -133,6 +133,30 @@ class PiperIK:
                 self.model, pairs, minimum_distance_from_collisions=self_clearance,
                 collision_detection_distance=self_clearance + 0.05)
 
+    def deployment_path_clear(self, arm: str, encoders: dict, goal: dict) -> bool:
+        """Sample the joint-space deployment against the solver's self-collision pairs."""
+        spec = self._arms[self._check(arm)]
+        limit = spec["avoid"]
+        if not limit.geom_id_pairs:
+            return True
+        data = mujoco.MjData(self.model)
+        for name in (*self.joint_names("L"), *self.joint_names("R"), "lift"):
+            if name in encoders:
+                data.qpos[self.model.joint(f"{_ENT}::{name}").qposadr] = encoders[name]
+        addresses = [int(self.model.joint(f"{_ENT}::{name}").qposadr[0]) for name in goal]
+        start = data.qpos[addresses].copy()
+        delta = np.array(list(goal.values())) - start
+        samples = max(2, 1 + math.ceil(max(abs(change) / (0.005 if name == "lift" else 0.04)
+                                         for name, change in zip(goal, delta, strict=True))))
+        gap = limit.minimum_distance_from_collisions
+        for fraction in np.linspace(0.0, 1.0, samples):
+            data.qpos[addresses] = start + fraction * delta
+            mujoco.mj_kinematics(self.model, data)
+            if any(mujoco.mj_geomDistance(self.model, data, a, b, gap, None) < gap
+                   for a, b in limit.geom_id_pairs):
+                return False
+        return True
+
     def _collidable(self, bodies: set[str]) -> list[int]:
         """Ids of the geoms of ``bodies`` that take part in contacts."""
         m = self.model

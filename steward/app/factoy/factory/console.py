@@ -262,7 +262,7 @@ class Console:
     def run(self, order_id, url, token):
         bridge = None
         try:
-            traffic = BusinessCalls(order_id, self.orders, self.materials, self.world, self.call_log(order_id))
+            traffic = BusinessCalls(order_id, self.orders, self.materials, self.world, self.call_log(order_id), self.config)
             bridge = serve(traffic.dispatch, 0).start()
             accepted = self.control("run", order_id, token, message=self.prompt(order_id, bridge.url))
             cursor = int(accepted["id"]) - 1
@@ -323,7 +323,7 @@ class Console:
         destination = self.config["delivery"]
         if self.config["name"] == "inventory":
             slots += """
-左右以机器人初始面向货架为准。货架类别为 storage-rack，料框为 storage-bin，线缆袋类别以 -cable-bag 结尾，纸盒以 carton- 开头。每框一种物料，规格标签不作为物料编码。通道左台的橙色 box 是拣料篮，右侧蓝色 table 是 D01。看不见时转向相应台面再观察。只用 Ego 感知与技能和指定的业务工具，禁止检索本地文件或读取仿真真值。
+左右以机器人初始面向货架为准。货架类别为 storage-rack，料框为 storage-bin，线缆袋类别以 -cable-bag 结尾，纸盒以 carton- 开头。按库位所登记的物料取料，规格标签不作为物料编码。通道左台的橙色 box 是拣料篮，右侧蓝色 table 是 D01。看不见时转向相应台面再观察。只用 Ego 感知与技能和指定的业务工具，禁止检索本地文件或读取仿真真值。
 
 货架有三层三列。Ego 地图中料框中心的参考高度为上层 top 约 1.65 米、中层 middle 约 1.08 米、下层 bottom 约 0.69 米。即使只看到两层，也不要重新编号。面向货架从左到右依次为 0、1、2。
 
@@ -335,7 +335,11 @@ class Console:
 （5）若展臂或关节到位失败且确认空手，检查停靠空间，换臂、换同框目标或退回通道调整高度再预测。不要重复相同失败动作。每件最多执行三次 pick，仍失败转人工核对。
 （6）放置前确认橙篮直立、稳定在备料台上。空篮首件优先预测居中放置，后续根据篮内余量选择偏移。松手后等机械臂撤回，再用两次新的 Ego 观测确认篮子仍直立在原台面、同一物料稳定在篮内、双爪已空。place 成功、位置接近或一次观测都不足以确认入篮。
 （7）发现篮子翻倒、掉下台面或物料落地时，立即停止并按订单流程第 5 步回写待人工核对，禁止补抓、登记本件或继续拣选。若看不清，最多换两个视角核对，仍不能确认也转人工。
-（8）拣选前可用 capability_list 和 capability_get 查找已有经验。确认本件入篮并登记后，可用 capability_save 保存成功的通用方法。将目标和位置作为参数，校验持有结果，失败时抛出错误。"""
+（8）拣选前可用 capability_list 和 capability_get 查找已有经验。确认本件入篮并登记后，可用 capability_save 保存成功的通用方法。将目标和位置作为参数，校验持有结果，失败时抛出错误。
+
+M01（top_0）与 M04（middle_0）使用同类线缆袋逐件拣选。框内 fiber-cable-bag 等价，正确库位和类别就是物料依据。Ego ID 仅供当前动作定位，无须通过 ego_inspect 证明某一袋的独立身份。候选消失或预测报告 unknown object 时，不执行旧回执。空手且未搬动料袋时，用 ego_observe 和 ego_state 刷新同框候选，选择露出边缘且夹爪周围有空隙的一件，重新预测。禁止跨框替代。若已执行抓取，先确认实际结果再决定是否重试。
+
+以上两项每件均使用物料服务验件接口。先切换到当前清单项的「拣选」阶段，再 POST /single-bag/prepare，发送空 JSON 对象。返回 floor_min_z_m、floor_z_m（斜底的最低和最高点）及 rim_z_m（箱沿最高点）。靠前的线袋可以低于斜底最高点，以上下限、料框内的位置和抓取预测共同核对。确认候选在正确料框，且预测可行并在风险限值内时，执行最新回执；若提示支撑未知，先核对候选、进手空间和撤离方向。每次从原框抓一件，抬离箱沿后且放入篮前，POST /single-bag/lifted，发送空 JSON 对象。仅在返回 verified_quantity: 1 后放入篮内。多件、空夹或数量不明时，保持篮子原处；只有能安全放回且确认恢复现场时才重新准备和抓取，否则转人工核对。松手后按通常流程观察篮内状态，仍使用 PUT /picks/原记录ID 登记。服务会复核源框恰好少一件、篮子恰好多同一件且双爪已松手。校验失败不扣库存，不得继续抓下一件。"""
         return f"""执行工厂订单 {order_id}。下单服务 {business_url}/order-service，物料服务 {business_url}/inventory-service。
 用 run_code 中的 fetch 调用给出的两个服务地址。把下文的路径拼接在完整服务地址后面，保留 /order-service 和 /inventory-service 前缀。写请求设 Content-Type: application/json。
 每次检查 response.ok，非成功响应按错误处理。run_code 会保留顶层变量，请用单次块作用域或异步函数避免重复声明。机器人感知和动作只走 Ego 工具。
@@ -349,7 +353,7 @@ class Console:
    短缺时 PUT 下单服务 /orders/{order_id}/result，传
    {{"status":"缺货","shortages":[{{"material_code":"物料编码","missing_quantity":1}}],"picked":[]}}，结束任务。
 2. 库存充足后先用 Ego 观察和查询定位篮子与料框，视线受挡时再环视或导航。按库存返回的库位寻找目标，抓取前用 Ego 观测核对实物和所查物料是否一致。无法确认时回写「待人工核对」。按 line_no 逐项拣选。进入一项时 PATCH /orders/{order_id}/execution，传 {{"stage":"拣选","line_id":"清单项ID"}}。
-   先用 Ego 当前的观察或查询查看候选物，规划需要的导航与取放动作。按实际库位观察、抓取并放到本单篮子。各层板都是独立的支撑面，请确认预测中的抓取高度与目标物料相符。看到物料和对应层板后直接预测取料。若预测可行，可执行回执中的停靠和抓取，无需另行导航。需要导航时，只执行已确认可行的预测回执。篮子的 Ego 类别沿用 box，放入时用 place 的 on 参数指定该篮。优先在篮内远离搬运抓取边的一半分开放置，给抓取篮沿留出空间。可预测不同篮内偏移点，例如 [0.05, -0.06] 和 [0.05, 0.06]，只执行无阻挡且风险在限值内的回执。
+   先用 Ego 当前的观察或查询查看候选物，规划需要的导航与取放动作。按实际库位观察、抓取并放到本单篮子。用料框或层板的高度核对预测的抓取位置。对启用单件验件的线缆袋，按上面的箱底和箱沿数据核对。若预测可行，可执行回执中的停靠和抓取，无需另行导航。需要导航时，只执行已确认可行的预测回执。篮子的 Ego 类别沿用 box，放入时用 place 的 on 参数指定该篮。优先在篮内远离搬运抓取边的一半分开放置，给抓取篮沿留出空间。可预测不同篮内偏移点，例如 [0.05, -0.06] 和 [0.05, 0.06]，只执行无阻挡且风险在限值内的回执。
    同一清单项也必须逐件执行，禁止攒到整项拣完再集中登记。每次只从库位取一件，按以下顺序循环：
    ① 放置后立即用 Ego 核实本件来源、物料、已入本单篮子且已松手。仅 place 成功不足以确认。若不确定，只补充观测，不抓下一件；仍无法确认则按第 5 步转人工核对。
    ② 确认后立即在本次 run_code 内生成唯一 pick_id，await PUT 物料服务 /picks/该ID，传 order_id、line_id、material_code、location_code、quantity: 1。核对成功回执中的 pick_id 和本笔明细。已登记的篮内件重新摆放不重复扣减。

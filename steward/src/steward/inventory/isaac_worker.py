@@ -25,6 +25,8 @@ class Stage:
         from isaacsim.core.utils.stage import open_stage
         from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics
 
+        from isaac_contacts import FINGER_SPEED_M_S, PinchContacts
+
         self.rep, self.gf = rep, Gf
         if not open_stage(str(source)):
             raise RuntimeError(f"Cannot open inventory USD stage: {source}")
@@ -53,6 +55,16 @@ class Stage:
             path = str(prim.GetPath())
             box = cache.ComputeWorldBound(prim).ComputeAlignedRange()
             self.fixtures[path] = (list(box.GetMidpoint()), list(box.GetSize()))
+        floor_cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default", "guide"])
+        self.bin_heights = {}
+        for slot in ("top_0", "middle_0"):
+            path = "/World/Bins/" + slot
+            bottom = self.stage.GetPrimAtPath(path + "/Bottom/Collision")
+            # The tilted floor spans a height range in world coordinates.
+            floor = floor_cache.ComputeWorldBound(bottom).ComputeAlignedRange()
+            center, size = self.fixtures[path]
+            self.bin_heights[slot] = {"floor_min": floor.GetMin()[2], "floor": floor.GetMax()[2],
+                                      "rim": center[2] + size[2] / 2}
         self.bounds = {}
         self.catalog = {}
         for path in self.items:
@@ -75,15 +87,32 @@ class Stage:
         self.initial_positions = np.array([list(matrix.ExtractTranslation()) for matrix in initial])
         self.initial_orientations = np.array([[q.GetReal(), *q.GetImaginary()] for matrix in initial
                                              for q in (matrix.ExtractRotationQuat(),)])
+        link_root = ROBOT_PATH + "/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper"
+        fingers = {side + "_link6": tuple(f"{link_root}/{arm}/link{n}" for n in (7, 8))
+                   for side, arm in (("L", "fl"), ("R", "fr"))}
+        self.contacts = PinchContacts(fingers, timestep)
+        self._finger_paths = [finger for pair in fingers.values() for finger in pair]
+        self.timestep = timestep
+        for arm in ("fl", "fr"):
+            for n in (7, 8):
+                joint = self.stage.GetPrimAtPath(f"{link_root}/{arm}/link6/{arm}_joint{n}")
+                joint.RemoveAPI(PhysxSchema.PhysxMimicJointAPI, "rotX")
+                drive = UsdPhysics.DriveAPI.Apply(joint, "linear")
+                drive.CreateStiffnessAttr(800.0)
+                drive.CreateDampingAttr(15.0)
+                drive.CreateMaxForceAttr(30.0)
+                PhysxSchema.PhysxJointAPI.Apply(joint).CreateMaxJointVelocityAttr(FINGER_SPEED_M_S)
         self.sim = SimulationContext(physics_dt=timestep, rendering_dt=timestep, stage_units_in_meters=1,
                                      physics_prim_path=str(scene.GetPath()))
         self.sim.initialize_physics()
         self.robot = Articulation(ROBOT_PATH)
         self.robot.initialize()
         # The collection uses one tensor view for the dynamic inventory bodies. Resolve its order against the USD paths.
-        self.rigids = RigidPrim(self.items)
+        self.rigids = RigidPrim(self.items, track_contact_forces=True,
+                                contact_filter_prim_paths_expr=[self._finger_paths for _ in self.items],
+                                disable_stablization=False,
+                                max_contact_count=4096)
         self.rigids.initialize()
-        link_root = ROBOT_PATH + "/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper"
         self.links = {key: RigidPrim(f"{link_root}/{path}") for key, path in {
             "base": "base_link", "camera": "top_camera_link", "L_link6": "fl/link6", "R_link6": "fr/link6"
         }.items()}
@@ -92,11 +121,10 @@ class Stage:
         self.indices = np.array([self.rigids.prim_paths.index(path) for path in self.items])
         self.initial_joints = self.robot.get_joint_positions().copy()
         self.targets = self.initial_joints.copy()
-        self.held = set()
 
     def describe(self):
         return {"items": self.items, "joints": self.robot.dof_names, "bounds": self.bounds,
-                "fixtures": self.fixtures, "catalog": self.catalog}
+                "fixtures": self.fixtures, "catalog": self.catalog, "bin_heights": self.bin_heights}
 
     def state(self):
         positions, orientations = self.rigids.get_world_poses(indices=self.indices)
@@ -106,10 +134,10 @@ class Stage:
                  for p, q in (view.get_world_poses(),)}
         if not all(np.isfinite(value).all() for value in (*values, *(v for pose in links.values() for v in pose))):
             raise RuntimeError("PhysX returned non-finite inventory state")
-        return (*values, links)
+        return (*values, links, self.contacts.holding)
 
     def reset(self, targets):
-        self.set_held(set())
+        self.contacts.reset()
         self.rigids.set_world_poses(self.initial_positions, self.initial_orientations, indices=self.indices)
         self.rigids.set_velocities(np.zeros((len(self.items), 6), dtype=np.float32), indices=self.indices)
         self.targets = self.initial_joints.copy()
@@ -120,46 +148,33 @@ class Stage:
         self.robot.set_joint_position_targets(self.targets)
         return self.state()
 
-    def set_held(self, held):
-        for path in held - self.held:
-            index = self.indices[self.items.index(path)]
-            # A held basket must still collide with its contents.
-            if path == self.basket:
-                self.rigids.disable_gravities(indices=[index])
-            else:
-                self.rigids.disable_rigid_body_physics(indices=[index])
-        for path in self.held - held:
-            index = self.indices[self.items.index(path)]
-            if path == self.basket:
-                self.rigids.enable_gravities(indices=[index])
-            else:
-                self.rigids.enable_rigid_body_physics(indices=[index])
-            self.rigids.set_velocities(np.zeros((1, 6), dtype=np.float32), indices=[index])
-        self.held = held
+    def _sample_contacts(self):
+        self.contacts.begin()
+        vectors = self.rigids.get_contact_force_matrix(indices=self.indices, dt=self.timestep)
+        expected = (len(self.items), len(self._finger_paths), 3)
+        if vectors is None or vectors.shape != expected or not np.isfinite(vectors).all():
+            raise RuntimeError("PhysX did not return valid finger contact forces")
+        magnitudes = np.linalg.norm(vectors, axis=2)
+        for row, column in zip(*np.nonzero(magnitudes), strict=True):
+            self.contacts.record(self.items[row], self._finger_paths[column], float(magnitudes[row, column]))
+        touched = np.flatnonzero(np.any(magnitudes, axis=1))
+        if len(touched):
+            net = self.rigids.get_net_contact_forces(indices=self.indices[touched], dt=self.timestep)
+            if net is None or not np.isfinite(net).all():
+                raise RuntimeError("PhysX did not return valid load contact forces")
+            residual = np.linalg.norm(net - vectors[touched].sum(axis=1), axis=1)
+            for row, force in zip(touched, residual, strict=True):
+                self.contacts.record(self.items[row], "", float(force))
+        self.contacts.finish()
 
-    def step(self, count, targets, carried):
+    def step(self, count, targets):
         for index, target in targets.items():
             self.targets[0, index] = target
         if targets:
             self.robot.set_joint_position_targets(self.targets)
-        self.set_held(set(carried))
-        for path, pose in carried.items():
-            index = self.indices[self.items.index(path)]
-            if path == self.basket:
-                # Drive the active body through the solver so the floor transfers motion to cargo.
-                from scipy.spatial.transform import Rotation
-
-                pos, quat = self.rigids.get_world_poses(indices=[index])
-                linear = np.subtract(pose["p"], pos[0])
-                target = Rotation.from_quat(np.roll(pose["q"], -1))
-                current = Rotation.from_quat(np.roll(quat[0], -1))
-                angular = (target * current.inv()).as_rotvec()
-                velocity = np.concatenate((linear, angular)) / (count * self.timestep)
-                self.rigids.set_velocities(velocity.astype(np.float32)[None], indices=[index])
-                continue
-            self.rigids.set_world_poses(np.array([pose["p"]]), np.array([pose["q"]]), indices=[index])
         for _ in range(count):
             self.sim.step(render=False)
+            self._sample_contacts()
         return self.state()
 
     def render(self, eye, target, up, fovy, width, height, rgbd=False):

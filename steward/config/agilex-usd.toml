@@ -70,6 +70,7 @@ small_step = [0.05, 0.2]
 arrived_rad = 0.04
 joint_limit_margin = 0.03
 home_speed_rad_s = 0.6
+deploy_lift_speed_m_s = 0.10
 home_settle_s = 8.0
 
 # Virtual lift is TCP height above the floor, not the raw USD lift joint.

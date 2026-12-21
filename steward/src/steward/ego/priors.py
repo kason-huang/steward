@@ -187,6 +187,9 @@ else:
         "screw_board": {"sizeXYM": [0.28, 0.20], "centerXYM": [0.0, 0.0]},
     }
 
+CATEGORY_PRIORS["storage-bin"] = {"role": "object", "root": {"fixed": 1.0},
+                                  "affordances": ["container", "receptacle"], "fragility": 0.0}
+
 CATEGORY_PRIORS["cloth"] = {"role": "object", "root": {"free": 1.0},
                             "affordances": ["graspable", "flat"], "fragility": 0.0}
 

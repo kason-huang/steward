@@ -32,7 +32,7 @@ _SCHEMA = {
                          "pitch_read_slack", "roll_about_x_pitch", "roll_about_x_max", "drive_tip_roll_floor",
                          "max_joint_step", "max_swing_m", "max_turn_swing_m", "turn_lower_step",
                          "turn_link_clearance", "self_clearance", "arrived_rad",
-                         "joint_limit_margin", "home_speed_rad_s", "home_settle_s"), float),
+                         "joint_limit_margin", "home_speed_rad_s", "deploy_lift_speed_m_s", "home_settle_s"), float),
     },
     "motion": dict.fromkeys(("linear_speed", "angular_speed", "look_angular_speed", "gentle_speed",
                              "gentle_turn_speed", "retract_reach", "reach_max", "align_max", "joint_tol",

@@ -102,6 +102,7 @@ def console_state(host) -> dict:
         "paused": status["paused"],
         "speed": status["speed"],
         "groundTruth": ground_truth,
+        "inventoryBinHeights": getattr(sim, "bin_heights", {}),
         "holding": status["robots"],
         "events": status["events"],
         "robots": robots,

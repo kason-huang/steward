@@ -1760,6 +1760,11 @@ class SkillExecutor:
                 if protected:
                     self._pin(plan["target"], False)
 
+    def _wait_for_fingers(self, minimum_s: float) -> None:
+        """Respect a physical gripper's travel time before testing contact or moving the arm."""
+        gripper = self._state().get("gripper") or {}
+        self._wait(max(minimum_s, float(gripper.get("fingerSettleS", 0.0))))
+
     def _pick_target(self, job: Job, plan: dict) -> None:
         if _assembly_enabled():
             prepare_binding = getattr(self, '_prepare_load_binding', None)
@@ -1892,7 +1897,7 @@ class SkillExecutor:
                 goal = np.array(latest["p"][:2]) + forward * heading + sideways * left
                 if n:
                     self._command({"gripper": "open"})
-                    self._wait(self.config.grasp_wait_s)
+                    self._wait_for_fingers(self.config.grasp_wait_s)
                     self._align_lateral(goal.tolist())
                     try:
                         live_pitch = abs(float(self._state()["joints"].get("wrist_pitch", 0.0)))
@@ -1930,7 +1935,7 @@ class SkillExecutor:
                         job.log.append(f"skipped probe {n}: {e}")
                         continue
                 self._command({"gripper": "close"})
-                self._wait(self.config.grasp_wait_s)
+                self._wait_for_fingers(self.config.grasp_wait_s)
                 if self._state()["gripper"]["holding"]:
                     if n:
                         job.log.append(f"grasped {plan['target']} on probe {n} "
@@ -1948,7 +1953,7 @@ class SkillExecutor:
                 goal = np.array(latest["p"][:2]) + forward * heading + sideways * left
                 if n:
                     self._command({"gripper": "open"})
-                    self._wait(self.config.grasp_wait_s)
+                    self._wait_for_fingers(self.config.grasp_wait_s)
                     self._align_lateral(goal.tolist())
                     try:
                         live_pitch = abs(float(self._state()["joints"].get("wrist_pitch", 0.0)))
@@ -1989,7 +1994,7 @@ class SkillExecutor:
                         job.log.append(f"skipped probe {n}: {e}")
                         continue
                 self._command({"gripper": "close"})
-                self._wait(self.config.grasp_wait_s)
+                self._wait_for_fingers(self.config.grasp_wait_s)
                 if self._state()["gripper"]["holding"]:
                     if n:
                         job.log.append(f"grasped {plan['target']} on probe {n} "
@@ -1999,7 +2004,7 @@ class SkillExecutor:
                     break
         if not grasped:
             self._command({"gripper": "open"})
-            self._wait(0.2)
+            self._wait_for_fingers(0.2)
         if not grasped:
             self._withdraw(plan)
             self._untilt()
@@ -2064,6 +2069,9 @@ class SkillExecutor:
                 self._translate_to(plan["retreat"][0], plan["retreat"][1], plan["yaw"])
             elif not plan.get('stayNear'):
                 self._backoff(plan)
+        gripper = self._state()["gripper"]
+        if "contactForcesN" in gripper and not gripper.get("holding"):
+            raise SkillFailed("bilateral finger contact was lost during lift or withdrawal")
         job.message = f"holding {held}"
 
     if _assembly_enabled():
@@ -2407,7 +2415,7 @@ class SkillExecutor:
                 self._arm_engaged = False
             self._command({"gripper": "open"})
             if clear_rim:
-                self._wait(self.config.release_wait_s)
+                self._wait_for_fingers(self.config.release_wait_s)
                 gripper = self._state().get("gripper") or {}
                 if gripper.get("holding") is not False or gripper.get("state") != "open":
                     raise SkillFailed("gripper release not confirmed inside container; stopped before withdrawal")

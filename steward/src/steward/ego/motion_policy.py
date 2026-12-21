@@ -468,14 +468,10 @@ class PlanarMotionPolicy:
                 before = float(state["joints"].get("reach", 0.0))
                 job.log.append(f"deploying working posture (reach was {before:.3f})")
                 driver._deploy_working(driver._tick)
-                # Re-assert a hole-free planar tip and sync setpoints from the live virtual joints.
-                # Leaving the arm on the HOME FK ridge (~0.21–0.32 m) makes the next handle dock
-                # settle short of its setpoint. Prefer working_reach (past the 0.32 m hole), not
-                # retract_reach which sits on that ridge.
                 tip_lift = max(driver.config.working_lift, driver.config.stow_lift, self.settings.approach_floor)
                 tip_reach = driver.config.working_reach
-                driver._command({"lift": tip_lift, "reach": tip_reach, "wrist_pitch": 0.0,
-                               "wrist_yaw": 0.0, "wrist_roll": 0.0})
+                if tip_lift > driver.config.working_lift:
+                    driver._set_joint("lift", tip_lift)
                 driver._wait(driver.config.settle_s)
                 after = float(driver._state()["joints"].get("reach", 0.0))
                 job.log.append(f"deployed working posture (reach now {after:.3f})")
