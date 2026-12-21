@@ -6,7 +6,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { EgoError, EgoService } from '@steward/dsh-ego'
-import type { Annotation, Forgetting, Candidate, CandidateQuery, EgoQuery, FailureReport, Reflection, EgoSkill, FaceMatchResult, InspectResult, JsonObject, PredictionReceipt, ProblemReport, SkillJob, RecordingId } from '@steward/dsh-ego'
+import type { PolicyService, Annotation, Forgetting, Candidate, CandidateQuery, EgoQuery, FailureReport, Reflection, EgoSkill, FaceMatchResult, InspectResult, JsonObject, PredictionReceipt, ProblemReport, SkillJob, RecordingId } from '@steward/dsh-ego'
 import { saveCameraCapture } from './camera-capture.ts'
 import { parseCameraCalibration, parseGripperPose } from './sensor-packet.ts'
 import { baseUrl, HttpJsonError, requestJson } from '@steward/http-json'
@@ -57,8 +57,43 @@ export class EgoRuntimeClient extends EgoService {
     if (environment !== profile) {
       console.error('STEWARD_HARNESS_PROFILE ' + JSON.stringify({ environment, runtime: profile, selected: profile }))
     }
+    if (response.policyEnabled === true) {
+      const body = await this.bindBody()
+      if (body.policyEnabled !== true || body.embodiment !== 'robocasa-panda-omron') {
+        throw new EgoError('Policy control requires an enabled native PandaOmron instance')
+      }
+      this.policy = this.policyService()
+    }
     this.profile = profile
     return profile
+  }
+
+  private policyService(): PolicyService {
+    const owner = this.config.owner
+    return {
+      checkControl: async signal => {
+        const control = await this.call<JsonObject>('GET', '/ego/control', undefined, signal)
+        if (control.policyEnabled !== true || (control.owner !== null && control.owner !== owner)) {
+          throw new EgoError('Policy control unavailable or held by another operator')
+        }
+      },
+      list: signal => this.call('GET', '/ego/policy/list', undefined, signal),
+      execute: (instruction, policy, max_steps, signal) =>
+        this.call('POST', '/ego/policy/execute', { instruction, policy, max_steps, owner }, signal),
+      status: (job_id, signal) => this.call('POST', '/ego/policy/status', { job_id }, signal),
+      wait: (job_id, timeout, signal) => this.call('POST', '/ego/policy/wait', { job_id, timeout }, signal,
+        this.config.timeoutMs + Math.ceil(timeout * 1000)),
+      stop: (job_id, signal) => this.call('POST', '/ego/policy/stop', { job_id, owner }, signal),
+      view: async signal => {
+        const { jpeg, stamp, episode } = await this.call<JsonObject>('GET', '/ego/policy/view', undefined, signal)
+        if (typeof stamp !== 'number' || !Number.isFinite(stamp) || stamp < 0
+            || typeof episode !== 'number' || !Number.isSafeInteger(episode)
+            || typeof jpeg !== 'string' || !jpeg.startsWith('/9j/') || jpeg.length > 4 * Math.ceil(this.config.cameraMaxBytes / 3)) {
+          throw new EgoError('Invalid policy camera frame')
+        }
+        return { jpeg, stamp, episode }
+      },
+    }
   }
 
   private async call<T>(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal,

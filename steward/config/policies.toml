@@ -1,0 +1,16 @@
+# The default may be overridden by STEWARD_DEFAULT_POLICY.
+default = "xiaomi-robotics-1-robocasa365"
+
+[[policies]]
+id = "xiaomi-robotics-1-robocasa365"
+description = "RoboCasa365 manipulation with mobile base"
+url = "ws://127.0.0.1:18086"
+action_chunk_size = 16
+
+# Requirements of the model, checked against the robot's independent Space.
+embodiment = "robocasa-panda-omron"
+cameras = ["robot0_agentview_left", "robot0_agentview_right", "robot0_eye_in_hand"]
+state_space = "eef_relative_fingers_base_14"
+action_space = "pandaomron_osc"
+action_dimensions = 12
+control_hz = 20

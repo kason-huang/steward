@@ -1,4 +1,4 @@
-"""Observation and navigation runtime for the native PandaOmron."""
+"""Observation, navigation and policy runtime for the native PandaOmron."""
 
 import copy
 import itertools
@@ -11,6 +11,8 @@ from steward.ego.planner import Box2D, Grid, astar, build_grid, floor_obstacles
 from steward.ego.universal_runtime import DEFAULT_RECEIPT_TTL_S, DirectRobotLink, UniversalEgoRuntime, _SkillJob
 from steward.ego.view import EgoViewRenderer
 from steward.math3d import wrap_angle
+from steward.policy.registry import load_policies
+from steward.policy.runtime import PolicyRuntime, Space
 from steward.scene.schema import Entity, SceneState, exact
 from steward.viewloop import ViewLoop, ViewSettings
 
@@ -62,6 +64,7 @@ class _NavigationStopped(Exception):
 class PandaOmronEgoRuntime:
     """Own native observation and navigation, using Universal for perception and shared Ego APIs."""
 
+    policy_enabled = True
     advertised_skills = ("navigate",)
     supports_observation_requests = True
     unsupported_ego_routes = (("POST", "/ego/explore"), ("POST", "/clock/sleep"))
@@ -104,6 +107,33 @@ class PandaOmronEgoRuntime:
         self._worker: threading.Thread | None = None
         self._cancel = threading.Event()
 
+        space = Space(PANDAOMRON, ("robot0_agentview_left", "robot0_agentview_right", "robot0_eye_in_hand"),
+                      "pandaomron_osc", 12, 20, "eef_relative_fingers_base_14")
+        specs, default = load_policies()
+        self.policy = PolicyRuntime(link, space, specs, self._lock, default=default)
+
+    def policy_execute(self, instruction, policy=None, max_steps=None, owner=None):
+        with self._lock:
+            self.perception._check_control(owner)
+            if self._shutdown.is_set() or self._latest_job and self._latest_job.state == "running":
+                raise RuntimeError("Ego is stopping or navigating")
+            return self.policy.start(instruction, policy, max_steps)
+
+    def policy_wait(self, job_id, timeout=5):
+        with self._lock:
+            job = self.policy.jobs[job_id]
+        if type(timeout) not in (float, int) or not math.isfinite(timeout) or timeout < 0:
+            raise ValueError("Expected a finite, nonnegative timeout")
+        job.done.wait(timeout)
+        with self._lock:
+            return job.status()
+
+    def policy_stop(self, job_id, owner=None):
+        with self._lock:
+            self.perception._check_control(owner)
+            self.policy.jobs[job_id].stop()
+        return self.policy_wait(job_id, 3)
+
     def __getattr__(self, name: str):
         """Delegate the shared Ego interface members implemented by the perception runtime."""
         if name in self._perception_members:
@@ -124,6 +154,8 @@ class PandaOmronEgoRuntime:
             self._observation_thread.join()
         if self._worker is not None:
             self._worker.join()
+        if self.policy.worker is not None:
+            self.policy.worker.join()
         self.view.stop()
         self.perception.stop()
 
@@ -163,6 +195,8 @@ class PandaOmronEgoRuntime:
         summary = self.perception.summary()
         with self._lock:
             summary["currentSkill"] = self._latest_job.to_dict() if self._latest_job is not None else None
+            if self.policy.active:
+                summary["currentSkill"] = dict(skill="policy_execute", **self.policy.active.status())
             summary["runtimeError"] = self.last_error
         return summary
 
@@ -224,11 +258,15 @@ class PandaOmronEgoRuntime:
         with self._lock:
             result = self.perception.acquire_control(owner)
             self._cancel.set()
+            if self.policy.active:
+                self.policy.active.stop()
             return result
 
     def release_control(self, owner: str) -> dict:
         """Release control if the supplied owner holds it."""
         with self._lock:
+            if owner and self.perception.control_owner == owner and self.policy.active:
+                self.policy.active.stop()
             return self.perception.release_control(owner)
 
     def run(self, receipt_id: str, owner: str | None = None) -> dict:
@@ -236,6 +274,7 @@ class PandaOmronEgoRuntime:
         ticket = self.receipt(receipt_id)
         with self._lock:
             self.perception._check_control(owner)
+            self.policy.check_idle()
             if self._shutdown.is_set():
                 raise RuntimeError("Ego Runtime is stopping")
             if self._latest_job is not None and self._latest_job.state == "running":
@@ -275,11 +314,19 @@ class PandaOmronEgoRuntime:
         """Request cancellation and identify the job that received it."""
         with self._lock:
             self._cancel.set()
-            job = self._latest_job
-            stopped = job.id if job is not None and job.state == "running" else None
-            worker = self._worker
+            if self.policy.active:
+                self.policy.active.stop()
+                job = self.policy.active
+            else:
+                job = self._latest_job
+            stopped = job.id if job is not None and job.state in ("running", "stopping") else None
+            worker = self.policy.worker if self.policy.active else self._worker
         if stopped is not None and worker is not None:
             worker.join(timeout=2)
+            if worker.is_alive():
+                return {"stopped": None, "stopping": stopped}
+        if self.policy.unconfirmed:
+            return {"stopped": None, "error": "Policy stop unconfirmed"}
         return {"stopped": stopped}
 
     def _navigation_plan(self, params: dict, proprio: dict) -> dict:

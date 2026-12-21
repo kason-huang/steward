@@ -1,0 +1,10 @@
+torch==2.10.0
+torch-npu==2.10.0.post7
+torchvision==0.25.0
+transformers==4.57.1
+numpy==1.26.4
+pillow>=10
+websockets>=15,<18
+msgpack>=1.0,<2
+psutil
+pyyaml

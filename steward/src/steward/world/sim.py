@@ -54,6 +54,7 @@ from steward.scene.imported_mjcf import ImportedMjcf
 from steward.world.imported_kitchen_goal import ImportedKitchenGoal
 from steward.world.pandaomron_drive import PANDAOMRON_ACTION_DT, PandaOmronDrive
 from steward.world.pandaomron_observation import policy_state
+from steward.world.policy_camera import PolicyCamera
 from steward.scene.schema import Relation, RigidTree, SceneState, exact
 from steward.world.odometry import OdometryTrack
 
@@ -411,6 +412,9 @@ class WorldSim:
         return build
 
     def _load(self, scene_dict: dict) -> None:
+        if getattr(self, "_policy_camera", None) is not None:
+            self._policy_camera.close()
+        self._policy_camera = PolicyCamera() if self._imported_model is not None else None
         self.episode = next(_EPISODES)
         self.template = SceneState.from_dict(scene_dict)
         self.build = self._build_scene(self.appearance)
@@ -850,10 +854,31 @@ class WorldSim:
                 self._kitchen_goal.sample()
             return policy_state(self.data)
 
+    def observation(self, robot_id: str, cameras: list[str], state: bool = True) -> dict:
+        """Read RGB and proprioception at one timestamp without advancing the clock."""
+        with self.lock:
+            self._robot(robot_id)
+            if self._policy_camera is None:
+                raise RuntimeError("Raw observations require an active native PandaOmron")
+            return self._policy_camera.read(self, robot_id, cameras, state)
+
+    def _pandaomron_action_command(self, cmd: dict) -> dict:
+        """Apply a single delta once, bound to the immediately preceding observation."""
+        if (set(cmd) != {"action", "episode", "stamp"} or type(cmd["episode"]) is not int
+                or type(cmd["stamp"]) not in (int, float)):
+            raise ValueError("Expected only action, integer episode and numeric stamp")
+        if (cmd["episode"], cmd["stamp"]) != (self.episode, self.time):
+            raise RuntimeError("Policy observation is stale; observe again")
+        action = cmd["action"]
+        if not isinstance(action, list) or any(type(v) not in (int, float) for v in action):
+            raise ValueError("Expected a numeric action vector")
+        self.step_pandaomron(action)
+        return {"ok": True, "t": self.time, "stamp": self.time, "episode": self.episode}
+
     def _pandaomron_base_command(self, cmd: dict) -> dict:
         """Track a map-frame base setpoint for one S0 interval."""
         if not isinstance(cmd, dict) or set(cmd) - {"base", "episode", "stamp"} or "base" not in cmd:
-            raise ValueError("Native Robot Port supports base targets; use WorldSim.step_pandaomron for full control")
+            raise ValueError("Expected base target or action for WorldSim.step_pandaomron")
         target = np.asarray(cmd["base"], dtype=float)
         if target.shape != (3,) or not np.isfinite(target).all():
             raise ValueError("base requires finite [x, y, yaw]")
@@ -934,6 +959,9 @@ class WorldSim:
             self._thread.join(timeout=2.0)
             self._thread = None
         with self.lock:
+            if self._policy_camera is not None:
+                self._policy_camera.close()
+                self._policy_camera = None
             for r in self._renderers.values():
                 close_renderer(r)
             self._renderers.clear()
@@ -1070,10 +1098,13 @@ class WorldSim:
     def command(self, robot_id: str, cmd: dict) -> dict:
         """Apply a robot actuator command: base [x, y, yaw], lift, reach, wrist_yaw, wrist_roll,
         gripper "open"/"close", or generic ``joints`` {joint id: target} for any actuated joint of
-        any embodiment, and ``gripper`` {grasp-point link id: "open"/"close"} for multi-gripper robots."""
+        any embodiment, and ``gripper`` {grasp-point link id: "open"/"close"} for multi-gripper robots.
+        Native PandaOmron accepts a base target or one episode- and stamp-bound action vector."""
         if self._imported_model is not None:
             with self.lock:
                 self._robot(robot_id)
+                if isinstance(cmd, dict) and "action" in cmd:
+                    return self._pandaomron_action_command(cmd)
                 return self._pandaomron_base_command(cmd)
         with self.lock:
             rs = self._robot(robot_id)

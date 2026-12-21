@@ -2,11 +2,12 @@
  * Consumer of `ctx.ego`: the robot tools the Ego Harness model calls.
  *
  * The model sees the world only through the robot's Ego-State. Every motion that can collide
- * or drop something follows predict → run: `ego_predict` asks ESim for a Prediction Receipt and
- * `skill_run` executes exactly that receipt's plan. Looking around in place needs no receipt.
+ * or drop something uses either a predicted skill receipt or a separately authorized policy task.
+ * Skill receipts authorize exactly the predicted plan. Looking around in place needs no receipt.
  * @module @steward/dsh-tool-ego
  */
 
+import { policyTools } from './policy.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool, type InferValue, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { recordingId } from '@steward/dsh-ego'
@@ -54,7 +55,11 @@ function jobView(job: SkillJob): JsonObject {
  * @returns tool definitions in registration order.
  */
 export function egoTools(ego: EgoService, profile = process.env.STEWARD_ASSEMBLY_PROFILE): ToolDefinition[] {
-  if (profile === 'toy') return assemblyTools(ego)
+  const base = profile === 'toy' && !ego.policy ? assemblyTools(ego) : standardTools(ego)
+  return ego.policy ? policyTools(ego, ego.policy, base, receiptView) : base
+}
+
+function standardTools(ego: EgoService): ToolDefinition[] {
   return [
     defineTool({
       name: 'ego_state',
