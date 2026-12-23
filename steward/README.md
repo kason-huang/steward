@@ -50,6 +50,8 @@ The `chores` mission uses a short push when the drawer protrudes by more than 2 
 
 Focus either preview with a click or Tab: WASD moves the shared view horizontally, Shift accelerates, dragging turns in place, and scrolling zooms. Release the keys, leave the preview or press Escape to stop. Presets recenter the view. These controls do not move the robot or its sensor cameras.
 
+In console chat, select **Sys-2** under **模型** to send the current conversation, tool results and images to `https://linxlab-research.com/3dvlm/generate` without an API key. Set `STEWARD_SYS2_BASE_URL` to use another service root. The browser remembers separate choices for World, robot-1 and Doro. HTTP clients can send `"model": "sys-2"` to `POST /console/chat`. Sys-2 runs with thinking off. Its experimental tool support converts a single JSON decision into a tool call for the selected profile to validate. If the reply is incomplete or names an unavailable tool, the adapter rejects it before execution. Try a shorter English instruction or switch models.
+
 The robot-1 console's current-thinking panel labels each block with its model step, separates the text from subsequent tool calls, and highlights the latest step. The highlight identifies the latest recorded step, not whether the model is still generating. Blocks up to 2,000 characters appear unchanged; longer blocks show the last 2,000 characters with a truncation label and expand/collapse controls. Full text loads on demand from `GET /console/thinking?robot=<id>&entry=<id>`; expansion survives polling for the same entry and clears when that entry leaves the visible window. A failed load retains the preview and offers retry; episode resets exclude old sessions from full-text reads too.
 
 The chat turn budget includes sending the prompt to the Harness process. When the operator cancels a robot turn, Steward requests a motion stop before handing back robot control.
@@ -148,26 +150,52 @@ Use `PYTHONPATH=rsi/src .venv/bin/python -m steward_rsi doro-compare --baseline-
 
 ## External benchmark scenarios
 
-In `/console`, choose a benchmark, split and scene ID. The description follows the selected task. Only the matching loaded World shows goal progress. IDs start at zero within each split. **Steward** loads built-in scenes in the current World. Unpartitioned scenes are listed separately. External adapters run independently. Use the smoke test to check the scene without a model, or confirm a single robot-1 run.
+Universal Ego gives live perception 10.5 seconds. A `perceptionStatus` of `busy` or `budgetExceeded` on `/ego/observe` or `/ego/candidates` means results may be cached or empty. During a motion, `/ego/summary`, `/ego/state` and `/skill/status` can return the last response with `snapshotBusy: true` or HTTP 503 if none is available. Retry before acting on stale data.
 
-On Windows, install `metaworld==3.1.2` and `gymnasium==1.4.0` in the Steward environment to preview published MetaWorld scenes with native MuJoCo. With the robot-1 Ego profile installed, choose **运行任务** to start a new episode or continue the selected preview. This uses the configured model and phase1 RGB-D with anonymous MuJoCo instance masks, without SAM. The native preview pairs the MuJoCo scene with the robot’s Ego State when a robot profile is configured. Use the four camera presets to compare views. The camera panel shows the scene and wrist images with their phase1 masks. During a run, the console also displays the robot’s read-only conversation, plan, events and the adapter’s metrics. Select Steward to return to the built-in World controls. Each run saves `result.json` and the adapter’s `eval.json` in the displayed directory.
+Use `operator` and `anchors` to rank candidates by `between`, `beside`, `on` or `in`. Pass two entity IDs for `between` and one for the other relations. Send an array to `POST /ego/candidates` or comma-separated IDs to `GET /ego/query`. Check `spatialContext` for nearby objects and relative heights. If `requiresReobserve` is true, observe again before choosing a target.
 
-Steward uses `--bench-root`, then `STEWARD_BENCH_ROOT`, then the mounted catalog at `/mnt/sfs_steward/steward-benchmarks`. Only select trusted installations because adapters run with your permissions. Without an installation, the same commands fetch versioned packages from `https://linxlab-research.com/steward_data/`. Listing loads only catalog metadata. A run downloads the requested World or the selected external benchmark's shared resources, which can span several gigabytes. External simulators require Linux, Bash and their native dependencies in the active Python environment.
+For deep containers, `place` can estimate the interior height. Use `into: false` for surface placement. A completed release can return `succeeded` with `verified: false` when the object is out of view. If retraction stalls, the skill reports `failed` unless a fresh observation confirms the placement. Check the gripper and the object’s position before retrying.
 
-Downloads are checked against SHA-256 values shipped with Steward and cached under `$XDG_CACHE_HOME/steward/benchmarks` (default `~/.cache/steward/benchmarks`). Rerun the command after an interruption to reuse completed packages. A complete cache works offline. The optional open Worlds are available by name outside the frozen v1 split.
+In `/console`, the default **Benchmark** view lets you choose a benchmark, split and scene ID. Use this view for unpartitioned local scenes or when the split manifest differs from the published v2 manifest.
+
+To browse across benchmarks, select **按场景和任务** (by scene and task). The table covers 13,884 scene instances across six environments and 13 primary tasks. Switch to template counts to group variants such as lighting and camera changes under the same task, giving 674 distinct templates overall. Select a count at the intersection of an environment and a task, then choose a template and a scene instance.
+
+Both views use the original zero-based ID within each benchmark split and the same controls. The description follows the selected task. Only the matching loaded World shows goal progress. **Steward** loads built-in scenes in the current World. External adapters run independently. Use the smoke test to check the scene without a model, or confirm a single robot-1 run.
+
+On Windows, see [Native benchmark setup](#windows). The MetaWorld preview offers four views and shows the scene and wrist images with anonymous MuJoCo masks. Other native simulators offer their own camera list. With the robot-1 Ego profile configured, choose **运行任务** to start a new episode or continue the selected preview. The console displays the robot’s read-only conversation, plan, events and adapter metrics. Select Steward to return to the built-in World controls.
+
+Steward uses `--bench-root`, then `STEWARD_BENCH_ROOT`, then the mounted catalog at `/mnt/sfs_steward/steward-benchmarks`. Only select trusted installations because adapters run with your permissions. Without an installation, the same commands fetch versioned packages from `https://linxlab-research.com/steward_data/`. Listing loads only catalog metadata. A run downloads the requested World or the selected external benchmark's shared resources, which can span several gigabytes. On Linux, external adapters require Bash and the simulator’s native dependencies.
+
+Downloads are checked against SHA-256 values shipped with Steward and cached under `$XDG_CACHE_HOME/steward/benchmarks` (default `~/.cache/steward/benchmarks`). Rerun the command after an interruption to reuse completed packages. A complete cache works offline. The optional open Worlds are available by name outside both split manifests.
 
 ```sh
 steward benchmark list
 steward up --scenario bench:puzzle-cat --split train
 steward up --scenario bench:open-fruit-sort
 steward benchmark list --split validation --benchmark robotwin
+steward benchmark list --split train --benchmark libero --split-version v1
 steward up --scenario bench:robotwin --split validation --index 0
 steward up --scenario bench:steward --split test --all
 steward up --scenario bench:libero --bench-set task-id=2 --bench-set init=0
 steward up --scenario bench:libero --bench-mode ego --api-port 0 --segmentation-config ''
 ```
 
-`--split train|validation|test` loads `config/benchmark-splits.v1.json`. Each collection targets 60%, 30% and 10% by scene, with VLABench reserved for testing. Use `steward` for the built-in collection. Copy the zero-based `index` from the filtered list or use `--all` to run the selection sequentially. The default is the first entry. Results record the manifest SHA-256. Split runs reject changes to fixed selectors. Unfiltered runs allow manual selection. These commands select episodes for execution and do not train a model.
+`--split train|validation|test` uses `config/benchmark-splits.v2.json` in the published catalog and on hosts with that file. A v1-only installation keeps using v1. To replay an old run, pass `--split-version v1` to both `benchmark list` and `up`. Check the recorded `manifestSha256` before reusing a zero-based `index`. For example, LIBERO Spatial task 5 moves from train index 0 to 99.
+
+| Collection | Train | Validation | Test |
+|---|---:|---:|---:|
+| RoboCasa | 213 | 53 | 50 |
+| LIBERO | 104 | 26 | 0 |
+| RoboTwin | 32 | 8 | 10 |
+| MetaWorld | 36 | 9 | 5 |
+| Steward | 22 | 6 | 6 |
+| Seven test-only collections | 0 | 0 | 13,284 |
+| ALOHA (port only) | 0 | 0 | 20 |
+| Total | 407 | 102 | 13,375 |
+
+V2 stratifies the training pool by skill family or suite. RoboCasa Target and MetaWorld ML45 test tasks stay in test. VLABench, LIBERO-Plus, LIBERO-PRO, SimplerEnv, MolmoSpaces, CALVIN and ManiSkill3 are test-only. The LIBERO variants measure robustness to changes in familiar tasks. V2 removes 90 duplicate LIBERO-Plus entries and archives ManiSkill2. The table counts selectors before seed sweeps. An all-collection agent run excludes ALOHA, leaving 13,355 test entries.
+
+Use `steward` for the built-in collection. Pass the listed `index` or use `--all` to run the selection sequentially. The default is the first entry. Split runs reject changes to fixed selectors. Unfiltered runs allow manual selection. The split applies to the benchmark CLI and console. It does not filter previous training data or independent RSI runs.
 
 Each line from `list` shows one scenario, its selectors and missing paths. Run the default `smoke` check to test the simulator and robot interface without a model. `smoke_passed` only confirms that check. Use `serve` to expose the robot on loopback or `ego` to connect its Steward body and print the Ego API URL. Stop either with Ctrl+C. ALOHA supports only `smoke` and `serve`. With a matching body, configured Ego profile and model access, `agent` submits one instruction and reads the evaluator's boolean `success` from `eval.json`. Only a successful evaluation yields `passed`. The default 900-second `--bench-timeout` covers smoke or robot startup. Each launch prints its own directory under `<root>/batches/benchmarks` with `run.log` and `result.json`.
 
@@ -300,6 +328,12 @@ echo 'DEEPSEEK_API_KEY=sk-...' > .env     # 已被 Git 忽略，运行脚本自�
 .venv/bin/steward services                # 检查远程感知服务（SAM 3.1、NovelAnything、NVS、SLARM）是否可达
 ```
 
+To record Ego or Doro decisions, set `STEWARD_DECISION_TRACE_DIR` to an absolute private directory before launch. Leave it unset to disable recording. Each session writes a new directory. In `run.jsonl`, the optional labels `STEWARD_CODE_VERSION`, `STEWARD_POLICY_VERSION`, `STEWARD_EXPERIENCE_VERSION` and `STEWARD_PERCEPTION_MODE` default to null.
+
+Join `requests.jsonl` and `responses.jsonl` by turn, step and attempt. Read system messages in order alongside any separate system prompt. Image blocks reference `images/<sha256>` in input order. In `tools.jsonl`, match calls and results by call ID and link nested calls by parent ID. Exclude incomplete requests, unmatched attempts and turns missing an entry in `turns.jsonl`.
+
+The recorder captures DSH input before provider serialization and proxy additions such as World-ICL. It skips private reasoning blocks and authentication metadata. Review free text, tool arguments and images for sensitive data before reuse.
+
 The console sends tasks to the first robot in scenario order with an identified Ego API. Its label, first-message instructions, and control requests all use that binding. If the robot, runtime instance, or reported capabilities change, the next task starts a fresh conversation. For external APIs, see [Ego API identity](../docs/upgrade-guide/v0.2.2-alpha.2/steward-ego-identity/guide.md).
 
 ## Compare Git revisions
@@ -339,6 +373,28 @@ uv sync
 The desktop launcher writes its logs to `%LOCALAPPDATA%\Steward\Logs`; on macOS they go to `~/Library/Logs/Steward`.
 
 The robot `ego` profile observes and acts through the Ego API; general shell, file and web tools are disabled. The `world` and `world-task` profiles use the World Control API for assets, scenes and episodes. Robot and World Harnesses use separate `DSH_HOME` directories.
+
+### Native benchmark setup
+
+Use 64-bit Python 3.11 on Windows with the published catalog. Leave `STEWARD_BENCH_ROOT` unset and omit `--bench-root`. Choose a benchmark in `/console` to see its installation command. Run it in the Steward terminal and refresh the catalog. The command installs the selected Python dependencies into a private environment under `~/.cache/steward/windows` or `$XDG_CACHE_HOME/steward/windows`. LIBERO and LIBERO-PRO share an environment. The adapter can also use the active interpreter when the required modules are already present.
+
+```powershell
+steward benchmark install --benchmark libero
+steward up --scenario bench:libero --split train --index 0 --bench-mode smoke
+```
+
+**启动预览** starts the selected simulator. **场景自检** runs an independent episode to check the robot identity, RGB-D frames, arm motion and evaluation record. Neither calls a model. The first launch downloads and verifies the benchmark’s shared assets. Stopping during setup retains completed downloads. A confirmed agent run reads the task and final success flag from the adapter. It uses anonymous simulator masks where available and local depth clusters for other RGB-D frames. Previews and self-checks do not count as successful tasks.
+
+| Benchmark ID | Windows requirements and limits |
+|---|---|
+| `metaworld`, `libero`, `libero-pro`, `vlabench` | Native OpenGL. VLABench setup also installs a checksum-verified copy of the motion planner from GitHub. |
+| `libero-plus` | Install ImageMagick x64 with DLLs and set `MAGICK_HOME` to its installation directory before setup and launch. |
+| `aloha` | Preview, smoke and robot port only. |
+| `calvin` | Building PyBullet from source requires the MSVC C++ build tools and Windows SDK. |
+| `maniskill3` | Vulkan driver and CPU simulation. The controller uses its Torch inverse kinematics solver if SAPIEN omits Pinocchio. |
+| `robocasa` | The adapter uses the MuJoCo and NumPy versions required by the kitchen assets. Its clock counts idle time. |
+| `molmospaces` | Experimental. Check the installed assets with a self-check before running an agent. |
+| `maniskill2`, `simplerenv`, `robotwin` | Browse on Windows. Launch on Linux with the required SAPIEN 2 or MPLib build. |
 
 ## Layout
 

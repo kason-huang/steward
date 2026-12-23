@@ -19,7 +19,7 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 
-from steward.benchmark_download import DownloadCache, DownloadError, installation
+from steward.benchmark_download import SPLIT_PATHS, DownloadCache, DownloadError, installation
 from steward.net import HttpError
 
 SPLITS = ("train", "validation", "test")
@@ -42,13 +42,20 @@ def add_options(parser: argparse.ArgumentParser) -> None:
     group.add_argument("--bench-set", action="append", metavar="NAME=VALUE", help="override an episode selector")
     group.add_argument("--bench-timeout", type=int, help="startup or smoke timeout in seconds (default 900)")
     group.add_argument("--split", choices=SPLITS, help="select a benchmark partition")
+    _version_option(group)
     select = group.add_mutually_exclusive_group()
     select.add_argument("--index", type=int, help="zero-based scene within this benchmark and split (default 0)")
     select.add_argument("--all", action="store_true", help="run all selected split entries sequentially")
 
 
+def _version_option(parser):
+    parser.add_argument("--split-version", choices=tuple(SPLIT_PATHS),
+                        help="partition for --split (default v2, or v1 for v1-only installations)")
+
+
 def add_list_options(parser: argparse.ArgumentParser) -> None:
     """Allow listing the exact selectors used by a split run."""
+    _version_option(parser)
     parser.add_argument("--split", choices=SPLITS)
     parser.add_argument("--benchmark", help="benchmark name, or steward for the built-in collection")
 
@@ -57,10 +64,13 @@ def _catalog(args):
     path = args.bench_root or installation()
     cache = None if path else DownloadCache()
     root = cache.root if cache else Path(path).resolve()
-    catalogs = cache.catalog(args.split) if cache else sorted((root / "scenarios").glob("*.toml"))
+    version = getattr(args, "split_version", None)
+    if version and not args.split:
+        raise BenchmarkError("--split-version requires --split")
+    catalogs = cache.catalog(args.split, version) if cache else sorted((root / "scenarios").glob("*.toml"))
     scenes = {}
     for file in catalogs:
-        # The optional open collection postdates the frozen v1 partition.
+        # Open variants do not have independent split assignments.
         if args.split and file.name == "steward-open.toml":
             continue
         with file.open("rb") as stream:
@@ -100,16 +110,30 @@ def _catalog(args):
 
 
 def _missing(root, spec):
+    if spec.get("install"):
+        return [spec["install"]]
     paths = [spec["python"], *spec.get("requires", [])]
     return [item for item in paths if not (root / item).exists()]
 
 
 def list_scenarios(args) -> int:
-    """Print declared selectors and missing local prerequisites without starting any simulators."""
+    """List selectors or explicitly install a published Windows simulator."""
+    if args.action == "install":
+        from steward.windows_benchmark import install
+
+        try:
+            if args.bench_root or installation() or args.split:
+                raise ValueError("install only supports the published catalog without a split")
+            install(args.benchmark)
+            return 0
+        except (OSError, ValueError, HTTPException, subprocess.CalledProcessError) as exc:
+            print(f"steward benchmark install: {exc}", file=sys.stderr)
+            return 2
     try:
         root, scenes, cache = _catalog(args)
         if args.split:
-            rows = _select(root, scenes, args.split, args.benchmark)
+            rows = _select(root, scenes, args.split, args.benchmark,
+                           cache.split_version if cache else args.split_version)
             missing = {}
             for row in rows:
                 name = row["scenario"].removeprefix("bench:")
@@ -142,27 +166,56 @@ def _parameters(spec, overrides):
     return params
 
 
-def _select(root, scenes, split, benchmark):
-    """Validate the whole partition before returning any scene, including held-out selectors."""
-    path = root / "config/benchmark-splits.v1.json"
+def _roles(data, groups, scenes):
+    """Check exclusive collection roles before reading any split selectors."""
+    if "steward" in scenes:
+        raise BenchmarkError("steward is reserved for the built-in collection")
+    if data["version"] == 1:
+        holdout = data.get("holdout")
+        if not isinstance(holdout, str) or holdout not in groups or holdout == "steward":
+            raise BenchmarkError("expected one external holdout")
+        return {holdout}, set(), set()
+
+    def names(role):
+        entries = data.get(role)
+        if (not isinstance(entries, list)
+                or any(not isinstance(n, str) or n not in groups or n not in scenes for n in entries)
+                or len(set(entries)) != len(entries)):
+            raise BenchmarkError(f"invalid {role} in v2 split manifest")
+        return set(entries)
+
+    holdouts, archived, ports = names("holdouts"), names("archived"), names("port_only")
+    if holdouts & archived or holdouts & ports or archived & ports:
+        raise BenchmarkError("a benchmark cannot have multiple split roles")
+    if ports != {name for name, spec in scenes.items() if spec.get("port_only")}:
+        raise BenchmarkError("port_only must match the adapter catalog")
+    return holdouts, archived, ports
+
+
+def _select(root, scenes, split, benchmark, version=None):
+    """Validate every collection before returning any row, even for a single index."""
+    if version is None:
+        version = "v2" if os.path.lexists(root / SPLIT_PATHS["v2"]) else "v1"
+    path = root / SPLIT_PATHS[version]
     raw = path.read_bytes()
     data = json.loads(raw)
-    if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1
-            or not isinstance(data.get("benchmarks"), dict) or not isinstance(data.get("holdout"), str)):
+    if (not isinstance(data, dict) or type(data.get("version")) is not int or f"v{data['version']}" != version
+            or not isinstance(data.get("benchmarks"), dict)):
         raise BenchmarkError(f"invalid benchmark split manifest: {path}")
-    groups, holdout = data["benchmarks"], data["holdout"]
-    if holdout not in groups or holdout == "steward" or "steward" in scenes:
-        raise BenchmarkError("expected one external holdout and a reserved steward collection")
+    groups = data["benchmarks"]
+    holdouts, archived, ports = _roles(data, groups, scenes)
     digest = hashlib.sha256(raw).hexdigest()
+    test_only = holdouts | ports
     seen, covered, rows = set(), set(), []
     for group, partitions in groups.items():
         if not isinstance(partitions, dict) or set(partitions) != set(SPLITS):
             raise BenchmarkError(f"expected train, validation and test arrays for {group}")
         for label in SPLITS:
             entries = partitions[label]
-            reserved = group == holdout and label != "test"
-            if not isinstance(entries, list) or bool(entries) == reserved:
-                raise BenchmarkError(f"invalid {label} partition for {group}, holdout is {holdout}")
+            empty = (group in archived or (group in test_only and label != "test")
+                     or (version == "v2" and group == "libero" and label == "test"))
+            if not isinstance(entries, list) or bool(entries) == empty:
+                raise BenchmarkError(f"invalid {label} partition for {group} in {version}")
             for index, entry in enumerate(entries):
                 if not isinstance(entry, dict) or not all(isinstance(v, str) for v in entry.values()):
                     raise BenchmarkError(f"invalid scene in {group}/{label}/{index}")
@@ -179,19 +232,25 @@ def _select(root, scenes, split, benchmark):
                 covered.add(name)
                 if (split is None or label == split) and benchmark in (None, group, name):
                     rows.append({"scenario": "bench:" + name, "benchmark": group, "split": label,
-                                 "holdout": group == holdout, "index": index, "params": params,
+                                 "splitVersion": version, "holdout": group in holdouts,
+                                 "index": index, "params": params,
                                  "fixed": sorted(fixed), "manifestSha256": digest})
-    if missing := scenes.keys() - covered:
+    if missing := scenes.keys() - covered - archived:
         raise BenchmarkError(f"unassigned benchmark scenes: {', '.join(sorted(missing))}")
     if not rows:
-        raise BenchmarkError(f"no scenes for {benchmark!r} in {split}, holdout {holdout} is test-only")
+        reason = ""
+        if benchmark in archived:
+            reason = " (archived)"
+        elif benchmark in test_only:
+            reason = " (test-only)"
+        raise BenchmarkError(f"no scenes for {benchmark!r} in {version}/{split}{reason}")
     return rows
 
 
 def console_catalog():
     """List validated split selectors and unpartitioned Worlds without installing simulator assets."""
     root, scenes, cache = _catalog(argparse.Namespace(bench_root=None, split=True))
-    rows = _select(root, scenes, None, None)
+    rows = _select(root, scenes, None, None, cache.split_version if cache else None)
     groups = {}
     for row in rows:
         group = row["benchmark"]
@@ -207,8 +266,15 @@ def console_catalog():
     if extra:
         worlds = groups.setdefault("steward", {"splits": {}, "portOnly": False, "missing": []})
         worlds["splits"]["open"] = [{"name": name, "params": complete[name].get("params", {})} for name in extra]
-    if cache and "metaworld" in groups:
-        groups["metaworld"]["preview"] = True
+    if cache:
+        for name, group in groups.items():
+            spec = scenes.get(name, {})
+            if spec.get("native"):
+                group["preview"] = True
+                if spec.get("install"):
+                    group["install"] = spec["install"]
+            elif sys.platform == "win32" and name in cache.pins["groups"]:
+                group["linuxDependency"] = "MPLib 0.2.1" if name == "robotwin" else "SAPIEN 2"
     return {"revision": rows[0]["manifestSha256"], "groups": groups, "requiresLinux": os.name != "posix"}
 
 
@@ -253,10 +319,12 @@ def _check_alive(proc):
         raise BenchmarkError(f"robot port exited unexpectedly ({proc.returncode})")
 
 
-def _connect(proc, out, port, body, timeout):
+def _connect(proc, out, port, body, timeout, cancel=None):
     deadline = time.monotonic() + timeout
     with (out / "run.log").open(encoding="utf-8", errors="replace") as log:
         while time.monotonic() < deadline:
+            if cancel and cancel.is_set():
+                raise BenchmarkError("benchmark preparation cancelled")
             _check_alive(proc)
             line = log.readline()
             if line.rstrip().split()[:5] == ["robot", "port", "up", "on", f"127.0.0.1:{port}"]:
@@ -266,7 +334,8 @@ def _connect(proc, out, port, body, timeout):
         else:
             raise BenchmarkError("robot port startup timed out")
     url = f"http://127.0.0.1:{port}"
-    with urlopen(url + "/identity", timeout=max(.01, deadline - time.monotonic())) as response:
+    remaining = max(.01, deadline - time.monotonic())
+    with urlopen(url + "/identity", timeout=min(10, remaining) if cancel else remaining) as response:
         identity = json.load(response)
     if not isinstance(identity, dict) or identity.get("embodiment") != body:
         raise BenchmarkError(f"robot port did not identify as {body}")
@@ -274,13 +343,18 @@ def _connect(proc, out, port, body, timeout):
 
 
 def _drive(args, proc, out, url, body, mode):
-    from steward.cli import _chat_config, _segmenter, _start_ego
+    from steward.cli import SEGMENTATION_CONFIG, _chat_config, _segmenter, _start_ego
 
     with ExitStack() as stack:
         info = {"robot": url, "body": body}
         if mode != "serve":
-            runtime, api = _start_ego(url, args.api_port, out / "ego", args.bind_wait,
-                                      _segmenter(args.segmentation_config, args.root), body=body)
+            if sys.platform == "win32" and body != "metaworld-sawyer" and args.segmentation_config is None:
+                from steward.windows_benchmark import depth_segmenter
+                segmenter = depth_segmenter()
+            else:
+                config = str(SEGMENTATION_CONFIG) if args.segmentation_config is None else args.segmentation_config
+                segmenter = _segmenter(config, args.root)
+            runtime, api = _start_ego(url, args.api_port, out / "ego", args.bind_wait, segmenter, body=body)
             stack.callback(runtime.stop)
             stack.callback(api.stop)
             info["egoApi"] = api.url
@@ -331,6 +405,30 @@ def _drive_agent(proc, out, api, config, stop=None, on_chat=None):
     return {"status": "passed" if score["success"] else "incomplete", "sessionId": session, "eval": score}
 
 
+def _command(root, spec, params, body, port, out, renderer, *, smoke=False):
+    """Resolve a port or a POSIX smoke script using the same isolated environment on both entry points."""
+    interpreter = str(root / spec["python"])
+    values = dict(params, root=str(root), python=interpreter, body=body)
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LD_LIBRARY_PATH", "SYSTEMROOT",
+                                     "USERPROFILE", "TEMP", "TMP", "WINDIR") if k in os.environ}
+    env.update({"PYTHON": interpreter, "PORT": str(port), "OUT": str(out), "STEWARD_BODY": body,
+                "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2", "PYTHONDONTWRITEBYTECODE": "1",
+                "STEWARD_BENCH_RENDERER": renderer})
+    try:
+        env.update({k: v.format_map(values) for k, v in spec.get("env", {}).items()})
+        command = [arg.format_map(values) for arg in spec["smoke" if smoke else "port"]]
+    except (KeyError, IndexError, AttributeError) as exc:
+        raise BenchmarkError(f"invalid manifest placeholder {exc}") from exc
+    if spec.get("native"):
+        from steward.windows_benchmark import command as native_command
+        command = native_command(spec["native"], command)
+        if interpreter == sys.executable and os.getenv("PYTHONPATH"):
+            env["PYTHONPATH"] = os.pathsep.join(filter(None, (env.get("PYTHONPATH"), os.environ["PYTHONPATH"])))
+    if not smoke:
+        command += ["--port", str(port), "--out", str(out)]
+    return command, env
+
+
 def _episode(args, root, spec, out, result):
     mode, params = result["mode"], result["params"]
     body = spec.get("suite_bodies", {}).get(params.get("suite"), spec["body"])
@@ -341,26 +439,20 @@ def _episode(args, root, spec, out, result):
         if body not in EMBODIMENTS:
             raise BenchmarkError(f"install a Steward runtime with the {body} body profile or use serve mode")
     port = _free_port()
-    interpreter = str(root / spec["python"])
-    values = dict(params, root=str(root), python=interpreter, body=body)
-    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LD_LIBRARY_PATH", "SYSTEMROOT",
-                                     "USERPROFILE", "TEMP", "TMP", "WINDIR") if k in os.environ}
-    env.update({"PYTHON": interpreter, "PORT": str(port), "OUT": str(out), "STEWARD_BODY": body,
-                "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2", "PYTHONDONTWRITEBYTECODE": "1",
-                "STEWARD_BENCH_RENDERER": result["renderer"]})
-    try:
-        env.update({k: v.format_map(values) for k, v in spec.get("env", {}).items()})
-        command = [arg.format_map(values) for arg in spec["smoke" if mode == "smoke" else "port"]]
-    except (KeyError, IndexError, AttributeError) as exc:
-        raise BenchmarkError(f"invalid manifest placeholder {exc}") from exc
-    if mode != "smoke":
-        command += ["--port", str(port), "--out", str(out)]
+    native = spec.get("native")
+    command, env = _command(root, spec, params, body, port, out, result["renderer"], smoke=mode == "smoke" and not native)
     timeout = args.bench_timeout if args.bench_timeout is not None else 900
     if timeout <= 0:
         raise BenchmarkError("--bench-timeout must be positive")
     with _adapter(command, root, env, out / "run.log") as proc:
         if mode == "smoke":
-            if proc.wait(timeout=timeout) != 0:
+            if native:
+                from steward.windows_benchmark import smoke as native_smoke
+
+                deadline = time.monotonic() + timeout
+                url = _connect(proc, out, port, body, timeout)
+                native_smoke(url, out, native, deadline)
+            elif proc.wait(timeout=timeout) != 0:
                 raise BenchmarkError(f"smoke test exited with status {proc.returncode}")
             smoke = json.loads((out / "smoke.json").read_text(encoding="utf-8"))
             if not isinstance(smoke, dict) or smoke.get("pass") is not True:
@@ -377,7 +469,11 @@ def run_scenario(args) -> int:
         name = args.scenario.removeprefix("bench:") if args.scenario else None
         mode = args.bench_mode or "smoke"
         if args.split:
-            rows = _select(root, scenes, args.split, name)
+            rows = _select(root, scenes, args.split, name, cache.split_version if cache else args.split_version)
+            if args.all and name is None and mode == "agent" and rows[0]["splitVersion"] == "v2":
+                rows = [row for row in rows if not scenes[row["scenario"].removeprefix("bench:")].get("port_only")]
+                if not rows:
+                    raise BenchmarkError("no agent-enabled episodes in this split")
             if not args.all:
                 if name is None:
                     raise BenchmarkError("select --scenario bench:NAME or use --all")
@@ -407,8 +503,10 @@ def run_scenario(args) -> int:
             if any(pair.partition("=")[0] in row.get("fixed", ()) for pair in args.bench_set or ()):
                 raise BenchmarkError("cannot override a split selector, choose the scene with --index")
             row["params"] = _parameters({"params": row["params"]}, args.bench_set)
-            if os.name != "posix" and (not cache or name in cache.pins["groups"]):
-                raise BenchmarkError("launch external simulator adapters on Linux")
+            if os.name != "posix" and (not cache or name in cache.pins["groups"]) and not spec.get("native"):
+                raise BenchmarkError(f"{name} requires a Linux adapter")
+            if spec.get("install"):
+                raise BenchmarkError(f"install Windows dependencies with: {spec['install']}")
             if not cache and row["scenario"] not in checked:
                 if missing := _missing(root, spec):
                     raise BenchmarkError(f"install prerequisites under {root}: {', '.join(missing)}")
@@ -431,7 +529,8 @@ def run_scenario(args) -> int:
                 return status
             failed += status != 0
         if args.split:
-            summary = {"split": args.split, "total": len(rows), "failed": failed,
+            summary = {"split": args.split, "splitVersion": rows[0]["splitVersion"],
+                       "total": len(rows), "failed": failed,
                        "manifestSha256": rows[0]["manifestSha256"]}
             (runs / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
             print(json.dumps(summary))

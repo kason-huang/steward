@@ -1,10 +1,64 @@
-/** Console regressions exercise the shipped camera handlers and label overlays. */
+/** Console regressions exercise the shipped camera, chat and label handlers. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
 const html = readFileSync(new URL('../src/steward/world/console.html', import.meta.url), 'utf8');
+
+test('World, Ego and Doro remember separate models and send only applicable controls', async () => {
+  const storage = new Map(), sent = [];
+  const select = () => ({ parentElement: {}, replaceChildren(...items) { this.items = items; } });
+  const controls = {
+    doroModel: select(), doroEffort: select(), doroOptions: { dataset: {} }, sys2Notice: {}, chatInput: {},
+    doroBudget: { parentElement: {}, value: '5', valueAsNumber: 5, reportValidity: () => true },
+  };
+  const ordinary = { available: true, modelOptions: { default: '', models: { '': [], 'sys-2': [] } } };
+  const agents = { robot: ordinary, world: ordinary };
+  const context = vm.createContext({
+    $: id => controls[id], chatState: { agents }, state: { controller: 'robot-1' }, chatTarget: 'world',
+    document: { createElement: () => ({ append(...items) { this.items = items; } }) },
+    Option: class { constructor(text, value) { Object.assign(this, { text, value }); } },
+    localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+    doroFeed: null, refreshChat() {}, showError(error) { throw error; },
+    api: (_method, _path, payload) => sent.push(JSON.parse(JSON.stringify(payload))),
+  });
+  vm.runInContext(html.slice(html.indexOf('const effortNames ='), html.indexOf('function renderStatus()'))
+    + html.slice(html.indexOf('async function sendChat()'), html.indexOf("$('chatSend').onclick")), context);
+  const render = target => { context.chatTarget = target; context.renderModelOptions(agents[target]); };
+  const send = async () => { controls.chatInput.value = 'hello'; await context.sendChat(); };
+  const choose = () => {
+    const options = controls.doroModel.items.flatMap(item => item.items ?? [item]);
+    assert.deepEqual(options.filter(o => o.text === 'Sys-2').map(o => o.value), ['sys-2']);
+    controls.doroModel.value = 'sys-2';
+    controls.doroModel.onchange();
+    assert.equal(controls.sys2Notice.hidden, false);
+    assert.equal(controls.doroEffort.parentElement.hidden, true);
+  };
+  render('world'); choose(); await send();
+  render('robot');
+  assert.equal(controls.doroModel.value, '');
+  assert.equal(controls.doroBudget.parentElement.hidden, true);
+  await send();
+  context.state.controller = 'doro-bot';
+  render('robot');
+  await send();
+  assert.equal(sent.length, 2);
+  const modelOptions = JSON.parse(readFileSync(new URL('expected/doro-chat-models.json', import.meta.url)));
+  agents.robot = { available: true, defaultMaxModelCalls: 100, modelOptions };
+  render('robot');
+  assert.equal(controls.doroModel.value, modelOptions.default);
+  assert.equal(controls.doroBudget.parentElement.hidden, false);
+  choose(); await send();
+  render('world');
+  assert.equal(controls.doroModel.value, 'sys-2');
+  assert.deepEqual(sent, [
+    { agent: 'world', controller: 'robot-1', message: 'hello', model: 'sys-2' },
+    { agent: 'robot', controller: 'robot-1', message: 'hello' },
+    { agent: 'robot', controller: 'doro-bot', message: 'hello', model: 'sys-2', maxModelCalls: 5 },
+  ]);
+});
+
 const cameraScript = html.slice(html.indexOf('function cameraFrame('), html.indexOf('function project('));
 const script = html.slice(html.indexOf('let viewPosting ='), html.indexOf('// ------------------------------------------------------------------ refresh'));
 assert.ok(script.includes('function postView()') && script.includes("vp.addEventListener('keydown'"));
@@ -282,12 +336,13 @@ test('slow updates coalesce to the latest position and failure stops movement vi
   assert.match(h.errors[0], /视角更新失败.*offline.*重新操作/);
 });
 
-test('Benchmark selections reset dependent fields and dispatch the original filtered index', async () => {
+function benchmarkHarness(taxonomy) {
   const nodes = new Map();
   const $ = id => {
     if (!nodes.has(id)) nodes.set(id, {
       dataset: {}, get selectedOptions() { return this.options.filter(o => o.value === this.value); },
       hidden: id === 'benchPanel', value: '', classList: { toggle() {} }, focus() {}, setAttribute() {},
+      querySelector() { return this; },
       replaceChildren(...options) { this.options = options; this.value = options[0].value; },
     });
     return nodes.get(id);
@@ -295,15 +350,17 @@ test('Benchmark selections reset dependent fields and dispatch the original filt
   const calls = [];
   const rows = Array.from({ length: 52 }, (_, index) => ({ name: 'demo', index, params: { task: 'move-' + index } }));
   const api = async (method, path, body) => {
+    if (path === '/console/benchmark/taxonomy') return taxonomy;
     if (path === '/console/benchmarks') return { revision: 'v1', groups: {
-      demo: { splits: { train: rows, test: rows.slice(0, 1) }, missing: [] },
-      held: { splits: { test: rows.slice(0, 1) }, missing: [], portOnly: true },
+      demo: { splits: { train: rows, test: [{ ...rows[0] }] }, missing: [] },
+      held: { splits: { test: [{ ...rows[0] }] }, missing: [], portOnly: true },
       steward: { splits: { train: [{ name: 'puzzle-cat', index: 0 }] }, missing: [] },
     } };
     if (method === 'POST') calls.push(JSON.stringify(body));
     return { status: 'idle' };
   };
   const context = vm.createContext({
+    esc: String, setHtml: (node, text) => { node.innerHTML = text; },
     $, api, displayBenchmark: job => calls.displayed = job, catalog: [{ name: 'local' },
       { name: 'robocasa365-open-cabinet', fixedBody: 'robocasa-panda-omron', built: true }],
     hostBody: 'steward-bot', bodies: [{ id: 'steward-bot', label: 'Steward' },
@@ -314,13 +371,18 @@ test('Benchmark selections reset dependent fields and dispatch the original filt
   });
   vm.runInContext(html.slice(html.indexOf('function bodyLabel('), html.indexOf('function renderRobotTarget(')), context);
   vm.runInContext(html.slice(html.indexOf('// Benchmark selections'), html.indexOf("$('reset').onclick")), context);
+  const choose = (id, value) => { $(id).value = value; $(id).onchange(); };
+  return { $, choose, context, calls };
+}
+
+test('Benchmark selections reset dependent fields and dispatch the original filtered index', async () => {
+  const { $, choose, context, calls } = benchmarkHarness();
   await $('benchRefresh').onclick();
   assert.equal($('benchGroup').value, 'steward');
   assert.equal($('benchScene').value, '0');
   assert.match($('task').textContent, /拼图/);
   assert.equal($('worldPanels').hidden, false);
   assert.ok(!html.includes('id="scenario"'));
-  const choose = (id, value) => { $(id).value = value; $(id).onchange(); };
   choose('benchGroup', 'demo');
   assert.equal($('task').textContent, '');
   assert.equal($('worldPanels').hidden, true);
@@ -388,8 +450,133 @@ test('Benchmark selections reset dependent fields and dispatch the original filt
   assert.match($('benchResult').textContent, /运行中.*phase1.*2\/500/);
   choose('benchGroup', 'steward');
   assert.equal($('benchCameras').hidden, true);
+  const native = { revision: 'v3', requiresLinux: true, groups: {
+    aloha: { preview: true, portOnly: true, missing: [], splits: { train: [{ index: 0, params: { task: 'transfer_cube' } }] } },
+    libero: { preview: true, nativeAgent: true, missing: [], install: 'steward benchmark install --benchmark libero',
+      splits: { train: [{ index: 0, params: { suite: 'libero_spatial' } }] } },
+    robotwin: { missing: [], linuxDependency: 'MPLib 0.2.1', splits: { train: [{ index: 0, params: { key: '0' } }] } },
+  } };
+  context.api = async (_method, path) => path === '/console/benchmarks' ? native : { status: 'idle' };
+  await $('benchRefresh').onclick();
+  const select = name => { choose('benchGroup', name); choose('benchSplit', 'train'); choose('benchScene', '0'); };
+  select('robotwin');
+  assert.match($('benchHint').textContent, /MPLib/);
+  assert.equal($('benchLoad').disabled, true);
+  select('libero');
+  assert.match($('benchHint').textContent, /install --benchmark libero/);
+  assert.equal($('benchLoad').disabled, true);
+  assert.equal($('benchAgent').disabled, true);
+  select('aloha');
+  assert.equal($('benchLoad').disabled, false);
+  assert.equal($('benchAgent').hidden, true);
+  assert.equal($('benchSmoke').hidden, false);
+  context.api = async (_method, path, body) => {
+    assert.equal(path, '/console/benchmark/run');
+    assert.equal(body.mode, 'smoke');
+    return { ...body, status: 'preparing' };
+  };
+  await $('benchSmoke').onclick();
+  assert.equal($('benchStop').hidden, false);
+  assert.equal($('benchCameras').hidden, true);
   context.api = async () => { throw new Error('offline'); };
   await $('benchRefresh').onclick();
   assert.equal($('benchGroup').options[1].value, 'steward');
   assert.match($('benchError').textContent, /offline/);
+});
+
+test('Category counts group variants but launch the original split and scene index', async () => {
+  const { $, choose, context, calls } = benchmarkHarness({
+    revision: 'v1', environments: ['桌面', '工位'], tasks: ['移放', '拼图'], variants: ['基准', '光照'],
+    labels: [
+      { template: 'move', environment: '桌面', task: '移放', zone: '料箱', description: '移动方块' },
+      { template: 'place', environment: '桌面', task: '移放', zone: '托盘', description: '摆盘' },
+      { template: 'puzzle', environment: '工位', task: '拼图', zone: '拼图桌', description: '拼图' },
+      { template: 'move', environment: '工位', task: '移放', zone: '货架', description: '移动方块' },
+    ],
+    groups: {
+      demo: { train: Array.from({ length: 52 }, (_, i) => [i === 40 ? 0 : 1, 0]), test: [[0, 1]] },
+      held: { test: [[3, 0]] },
+      steward: { train: [[2, 0]] },
+    },
+  });
+  await $('benchRefresh').onclick();
+  await $('benchByTask').onclick();
+  assert.equal($('benchCategories').hidden, false);
+  assert.equal($('benchTemplate').value, 'puzzle');
+  await $('benchLoad').onclick();
+  assert.equal(calls[0], 'puzzle-cat');
+
+  const cell = key => $('benchMatrix').onclick({ target: { closest: () => ({ dataset: { cell: key } }) } });
+  cell('0:0');
+  assert.match($('benchMatrix').innerHTML, /data-cell="0:0"[^>]*>53<\/button>/);
+  $('benchTemplates').onclick();
+  assert.match($('benchMatrix').innerHTML, /data-cell="0:0"[^>]*>2<\/button>/);
+  assert.match($('benchTemplates').textContent, /3$/);
+  choose('benchTemplate', 'move');
+  assert.equal($('benchInstance').options.length, 2);
+  assert.match($('benchCategoryDetail').textContent, /料箱.*移动方块.*train.*40/);
+  await $('benchLoad').onclick();
+  assert.deepEqual(JSON.parse(calls[1]), { benchmark: 'demo', split: 'train', index: 40, revision: 'v1', mode: 'smoke' });
+  choose('benchInstance', '1');
+  $('benchInstances').onclick();
+  assert.match($('benchCategoryDetail').textContent, /光照.*test.*0/);
+  context.confirm = () => true;
+  await $('benchAgent').onclick();
+  assert.deepEqual(JSON.parse(calls[2]), { benchmark: 'demo', split: 'test', index: 0, revision: 'v1', mode: 'agent' });
+  $('benchByGroup').onclick();
+  assert.equal($('benchCategories').hidden, true);
+  assert.equal($('benchGroup').value, 'demo');
+  assert.equal($('benchSplit').value, 'test');
+  assert.equal($('benchScene').value, '0');
+  await $('benchByTask').onclick();
+  assert.equal($('benchInstance').value, '1');
+  cell('0:1');
+  assert.equal($('benchAgent').hidden, true);
+  $('benchByGroup').onclick();
+  choose('benchGroup', 'steward');
+  choose('benchSplit', 'open');
+  choose('benchScene', '0');
+  await $('benchByTask').onclick();
+  assert.equal($('benchLoad').disabled, true);
+  $('benchByGroup').onclick();
+  await $('benchLoad').onclick();
+  assert.equal(calls[3], 'local');
+});
+
+test('Unavailable category data never changes the selected Benchmark scene', async () => {
+  const { $, context, calls } = benchmarkHarness();
+  await $('benchRefresh').onclick();
+  context.api = async () => { throw new Error('分类文件不可用'); };
+  await $('benchByTask').onclick();
+  assert.equal($('benchCategories').hidden, true);
+  assert.match($('benchCategoryError').textContent, /分类文件不可用/);
+  await $('benchLoad').onclick();
+  assert.equal(calls[0], 'puzzle-cat');
+});
+
+test('A mismatched taxonomy leaves the Benchmark picker usable', async () => {
+  const { $, choose, calls } = benchmarkHarness({ revision: 'old' });
+  await $('benchRefresh').onclick();
+  await $('benchByTask').onclick();
+  assert.equal($('benchCategories').hidden, true);
+  assert.match($('benchCategoryError').textContent, /版本不一致/);
+  choose('benchGroup', 'held');
+  choose('benchSplit', 'test');
+  choose('benchScene', '0');
+  await $('benchLoad').onclick();
+  assert.deepEqual(JSON.parse(calls[0]), { benchmark: 'held', split: 'test', index: 0, revision: 'v1', mode: 'smoke' });
+});
+
+test('Refreshing the catalog discards a delayed classification response', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const { $ } = benchmarkHarness(pending);
+  await $('benchRefresh').onclick();
+  const loading = $('benchByTask').onclick();
+  await $('benchRefresh').onclick();
+  finish({ revision: 'old' });
+  await loading;
+  assert.equal($('benchCategoryError').textContent, '');
+  assert.equal($('benchCategories').hidden, true);
+  assert.equal($('benchByTask').disabled, false);
 });

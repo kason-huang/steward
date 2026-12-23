@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
 import { launchProfile } from './profile-test.mjs'
+import { readTrace } from './read-trace.mjs'
 
 async function installDoroProfile(home) {
   const profile = join(home, 'profiles/doro')
@@ -61,10 +62,28 @@ test('Doro profile replays a task, enforces single decisions and ends at Exit or
   const prompt = 'Release the cup onto the tray. Verify placement and prepare the same release for another cup.'
   for (const [limit, reason] of [[11, 'completed'], [3, 'model_call_limit'], [1, 'model_call_limit']]) {
     holding = true
+    if (limit === 11) env.STEWARD_DECISION_TRACE_DIR = join(root, 'traces')
+    else delete env.STEWARD_DECISION_TRACE_DIR
     env.DORO_MAX_MODEL_CALLS = String(limit)
     env.DORO_MEMORY_FILE = join(root, 'memory-' + limit + '.jsonl')
     const stdout = await launch(['--profile', 'doro', '--patch', patch, '--json', prompt])
     const rows = (await readFile(env.DORO_MEMORY_FILE, 'utf8')).trim().split('\n').map(JSON.parse)
+    if (limit === 11) {
+      const { run, read } = await readTrace(env.STEWARD_DECISION_TRACE_DIR)
+      assert.equal(run.profile, 'doro')
+      const requests = await read('requests')
+      assert.equal(requests.length, limit)
+      assert.match(requests[0].messages.find(m => m.role === 'system').content[0].text, /You are Doro/)
+      assert.ok(requests.every(r => r.tools.length === 6 && r.attempt === 1))
+      const responses = await read('responses')
+      assert.equal(responses.length, limit)
+      assert.deepEqual(responses.map(r => r.content), rows.filter(r => r.type === 'decision').map(r => r.content))
+      const tools = await read('tools')
+      const calls = responses.flatMap(r => r.content.filter(b => b.type === 'tool-call').map(b => [r.step, b.id]))
+      assert.deepEqual(tools.filter(t => t.type === 'tool/result').map(t => [t.step, t.callId]), calls)
+      assert.equal(tools.filter(r => r.step === 2 && r.isError).length, 2)
+      assert.equal((await read('turns')).length, 1)
+    }
     assert.equal(rows[0].maxModelCalls, limit)
     assert.deepEqual(rows.filter(row => row.type === 'model_call').map(row => row.modelCalls), Array.from({ length: limit }, (_, i) => i + 1))
     assert.ok(rows.some(row => row.type === 'input' && row.message.some(block => block.text === prompt)))
@@ -102,16 +121,13 @@ test('Doro profile replays a task, enforces single decisions and ends at Exit or
       }
     }
   }
+  // The two disabled runs must leave the first run as the only trace.
+  await readTrace(join(root, 'traces'))
   assert.equal(requests.filter(path => path.endsWith('/body/execute')).length, 1)
   assert.equal(requests.filter(path => path.endsWith('/ego/observe')).length, 0)
 })
 
-test('Gemini receives six native functions and the signed observation on the next decision', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'doro-gemini-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
-  const model = 'gemini-4-hydrogen'
-  const signature = Buffer.from('signed-observe').toString('base64')
-  const calls = []
+async function observationServer(t, generate) {
   const jpeg = await readFile(join(import.meta.dirname, '../../src/steward/assets/images/cat.jpg'), 'base64')
   const server = createServer(async (req, res) => {
     if (req.method === 'GET') {
@@ -130,17 +146,78 @@ test('Gemini receives six native functions and the signed observation on the nex
       res.end(JSON.stringify({ camera: 'head', t: 7, visible: [], jpeg }))
       return
     }
-    calls.push({ url: new URL(req.url, 'http://localhost'), key: req.headers['x-goog-api-key'], body: JSON.parse(data) })
+    generate(req, res, JSON.parse(data))
+  })
+  server.listen(0, '127.0.0.1')
+  t.after(async () => { server.closeAllConnections(); await new Promise(done => server.close(done)) })
+  await once(server, 'listening')
+  const endpoint = 'http://127.0.0.1:' + server.address().port
+  return endpoint
+}
+
+test('Sys-2 replays an observation and Exit through the normal Doro tool checks', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'doro-sys2-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const replies = JSON.parse(await readFile(join(import.meta.dirname, 'snapshots/doro-decisions/sys2.json'), 'utf8'))
+  const calls = []
+  const endpoint = await observationServer(t, (req, res, body) => {
+    calls.push({ path: req.url, auth: req.headers.authorization, body })
+    res.end(JSON.stringify({ complete: true, text: JSON.stringify(replies[calls.length - 1]) }))
+  })
+  const env = { ...process.env, DSH_HOME: join(root, 'home'), DORO_MEMORY_FILE: join(root, 'memory.jsonl'),
+    STEWARD_DECISION_TRACE_DIR: join(root, 'traces'), DORO_MAX_MODEL_CALLS: '2', NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' }
+  for (const key of ['DORO_MODEL', 'DEEPSEEK_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEY']) delete env[key]
+  await installDoroProfile(env.DSH_HOME)
+  const patch = join(root, 'sys2.json')
+  await writeFile(patch, JSON.stringify([
+    { id: 'steward-ego-runtime', config: { endpoint, owner: 'operator' } },
+    { id: 'agent-default-model', config: { provider: 'sys-2', model: 'sys-2' } },
+    { insert: [{ id: 'steward-sys-2', name: new URL('../sys2.js', import.meta.url).href, config: { endpoint: endpoint + '/3dvlm/' } }] },
+  ]))
+  await launchProfile(['--profile', 'doro', '--patch', patch, '--json', 'Observe the robot state.'], root, env)
+  assert.equal(calls.length, 2)
+  for (const { path, auth, body } of calls) {
+    assert.equal(path, '/3dvlm/generate')
+    assert.equal(auth, undefined)
+    assert.equal(body.thinking, false)
+    assert.equal(body.tools, undefined)
+    assert.match(body.question, /Return exactly one JSON object/)
+    assert.match(body.question, /Observe the robot state/)
+  }
+  const { directory, read } = await readTrace(env.STEWARD_DECISION_TRACE_DIR)
+  const requests = await read('requests')
+  const images = request => request.messages.flatMap(m => m.content.filter(b => b.type === 'image'))
+  assert.deepEqual(images(requests[0]), [])
+  const [image] = images(requests[1])
+  const observation = (await read('tools')).find(t => t.type === 'tool/result' && t.step === 1)
+  assert.ok(image.attachmentId)
+  assert.equal(image.attachmentId, observation.content.find(b => b.type === 'image').attachmentId)
+  const bytes = await readFile(join(directory, 'images', image.sha256))
+  assert.equal('data:' + image.mediaType + ';base64,' + bytes.toString('base64'), calls[1].body.images[0])
+  assert.equal(calls[0].body.layout, 'text_only')
+  assert.equal(calls[1].body.layout, 'single_image')
+  assert.match(calls[1].body.images[0], /^data:image\/[^;]+;base64,.+/)
+  assert.match(calls[1].body.question, /"tool":"Observe"/)
+  const rows = (await readFile(env.DORO_MEMORY_FILE, 'utf8')).trim().split('\n').map(JSON.parse)
+  assert.deepEqual(rows.filter(row => row.type === 'decision').map(row => row.content[0].name), ['Observe', 'Exit'])
+  assert.equal(rows.at(-1).reason, 'completed')
+  assert.equal(rows.at(-1).modelCalls, 2)
+})
+
+test('Gemini receives six native functions and the signed observation on the next decision', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'doro-gemini-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const model = 'gemini-4-hydrogen'
+  const signature = Buffer.from('signed-observe').toString('base64')
+  const calls = []
+  const endpoint = await observationServer(t, (req, res, body) => {
+    calls.push({ url: new URL(req.url, 'http://localhost'), key: req.headers['x-goog-api-key'], body })
     const functionCall = calls.length === 1 ? { name: 'Observe', args: { source: 'sensors', camera: 'head' } }
       : { name: 'Exit', args: { reason: 'completed', summary: 'Observed the robot state.' } }
     res.setHeader('content-type', 'text/event-stream')
     const candidate = { content: { role: 'model', parts: [{ functionCall, thoughtSignature: signature }] }, finishReason: 'STOP' }
     res.end('data: ' + JSON.stringify({ candidates: [candidate] }) + '\n\n')
   })
-  server.listen(0, '127.0.0.1')
-  t.after(async () => { server.closeAllConnections(); await new Promise(done => server.close(done)) })
-  await once(server, 'listening')
-  const endpoint = 'http://127.0.0.1:' + server.address().port
   const env = { ...process.env, DSH_HOME: join(root, 'home'), GEMINI_API_KEY: 'test-gemini-key',
     DORO_MODEL: model, DORO_GEMINI_BASE_URL: endpoint + '/v1beta',
     DORO_MEMORY_FILE: join(root, 'memory.jsonl'), NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' }
@@ -219,7 +296,10 @@ for (const [title, failed, cap] of [
   delete env.STEWARD_ASSEMBLY_PROFILE
   delete env.DORO_MAX_MODEL_CALLS
   if (failed) env.STEWARD_ASSEMBLY_PROFILE = 'toy'
-  if (cap) env.DORO_MAX_MODEL_CALLS = String(cap)
+  if (cap) {
+    env.DORO_MAX_MODEL_CALLS = String(cap)
+    env.STEWARD_DECISION_TRACE_DIR = join(root, 'traces')
+  }
   await installDoroProfile(env.DSH_HOME)
   const patch = join(root,'test.json')
   await writeFile(patch, JSON.stringify([
@@ -232,6 +312,12 @@ for (const [title, failed, cap] of [
   assert.equal(rows[0].maxModelCalls, cap ?? (failed ? 300 : 100))
   assert.equal(requests, cap ?? (failed + 2))
   assert.equal(rows.filter(r => r.type === 'model_call').length, requests)
+  if (cap) {
+    const { read } = await readTrace(env.STEWARD_DECISION_TRACE_DIR)
+    const responses = await read('responses')
+    assert.deepEqual(responses.map(r => r.failureCode), ['SERVER', 'SERVER', 'SERVER'])
+    assert.deepEqual(responses.map(r => r.attempt), [1, 2, 3])
+  }
   assert.equal(motions, 0)
   assert.equal(rows.at(-1).modelCalls, requests)
   assert.equal(rows.at(-1).reason, cap ? 'model_call_limit' : 'gave_up')

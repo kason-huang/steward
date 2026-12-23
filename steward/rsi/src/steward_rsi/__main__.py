@@ -1,4 +1,4 @@
-"""Command line: ``python -m steward_rsi {check,run,score,review,save-start,round,gate,export-sft,proxy}``."""
+"""Command line: ``python -m steward_rsi {check,run,score,review,save-start,round,gate,export-sft,proxy,bench-driver,rehearse,restore-world-icl}``."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import providers
+from .bench_driver import DriverConfig, dry_run_plan, resolve_repo_root, run_episode
 from .bench_runner import dry_run_benchmark_text, execute_benchmark, plan_benchmark
 from .bench_score import find_benchmark_runs, score_benchmark_runs
 from .config import Config, ConfigError, load, resolve_api_key, resolve_controller_key
@@ -25,6 +26,8 @@ from .runner import RoundExistsError, dry_run_text, execute, plan
 from .scene import load_goal, load_spec
 from .score import find_runs, score_runs
 from .start_state import save_start
+from .world_icl import store
+from .world_icl.inference import InferenceMemory
 
 
 def _cfg(args) -> Config:
@@ -124,6 +127,8 @@ def cmd_check(args) -> int:
     rows: list[tuple[str, str, str]] = []
     try:
         cfg = _cfg(args)
+        if cfg.world_icl.enabled:
+            InferenceMemory.load(cfg)
     except ConfigError as error:
         print(f"FAIL config: {error}")
         return 1
@@ -221,6 +226,7 @@ def _run_round_episodes(cfg: Config, round_dir: Path, *, dry_run: bool) -> bool:
                     reasoning_effort=cfg.controller.reasoning_effort,
                     timeout_s=cfg.controller.timeout_s,
                     trace_path=trace,
+                    **(ep.guidance.bridge_options() if ep.guidance else {}),
                 )).start()
                 bridges.append(bridge)
                 ep.harness_patch = harness_model_patch(bridge.base_url, cfg.controller.model,
@@ -305,7 +311,83 @@ def cmd_round(args) -> int:
     if args.no_review:
         return 0
     _review(cfg, round_dir / "score", [round_dir])
+    if cfg.world_icl.enabled and cfg.world_icl.learn and not args.no_rehearse:
+        _rehearse(cfg, round_dir, offline=False)
     return 0
+
+
+def _rehearse(cfg: Config, directory: Path, *, offline: bool) -> None:
+    from .world_icl.rehearse import run_world_rehearsal
+
+    store.require_learning(cfg)
+
+    def replay(subset: Config, trial: Path) -> None:
+        _run_round_episodes(subset, trial, dry_run=False)
+        _score(subset, [trial], trial / "score")
+
+    try:
+        report = run_world_rehearsal(cfg, directory, replay, provider=None if offline else _advisor(cfg))
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"Cannot rehearse {directory}: {exc}") from exc
+    print(f"World-ICL rehearsal report: {report}")
+
+
+def cmd_rehearse(args) -> int:
+    _rehearse(_cfg(args), Path(args.round_dir), offline=args.offline)
+    return 0
+
+
+def cmd_restore_world_icl(args) -> int:
+    cfg = _cfg(args)
+    try:
+        current = store.latest(cfg)
+        pair = InferenceMemory.revision(cfg, args.revision)
+        revision = store.publish(cfg, pair, current, {"restoredFrom": args.revision})
+    except OSError as exc:
+        raise ConfigError(f"Cannot restore World-ICL memory: {exc}") from exc
+    print(f"Restored World-ICL revision {args.revision} as revision {revision}")
+    return 0
+
+
+def cmd_bench_driver(args) -> int:
+    port_env: dict[str, str] = {}
+    for item in args.port_env or ():
+        if "=" not in item:
+            raise ConfigError(f"--port-env must be KEY=VALUE, got {item!r}")
+        k, v = item.split("=", 1)
+        if not k.strip():
+            raise ConfigError("--port-env requires a nonempty name")
+        port_env[k.strip()] = v
+    try:
+        dcfg = DriverConfig(
+            bench=args.bench,
+            task=args.task,
+            seed=args.seed,
+            out_dir=Path(args.out).resolve(),
+            port=args.port,
+            repo_root=resolve_repo_root(args.repo_root),
+            port_python=args.port_python or "",
+            steward_python=args.steward_python or "",
+            dsh_bin=args.dsh_bin or "",
+            dsh_template=Path(args.dsh_template).resolve() if args.dsh_template else None,
+            seg_config=Path(args.seg_config).resolve() if args.seg_config else None,
+            ego_engine=args.ego_engine,
+            body_override=args.body or "",
+            instruction=args.instruction or "",
+            port_cmd_template=args.port_cmd or "",
+            extra_port_args=list(args.extra_port_arg or ()),
+            port_env=port_env,
+            wall_s=args.wall_s,
+            startup_timeout_s=args.startup_timeout_s,
+            stop_on_success=not args.no_stop_on_success,
+            model_patch=Path(args.model_patch).resolve() if args.model_patch else None,
+        )
+        if args.dry_run:
+            print(json.dumps(dry_run_plan(dcfg), indent=2))
+            return 0
+        return run_episode(dcfg)
+    except (ValueError, OSError, KeyError) as exc:
+        raise ConfigError(str(exc)) from exc
 
 
 def cmd_gate(args) -> int:
@@ -358,6 +440,7 @@ def cmd_export_sft(args) -> int:
         Path(args.out),
         exclude_seeds=excluded,
         require_official_comparable=args.official_only,
+        strip_world_icl=args.strip_world_icl,
     )
     print(json.dumps(manifest, indent=1))
     return 0
@@ -408,7 +491,16 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--dry-run", action="store_true", help="print commands and environment; start nothing")
         if name == "round":
             p.add_argument("--no-review", action="store_true", help="stop after scoring")
+            p.add_argument("--no-rehearse", action="store_true", help="skip learning after review")
         p.set_defaults(fn=fn)
+    p = sub.add_parser("rehearse", help="validate World-ICL edits on scored Dev episodes")
+    p.add_argument("round_dir", help="scored RSI round directory")
+    p.add_argument("--offline", action="store_true",
+                   help="generate edits without the advisor API. Replays still run the controller.")
+    p.set_defaults(fn=cmd_rehearse)
+    p = sub.add_parser("restore-world-icl", help="publish a prior memory pair as a new revision")
+    p.add_argument("revision", type=int, help="published revision number or 0 for configured inputs")
+    p.set_defaults(fn=cmd_restore_world_icl)
     p = sub.add_parser("score", help="score episode directories and write the funnel")
     p.add_argument("runs", nargs="+", help="a round directory or episode directories")
     p.add_argument("--out", help="output directory (default: <run>/score)")
@@ -438,6 +530,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True, help="output SFT JSONL path")
     p.add_argument("--exclude-seeds", help="comma-separated holdout seeds to exclude")
     p.add_argument("--official-only", action="store_true", help="keep only official_comparable=true episodes")
+    p.add_argument("--strip-world-icl", action="store_true", help="remove injected World-ICL guidance and citations")
     p.set_defaults(fn=cmd_export_sft)
     p = sub.add_parser("proxy", help="run the standalone recording proxy for an OpenAI-compatible endpoint")
     p.add_argument("--upstream", help="OpenAI-compatible base URL (default: [controller].base_url)")
@@ -450,6 +543,33 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--print-patch", action="store_true",
                    help="print the Harness cordis.patch.yml rows that point at this proxy, then serve")
     p.set_defaults(fn=cmd_proxy)
+    p = sub.add_parser("bench-driver", help="run one benchmark episode (robot port -> steward ego -> isolated dsh)")
+    p.add_argument("--bench", required=True, help="declarative port adapter name (e.g. metaworld, aloha, robocasa, robotwin)")
+    p.add_argument("--task", required=True, help="benchmark task/env/suite identifier")
+    p.add_argument("--seed", type=int, required=True, help="episode seed/variant/key")
+    p.add_argument("--out", required=True, help="fresh episode output directory")
+    p.add_argument("--port", type=int, required=True, help="robot port TCP port (ego API uses port+1)")
+    p.add_argument("--repo-root", help="Steward repository root (auto-detected if omitted)")
+    p.add_argument("--port-python", help="Python interpreter for the benchmark simulator port")
+    p.add_argument("--steward-python", help="Python >=3.11 interpreter for steward.cli ego")
+    p.add_argument("--dsh-bin", help="path to dsh binary (auto-detected if omitted)")
+    p.add_argument("--dsh-template", help="robot Harness template dir (default: steward/var/dsh/robot-1)")
+    p.add_argument("--seg-config", help="segmentation config TOML path")
+    p.add_argument("--ego-engine", default=os.environ.get("STEWARD_EGO_ENGINE", "universal"),
+                   help="STEWARD_EGO_ENGINE for the ego process; an explicit value beats the inherited "
+                        "environment (default: $STEWARD_EGO_ENGINE or universal)")
+    p.add_argument("--body", help="explicit body profile override (default: port /identity embodiment)")
+    p.add_argument("--instruction", help="explicit instruction override (default: eval.json lang/instruction)")
+    p.add_argument("--port-cmd", help="custom port command template overriding built-in PORT_SPECS")
+    p.add_argument("--extra-port-arg", action="append", default=[], help="extra argument appended to port CLI")
+    p.add_argument("--port-env", action="append", default=[], help="KEY=VALUE environment override for the port process")
+    p.add_argument("--model-patch", help="optional Harness model patch YAML (default: $STEWARD_RSI_MODEL_PATCH)")
+    p.add_argument("--wall-s", type=float, default=1800.0,
+                   help="episode seconds (port mode excludes startup, default: 1800)")
+    p.add_argument("--startup-timeout-s", type=float, default=240.0, help="startup wait timeout in seconds")
+    p.add_argument("--no-stop-on-success", action="store_true", help="keep waiting for dsh exit after eval.json success=true")
+    p.add_argument("--dry-run", action="store_true", help="print resolved launch commands as JSON without running")
+    p.set_defaults(fn=cmd_bench_driver)
     args = parser.parse_args(argv)
     try:
         return args.fn(args)

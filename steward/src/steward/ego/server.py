@@ -20,7 +20,9 @@ import os
 from concurrent.futures import CancelledError
 
 from steward.ego.identity import EgoIdentity
-if os.environ.get("STEWARD_EGO_ENGINE", "stock").strip().lower() in {"universal", "direct_macro"}:
+if os.environ.get("STEWARD_EGO_ENGINE", "stock").strip().lower() == "universal_lite":
+    from steward.ego.universal_lite import UniversalLiteRuntime as EgoRuntime
+elif os.environ.get("STEWARD_EGO_ENGINE", "stock").strip().lower() in {"universal", "direct_macro"}:
     from steward.ego.universal_runtime import UniversalEgoRuntime as EgoRuntime
 else:
     from steward.ego.runtime import EgoRuntime
@@ -64,10 +66,13 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
                 raise HttpError(500, f"{type(exc).__name__}: {exc}") from None
         return wrapped
 
+    # Only Lite has episode-local program audits. Never replay agent code as world inputs.
+    program_routes = runtime.plus_routes() if getattr(runtime, "engine_name", None) == "universal_lite" else {}
+
     unrecorded = UNRECORDED
 
     def recorded(route, fn):
-        if route in unrecorded:
+        if route in unrecorded or route in program_routes:
             return fn
         method, path = route
         return lambda q, b: runtime.apply({"method": method, "path": path, "query": q, "body": b}, lambda: fn(q, b))
@@ -87,6 +92,24 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
         routes[("GET", "/ego/camera-calibration")] = lambda q, b: runtime.camera_calibration()
         routes[("GET", "/ego/gripper-pose")] = lambda q, b: runtime.gripper_pose()
         routes[("GET", "/sensors/cameras")] = lambda q, b: runtime.capture_cameras()
+    if getattr(runtime, "_is_universal", False) and hasattr(runtime, "read_status"):
+        def query_objects(q, b):
+            anchors = [item.strip() for item in q.get("anchors", "").split(",") if item.strip()]
+            return {"objects": runtime.query(
+                q.get("category"), q.get("near"), float(q["radius"]) if "radius" in q else None,
+                q.get("operator"), anchors,
+            )}
+
+        routes["GET", "/ego/query"] = query_objects
+
+        def with_snapshot(path, handler):
+            def read(q, b):
+                job_id = q["job"] if path == "/skill/status" else ""
+                return runtime.read_status(path, job_id, lambda: handler(q, b))
+            return read
+
+        for path in ("/ego/summary", "/ego/state", "/skill/status"):
+            routes["GET", path] = with_snapshot(path, routes["GET", path])
     if universal_or_macro:
         routes[("POST", "/ego/pixel-to-3d")] = lambda q, b: runtime.pixel_to_3d(b)
         routes[("POST", "/ego/depth-patch")] = lambda q, b: runtime.depth_patch(b)
@@ -108,6 +131,7 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
         routes[("POST", "/ego/policy/status")] = lambda q, b: runtime.policy_wait(b["job_id"], 0)
         routes[("POST", "/ego/policy/wait")] = lambda q, b: runtime.policy_wait(b["job_id"], b.get("timeout", 5))
         routes[("POST", "/ego/policy/stop")] = lambda q, b: runtime.policy_stop(b["job_id"], b.get("owner"))
+    routes.update(program_routes)
     for route in getattr(runtime, "unsupported_ego_routes", ()):
         routes.pop(route, None)
     handlers = {k: guarded(k, recorded(k, v)) for k, v in routes.items()}
@@ -120,7 +144,11 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
             return runtime.compute_face_match(snapshot, cancelled)
         return guarded(match_route, run)(q, b)
 
-    handlers[match_route] = CancellableHandler(match)
+    if match_route in routes:
+        handlers[match_route] = CancellableHandler(match)
+    allowed = getattr(runtime, "allowed_ego_routes", None)
+    if allowed is not None:
+        handlers = {key: fn for key, fn in handlers.items() if key in allowed}
     if robot_identity is not None:
         model = runtime.estimator.robot_model
         sensors = {sensor["id"] for link in model["body"]["links"] for sensor in link.get("sensors", [])}
@@ -130,8 +158,8 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
                                                    if not (runtime.fixed_base and s in ("navigate", "look_around"))),
                                       arms=runtime.selectable_arms, fixed_base=runtime.fixed_base,
                                       fixed_heading=getattr(runtime, "fixed_heading", False),
-                                      head_recording="head_camera" in sensors and ("POST", "/ego/rgb/record/start") in routes,
-                                      prediction=("POST", "/ego/predict") in routes)
+                                      head_recording="head_camera" in sensors and ("POST", "/ego/rgb/record/start") in handlers,
+                                      prediction=("POST", "/ego/predict") in handlers)
         from steward.embodiments import EMBODIMENTS
 
         guide = EMBODIMENTS.get(identity.embodiment, {}).get("description")
