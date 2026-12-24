@@ -69,8 +69,10 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
     # Only Lite has episode-local program audits. Never replay agent code as world inputs.
     program_routes = runtime.plus_routes() if getattr(runtime, "engine_name", None) == "universal_lite" else {}
 
+    unrecorded = UNRECORDED
+
     def recorded(route, fn):
-        if route in UNRECORDED or route in program_routes:
+        if route in unrecorded or route in program_routes:
             return fn
         method, path = route
         return lambda q, b: runtime.apply({"method": method, "path": path, "query": q, "body": b}, lambda: fn(q, b))
@@ -115,6 +117,20 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
         routes[("POST", "/ego/move-tcp-delta")] = lambda q, b: runtime.move_tcp_delta(b)
         routes[("POST", "/ego/gripper")] = lambda q, b: runtime.actuate_gripper(b)
         routes[("POST", "/ego/base-delta")] = lambda q, b: runtime.base_delta(b)
+    if getattr(runtime, "policy_enabled", False):
+        unrecorded = unrecorded.union({
+            ("GET", "/ego/policy/list"), ("GET", "/ego/policy/view"),
+            ("POST", "/ego/policy/wait"), ("POST", "/ego/policy/status"),
+        })
+        control_info = routes[("GET", "/ego/control")]
+        routes[("GET", "/ego/control")] = lambda q, b: {**control_info(q, b), "policyEnabled": True}
+        routes[("GET", "/ego/policy/list")] = lambda q, b: runtime.policy.list()
+        routes[("GET", "/ego/policy/view")] = lambda q, b: runtime.policy.view()
+        routes[("POST", "/ego/policy/execute")] = lambda q, b: runtime.policy_execute(
+            b["instruction"], b.get("policy"), b.get("max_steps"), b.get("owner"))
+        routes[("POST", "/ego/policy/status")] = lambda q, b: runtime.policy_wait(b["job_id"], 0)
+        routes[("POST", "/ego/policy/wait")] = lambda q, b: runtime.policy_wait(b["job_id"], b.get("timeout", 5))
+        routes[("POST", "/ego/policy/stop")] = lambda q, b: runtime.policy_stop(b["job_id"], b.get("owner"))
     routes.update(program_routes)
     for route in getattr(runtime, "unsupported_ego_routes", ()):
         routes.pop(route, None)
@@ -148,6 +164,8 @@ def ego_api(runtime: EgoRuntime, port: int = 0, bind_wait_s: float = 0.0, *,
 
         guide = EMBODIMENTS.get(identity.embodiment, {}).get("description")
         body = {**identity.to_dict(), "guide": guide, "sensors": sorted(sensors), "joints": _body_joints(runtime)}
+        if getattr(runtime, "policy_enabled", False):
+            body["policyEnabled"] = True
         if body_controls:
             body["controls"] = runtime.body_controls.fields
             body["maxBlockActions"] = runtime.config.block_max_actions

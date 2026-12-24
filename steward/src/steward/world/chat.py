@@ -33,6 +33,7 @@ from steward.doro import (BASE_POLICY, DEEPSEEK_MODELS, DEFAULT_EFFORTS, DEFAULT
                           DoroExperience, DoroTask, api_key_env, chat_models, experience_options, model_provider, task_outcome)
 from steward.ego.identity import EgoIdentity, EgoTarget
 from steward.ego.skill_catalog import PUBLIC_SKILLS
+from steward.authoring.imported_kitchens import PANDAOMRON
 from steward.embodiments import EMBODIMENTS
 from steward.net import HttpError, call
 
@@ -265,7 +266,15 @@ def robot_brief(identity: EgoIdentity | None) -> str:
         lines.append("当前运行时技能：" + "、".join(identity.skills) + "。")
     if identity.arms:
         lines.append("需要指定手臂时，使用技能支持的 arm 参数，可选值：" + "、".join(identity.arms) + "。")
-    if identity.prediction:
+    if identity.embodiment == PANDAOMRON and identity.skills == ("navigate",):
+        lines.append("先用 ego_state 读取自身位姿与物体位置，用 ego_observe 看左、右和腕部相机。导航用 ego_predict 预测 "
+                     "navigate 并用 skill_run 执行可行的回执。操作前用 policy_list 确认可用策略，"
+                     "用 policy_execute 提交简短的英文操作指令。策略可以移动底盘，与导航互斥。"
+                     "一般省略 max_steps，使用配置的兜底上限。不要把步数上限当作监督周期。策略启动后用 policy_wait 等待并查看返回的相机图，"
+                     "建议每次等待 5 到 10 个真实秒。每次等待后结束本次 run_code 以便看到图片。"
+                     "等待超时不代表执行结束。按实际画面判断是否完成，完成或需要干预时用 policy_stop 停止，"
+                     "确认任务已终止并核实画面后再移动或结束本轮。导航前重新获取位姿和回执。")
+    elif identity.prediction:
         lines.append("先用 ego_state 了解场景。动作先用 ego_predict 检查，再用 skill_run 执行，完成后核实结果。")
     if identity.head_recording:
         lines.append("任务需要运动录像时，用 ego_rgb_recording_start 和 ego_rgb_recording_stop 录制 head_camera。")

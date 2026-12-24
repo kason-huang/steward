@@ -14,6 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 providers = ["requests>=2.31"]
+policy = ["msgpack>=1.1", "websockets>=15,<18"]
 localization = ["scipy>=1.11"]
 usd = ["mujoco==4.0.0", "mujoco-usd==4.0.0"]
 
@@ -36,6 +37,7 @@ build-backend = "hatchling.build"
 packages = ["src/steward"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"config/policies.toml" = "steward/policy/policies.toml"
 "dsh/packages/dsh-bundle-doro/models.json" = "steward/doro_models.json"
 
 [tool.pytest.ini_options]

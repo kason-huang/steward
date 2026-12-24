@@ -34,6 +34,24 @@ export interface JsonObject {
   [key: string]: unknown
 }
 
+/** Optional, instance-bound learned policy operations on the active robot. */
+export interface PolicyService {
+  /** Verify that this caller can still control the bound runtime. */
+  checkControl(signal?: AbortSignal): Promise<void>
+  /** Read the configured policies, compatibility and availability. */
+  list(signal?: AbortSignal): Promise<JsonObject>
+  /** Start one asynchronous manipulation task. */
+  execute(instruction: string, policy?: string, maxSteps?: number, signal?: AbortSignal): Promise<JsonObject>
+  /** Read one job's progress without waiting. */
+  status(jobId: string, signal?: AbortSignal): Promise<JsonObject>
+  /** Wait up to timeout real seconds. Returning does not interrupt motion. */
+  wait(jobId: string, timeout: number, signal?: AbortSignal): Promise<JsonObject>
+  /** Cancel only the specified job and report the control handoff state. */
+  stop(jobId: string, signal?: AbortSignal): Promise<JsonObject>
+  /** Read synchronized camera evidence for the current episode. */
+  view(signal?: AbortSignal): Promise<{ jpeg: string; stamp: number; episode: number }>
+}
+
 /** Skills the Ego Runtime can predict and run. */
 export type EgoSkill = 'complete_assembly' | 'regrasp_upright' | 'assemble_onto' | 'fasten_onto' | 'seat_screw' | 'drive_screw' | 'flip_assembly' | 'insert_screw_into_hole' | 'navigate' | 'pick' | 'place' | 'pour' | 'wipe' | 'open' | 'close'
 
@@ -272,6 +290,9 @@ export class EgoError extends Error {
  * stop waiting when it aborts.
  */
 export abstract class EgoService extends Service {
+  /** Only runtimes advertising policy control during discovery provide this service. */
+  policy?: PolicyService
+
   constructor(ctx: Context) {
     super(ctx, 'ego')
   }

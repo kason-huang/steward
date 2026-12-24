@@ -1344,6 +1344,12 @@ class DirectRobotLink:
     def proprioception(self) -> dict:
         return call("GET", f"{self.url}/sensors/proprioception")
 
+    def observation(self, cameras: list[str], state: bool = True) -> dict:
+        """Fetch a synchronized raw RGB/state packet for the selected robot cameras."""
+        from steward.policy.wire import unpack
+        raw = call("POST", f"{self.url}/observation", {"cameras": cameras, "state": state}, timeout=30)
+        return unpack(raw)
+
     def rgbd(self, camera: str | None = None, *, timeout: float = 10.0) -> bytes:
         return call("GET", f"{self.url}/sensors/rgbd" + ("" if camera is None else f"?camera={camera}"), timeout=timeout)
 

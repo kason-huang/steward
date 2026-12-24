@@ -4,6 +4,7 @@
  * - `tools/pre-execute`: a `skill_run` call is allowed only when its receipt exists on the
  *   robot, is feasible, unused, unexpired and within the receipt's own `maxRisk` (falling back to
  *   the plugin `maxRisk`); otherwise the call is denied with the reason, so the model re-plans.
+ * - `policy_execute`: verify the bound runtime still grants this operator control before startup.
  * - `ctx.tools.guard`: a monotonic final denial of `skill_run` without a receipt argument, which
  *   later policy listeners cannot undo.
  * - `/estop`: a human command that stops all motion without a model turn.
@@ -71,6 +72,15 @@ export function receiptDenial(receipt: PredictionReceipt, maxRisk: number): stri
  */
 export async function reviewExecution(ego: EgoService, exec: Readonly<ToolExecution>, maxRisk: number):
   Promise<PreToolDecision | undefined> {
+  if (exec.name === 'policy_execute') {
+    if (!ego.policy) return { kind: 'deny', reason: 'This robot does not support learned policies' }
+    try {
+      await ego.policy.checkControl(exec.signal)
+    } catch (error) {
+      return { kind: 'deny', reason: `Policy control could not be verified: ${(error as Error).message}` }
+    }
+    return undefined
+  }
   if (exec.name !== RUN_TOOL) return undefined
   const id = receiptArgument(exec.arguments)
   if (id === undefined) return { kind: 'deny', reason: 'skill_run needs a receipt from ego_predict' }

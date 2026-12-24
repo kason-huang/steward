@@ -894,13 +894,33 @@ class StewardHost:
             self.observer.ingest(rid, b)
             return {"accepted": True}
 
+        def observation(q, b):
+            sim = self._require_sim()
+            if not (self.scenario or {}).get("importedModel"):
+                raise HttpError(404, "Robot does not expose raw policy observations")
+            if not isinstance(b, dict) or set(b) - {"cameras", "state"}:
+                raise HttpError(400, "Expected cameras and optional state")
+            try:
+                from steward.policy.wire import pack
+            except ImportError as exc:
+                raise HttpError(503, "Install the policy extra in World to receive raw observations") from exc
+            try:
+                frame = sim.observation(rid, b.get("cameras", []), b.get("state", True))
+            except ValueError as exc:
+                raise HttpError(400, str(exc)) from exc
+            except RuntimeError as exc:
+                raise HttpError(409, str(exc)) from exc
+            return Binary(pack(frame), "application/msgpack")
+
         def command(q, b):
             sim = self._require_sim()
             if not (self.scenario or {}).get("importedModel"):
+                if isinstance(b, dict) and "action" in b:
+                    raise HttpError(400, "Robot does not accept policy actions")
                 return sim.command(rid, b or {})
             try:
                 return sim.command(rid, b or {})
-            except (TypeError, ValueError) as exc:
+            except (TypeError, ValueError, OverflowError) as exc:
                 raise HttpError(400, str(exc)) from exc
             except RuntimeError as exc:
                 raise HttpError(409, str(exc)) from exc
@@ -934,6 +954,7 @@ class StewardHost:
             ("GET", "/sensors/rgb/record/result"): lambda q, b: self.sensor_cameras.recordings.get(rid, q["recording_id"]).result(),
             ("GET", "/sensors/rgb/pose"): lambda q, b: self.sensor_cameras.odometry_kinematics(rid),
             ("GET", "/camera/rgb"): camera,
+            ("POST", "/observation"): observation,
             ("POST", "/command"): command,
             ("POST", "/telemetry"): telemetry,
             ("POST", "/clock/wait"): clock_wait,
